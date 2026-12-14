@@ -203,6 +203,7 @@ function normalizeLessonPlan(parsed, ctx) {
 /* ---------- Erzeugen ---------- */
 
 async function runLessonPlanGeneration() {
+  if (!closeQuickTest()) return;
   const aiCfg = getAiConfig();
   const model = resolveAiModel(aiCfg);
   if (!ensureAiKey(aiCfg, model)) return;
@@ -767,6 +768,7 @@ function openStoredLessonPlan(stored, lessonId) {
 /* Größe eines gespeicherten Plans (für die Speicherübersicht) */
 function storedMaterialSize(mat) {
   let size = storageSizeOf(mat.html || '') + storageSizeOf(mat.summary || '');
+  if (mat.variants) size += quickTestStoredSize(mat);
   if (mat.plan) size += storageSizeOf(JSON.stringify(mat.plan));
   return size;
 }
