@@ -1537,17 +1537,11 @@ function saveFigureEditor() {
 
 /* ---------- Farbe / Graustufen ---------- */
 
+/* Farbe an/aus; die eigentliche Fachfarbe setzt applyWorksheetTheme in app.js */
 function setWorksheetColor(on) {
-  const sheet = document.getElementById('printArea');
-  if (sheet) sheet.classList.toggle('ws-color', !!on);
-  const btn = document.getElementById('toggleColorBtn');
-  if (btn) {
-    btn.textContent = on ? '🎨 Farbe: An' : '🎨 Farbe: Aus (S/W-Druck)';
-    btn.className = on ? 'btn btn-xs btn-success' : 'btn btn-xs';
-  }
+  setWorksheetColorMode(on ? 'subject' : 'bw');
 }
 
 function toggleWorksheetColor() {
-  const sheet = document.getElementById('printArea');
-  setWorksheetColor(!sheet.classList.contains('ws-color'));
+  setWorksheetColorMode(getWorksheetColorMode() === 'bw' ? 'subject' : 'bw');
 }

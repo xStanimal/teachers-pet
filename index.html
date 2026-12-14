@@ -398,7 +398,11 @@
         <option value="numberline">Zahlenstrahl</option>
         <option value="matching">Verbinden (Zuordnung)</option>
       </select>
-      <button id="toggleColorBtn" class="btn btn-xs" onclick="toggleWorksheetColor()">🎨 Farbe: Aus (S/W-Druck)</button>
+      <select id="wsColorSelect" class="btn btn-xs" onchange="setWorksheetColorMode(this.value)" title="Farbe des Blatts (wird im Browser gemerkt)">
+        <option value="subject">🎨 Farbe: je Fach</option>
+        <option value="petrol">🎨 Farbe: Petrol für alle</option>
+        <option value="bw">🎨 Schwarz-Weiß (Tinte sparen)</option>
+      </select>
       <button id="toggleSolBtn" class="btn btn-xs btn-success" onclick="toggleSolutionsView()">👁️ Lösungen: Sichtbar</button>
       <button id="togglePointsBtn" class="btn btn-xs" onclick="togglePointsView()">🔢 Punkte & Note: Ausgeblendet</button>
       <button id="toggleSelfCheckBtn" class="btn btn-xs btn-success" onclick="toggleSelfCheckView()">✅ Selbstcheck: Sichtbar</button>

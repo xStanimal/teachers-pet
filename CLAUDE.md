@@ -81,7 +81,9 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   wird mit `rerenderAllFigures` neu gezeichnet (gespeichertes SVG wird verworfen).
 - Lückenbeschriftungen: `.fig-stu` (nur Schülerblatt), `.fig-sol` (nur Lösung).
 - SVG-Breite 700 Einheiten = 186 mm; Größenstufen begrenzen die Höhe (`FIGURE_SIZES`).
-- Standard S/W-tauglich, `.ws-color` am `#printArea` schaltet Farbe ein.
+- Farbe: `WS_SUBJECTS` (app.js) erkennt das Fach am Kursnamen und gibt Farbe + Kopfgrafik vor; `applyWorksheetTheme`
+  setzt die `--ws-*`-Variablen inline am `#printArea` (hellere Töne per `wsMixColor`). Modus `subject` | `petrol` | `bw`
+  (`WS_COLOR_MODE_KEY`, lokal gemerkt, Standard Fachfarbe); `.ws-color` am `#printArea` = farbig.
 - Formeln nur über `compileMathExpr` (eigener Parser, kein eval).
 
 ## Druck: Arbeitsblätter auf A4

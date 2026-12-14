@@ -3222,29 +3222,89 @@ function wsIcon(type) {
   return `<span class="ws-type-ico" contenteditable="false"><svg ${WS_SVG_ATTRS}>${WS_TYPE_ICONS[type] || WS_TYPE_ICONS.sonstige}</svg></span>`;
 }
 
-/* Kopfgrafik je Fach (anhand des Kursnamens) */
-const WS_SUBJECT_ICONS = [
-  [/mathe|\bma\b|geometr|algebra/i, '<path d="M4 20L20 20L4 4z"/><path d="M4 14h4v6"/><path d="M15 4v6M12 7h6"/>'],
-  [/physik|\bph\b/i, '<circle cx="12" cy="12" r="1.6"/><ellipse cx="12" cy="12" rx="9" ry="3.6"/><ellipse cx="12" cy="12" rx="9" ry="3.6" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="9" ry="3.6" transform="rotate(120 12 12)"/>'],
-  [/chemie|\bch\b/i, '<path d="M9 3h6M10 3v6l-5.5 9.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3"/><path d="M7.5 15h9"/>'],
-  [/bio|\bnawi\b|\bnw\b|naturwiss/i, '<path d="M5 19c0-8 5-14 15-15-1 10-7 15-15 15z"/><path d="M5 19l8-8"/>'],
-  [/erdkunde|geograf|geograph|\bek\b|\bgeo\b/i, '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z"/>'],
-  [/geschicht|\bge\b|\bgs\b/i, '<path d="M3 21h18M4 18h16M5 18V9M9.5 18V9M14.5 18V9M19 18V9M3 9h18L12 3z"/>'],
-  [/politik|sozial|gesellschaft|\bpowi\b|\bwi\b|wirtschaft/i, '<path d="M4 5h11v8H8l-4 3z"/><path d="M15 9h5v8l-3-2h-6v-2"/>'],
-  [/musik|\bmu\b/i, '<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>'],
-  [/kunst|\bku\b/i, '<path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 0 0 4-4c0-4.4-4-8-9-8z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7" r="1"/>'],
-  [/informatik|\bif\b|\binf\b|medien/i, '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4M8 9l-2 1.5L8 12M16 9l2 1.5-2 1.5"/>'],
-  [/religion|ethik|philosoph|\bre\b|\breli\b/i, '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>'],
-  [/sport/i, '<circle cx="12" cy="12" r="9"/><path d="M12 7l4.5 3.3-1.7 5.2H9.2l-1.7-5.2z"/>'],
-  [/englisch|english|\ben\b|\be\b|franz|\bfr\b|spanisch|\bsp\b|latein|\bla\b|italien|russisch/i, '<path d="M4 5h10v7H8l-4 3z"/><path d="M14 9h6v7h-2v3l-3-3h-5v-2"/>'],
-  [/deutsch|\bde\b|\bd\b/i, '<path d="M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1z"/><path d="M12 6v14"/>']
+/* Fächer: Erkennung am Kursnamen, eigene Farbe (helle Töne werden daraus berechnet) und Kopfgrafik.
+   Reihenfolge zählt: Deutsch zuletzt, weil „D“ sonst zu früh passt. */
+const WS_SUBJECTS = [
+  { key: 'mathe', name: 'Mathe', re: /mathe|\\bma\\b|geometr|algebra/i, color: '#3b5bdb', icon: '<path d="M4 20L20 20L4 4z"/><path d="M4 14h4v6"/><path d="M15 4v6M12 7h6"/>' },
+  { key: 'physik', name: 'Physik', re: /physik|\\bph\\b/i, color: '#1864ab', icon: '<circle cx="12" cy="12" r="1.6"/><ellipse cx="12" cy="12" rx="9" ry="3.6"/><ellipse cx="12" cy="12" rx="9" ry="3.6" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="9" ry="3.6" transform="rotate(120 12 12)"/>' },
+  { key: 'chemie', name: 'Chemie', re: /chemie|\\bch\\b/i, color: '#7048c8', icon: '<path d="M9 3h6M10 3v6l-5.5 9.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3"/><path d="M7.5 15h9"/>' },
+  { key: 'bio', name: 'Biologie', re: /bio|\\bnawi\\b|\\bnw\\b|naturwiss/i, color: '#2b8a3e', icon: '<path d="M5 19c0-8 5-14 15-15-1 10-7 15-15 15z"/><path d="M5 19l8-8"/>' },
+  { key: 'erdkunde', name: 'Erdkunde', re: /erdkunde|geograf|geograph|\\bek\\b|\\bgeo\\b/i, color: '#0a8a7a', icon: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z"/>' },
+  { key: 'geschichte', name: 'Geschichte', re: /geschicht|\\bge\\b|\\bgs\\b/i, color: '#b0701a', icon: '<path d="M3 21h18M4 18h16M5 18V9M9.5 18V9M14.5 18V9M19 18V9M3 9h18L12 3z"/>' },
+  { key: 'politik', name: 'Politik/Wirtschaft', re: /politik|sozial|gesellschaft|\\bpowi\\b|\\bwi\\b|wirtschaft/i, color: '#be3a73', icon: '<path d="M4 5h11v8H8l-4 3z"/><path d="M15 9h5v8l-3-2h-6v-2"/>' },
+  { key: 'musik', name: 'Musik', re: /musik|\\bmu\\b/i, color: '#a23ea8', icon: '<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>' },
+  { key: 'kunst', name: 'Kunst', re: /kunst|\\bku\\b/i, color: '#e64980', icon: '<path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 0 0 4-4c0-4.4-4-8-9-8z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7" r="1"/>' },
+  { key: 'informatik', name: 'Informatik', re: /informatik|\\bif\\b|\\binf\\b|medien/i, color: '#4c5d82', icon: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4M8 9l-2 1.5L8 12M16 9l2 1.5-2 1.5"/>' },
+  { key: 'religion', name: 'Religion/Ethik', re: /religion|ethik|philosoph|\\bre\\b|\\breli\\b/i, color: '#7d6b9e', icon: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>' },
+  { key: 'sport', name: 'Sport', re: /sport/i, color: '#5c8a12', icon: '<circle cx="12" cy="12" r="9"/><path d="M12 7l4.5 3.3-1.7 5.2H9.2l-1.7-5.2z"/>' },
+  { key: 'franzoesisch', name: 'Französisch', re: /franz|\\bfr\\b/i, color: '#1c7ed6', icon: '<path d="M4 5h10v7H8l-4 3z"/><path d="M14 9h6v7h-2v3l-3-3h-5v-2"/>' },
+  { key: 'spanisch', name: 'Spanisch', re: /spanisch|\\bsp\\b|\\bspa\\b/i, color: '#e8590c', icon: '<path d="M4 5h10v7H8l-4 3z"/><path d="M14 9h6v7h-2v3l-3-3h-5v-2"/>' },
+  { key: 'latein', name: 'Latein', re: /latein|\\bla\\b|\\blat\\b/i, color: '#8c6d3f', icon: '<path d="M4 5h10v7H8l-4 3z"/><path d="M14 9h6v7h-2v3l-3-3h-5v-2"/>' },
+  { key: 'englisch', name: 'Englisch', re: /englisch|english|\\ben\\b|\\be\\b/i, color: '#0c7f92', icon: '<path d="M4 5h10v7H8l-4 3z"/><path d="M14 9h6v7h-2v3l-3-3h-5v-2"/>' },
+  { key: 'deutsch', name: 'Deutsch', re: /deutsch|\\bde\\b|\\bd\\b/i, color: '#d6453d', icon: '<path d="M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1z"/><path d="M12 6v14"/>' }
 ];
-const WS_DEFAULT_SUBJECT_ICON = '<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>';
+const WS_PETROL = '#0c7f92';
+const WS_DEFAULT_SUBJECT = { key: 'allgemein', name: 'Sonstige', color: WS_PETROL, icon: '<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>' };
+
+function detectSubject(courseName) {
+  return WS_SUBJECTS.find(sub => sub.re.test(courseName || '')) || WS_DEFAULT_SUBJECT;
+}
 
 function subjectIconSvg(courseName) {
-  const hit = WS_SUBJECT_ICONS.find(([re]) => re.test(courseName || ''));
-  return `<svg ${WS_SVG_ATTRS}>${hit ? hit[1] : WS_DEFAULT_SUBJECT_ICON}</svg>`;
+  return `<svg ${WS_SVG_ATTRS}>${detectSubject(courseName).icon}</svg>`;
 }
+
+/* Hex-Farbe mit Weiß (amount > 0) oder Schwarz (amount < 0) mischen */
+function wsMixColor(hex, amount) {
+  const n = parseInt(hex.slice(1), 16);
+  const target = amount > 0 ? 255 : 0;
+  const t = Math.abs(amount);
+  const ch = (v) => Math.round(v + (target - v) * t);
+  return '#' + [n >> 16, (n >> 8) & 255, n & 255].map(v => ch(v).toString(16).padStart(2, '0')).join('');
+}
+
+/* Farbmodus des Blatts: 'subject' (Fachfarbe), 'petrol' (einheitlich) oder 'bw' (Schwarz-Weiß) */
+const WS_COLOR_MODE_KEY = 'notenmanager_ws_colormode';
+const WS_COLOR_MODES = ['subject', 'petrol', 'bw'];
+const WS_THEME_VARS = ['--ws-accent', '--ws-accent-ink', '--ws-accent-soft', '--ws-accent-line', '--ws-info-bg', '--ws-ex'];
+
+function getWorksheetColorMode() {
+  let m = 'subject';
+  try { m = localStorage.getItem(WS_COLOR_MODE_KEY) || 'subject'; } catch (e) { /* egal */ }
+  return WS_COLOR_MODES.includes(m) ? m : 'subject';
+}
+
+function setWorksheetColorMode(mode) {
+  try { localStorage.setItem(WS_COLOR_MODE_KEY, WS_COLOR_MODES.includes(mode) ? mode : 'subject'); } catch (e) { /* Speicher voll */ }
+  applyWorksheetTheme();
+}
+
+function applyWorksheetTheme() {
+  const sheet = document.getElementById('printArea');
+  if (!sheet) return;
+  const mode = getWorksheetColorMode();
+  const subjectEl = document.getElementById('wsHeaderSubject');
+  const subject = detectSubject(subjectEl ? subjectEl.textContent : '');
+  sheet.dataset.subject = subject.key;
+  WS_THEME_VARS.forEach(v => sheet.style.removeProperty(v));
+  sheet.classList.toggle('ws-color', mode !== 'bw');
+  if (mode !== 'bw') {
+    const c = mode === 'petrol' ? WS_PETROL : subject.color;
+    sheet.style.setProperty('--ws-accent', c);
+    sheet.style.setProperty('--ws-accent-ink', wsMixColor(c, -0.25));
+    sheet.style.setProperty('--ws-accent-soft', wsMixColor(c, 0.9));
+    sheet.style.setProperty('--ws-accent-line', wsMixColor(c, 0.55));
+    sheet.style.setProperty('--ws-info-bg', wsMixColor(c, 0.9));
+    sheet.style.setProperty('--ws-ex', wsMixColor(c, -0.25));
+  }
+  const sel = document.getElementById('wsColorSelect');
+  if (sel) sel.value = mode;
+}
+
+/* Fach im Blattkopf geändert: Kopfgrafik und Farbe nachziehen */
+document.addEventListener('input', (e) => {
+  if (e.target && e.target.id === 'wsHeaderSubject') ensureWorksheetDecor();
+});
 
 const WS_LOGO_SRC = 'icons/logo-head.png';
 
@@ -3275,6 +3335,7 @@ function ensureWorksheetDecor() {
   }
   const subject = document.getElementById('wsHeaderSubject');
   art.innerHTML = subjectIconSvg(subject ? subject.textContent : '');
+  applyWorksheetTheme();
   const brandImg = head.querySelector('.ws-brand img');
   if (brandImg && brandImg.getAttribute('src') !== WS_LOGO_SRC) brandImg.setAttribute('src', WS_LOGO_SRC);
   // ältere Blätter: alten Fuchskopf durch die passende Pose ersetzen, Wechsel-Knopf ergänzen
@@ -3689,7 +3750,6 @@ function loadSavedMaterialIntoEditor(matIdx) {
   rerenderAllFigures(sheet);
   refreshFigureWarnings(sheet);
   ensureWorksheetDecor();
-  setWorksheetColor(sheet.classList.contains('ws-color'));
   setSelfCheckVisible(!!sheet.querySelector('.ws-selfcheck') && showSelfCheck);
   showToast(`„${mat.title}“ im Editor geöffnet.`);
 }
@@ -3745,12 +3805,19 @@ function downloadWorksheetDoc(title, content, withPoints, withSolutions) {
   tpl.content.querySelectorAll('.ws-selfcheck tr').forEach(tr => {
     tr.querySelectorAll('td.ws-face').forEach((td, i) => { td.textContent = ['☺', '○', '☹'][i] || '○'; });
   });
-  const docHtml = `
+  // Fachfarbe (bzw. Petrol oder Grau) auch im Word-Export
+  const sheetEl = document.getElementById('printArea');
+  const css = getComputedStyle(sheetEl);
+  const acc = css.getPropertyValue('--ws-accent').trim() || '#0c7f92';
+  const pick = (name, fallback) => css.getPropertyValue(name).trim() || fallback;
+  const themeCss = (str) => str.replaceAll('#0c7f92', acc).replaceAll('#08606f', pick('--ws-accent-ink', '#08606f'))
+    .replaceAll('#e6f3f5', pick('--ws-accent-soft', '#e6f3f5')).replaceAll('#8cc9d3', pick('--ws-accent-line', '#8cc9d3'));
+  const docHtml = themeCss(`
     <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
     <head><meta charset='utf-8'><title>${escapeHtml(title)}</title>
     <style>body{font-family:Arial,sans-serif; font-size:11pt;} .ws-block{margin-bottom:16px;} .no-print{display:none;} .writing-line{border-bottom:1px solid #555; height:28px;} .blank-inline{border-bottom:1px solid #111;} .ws-task-head{border-bottom:1px solid #8cc9d3; color:#08606f; font-weight:bold; margin-bottom:6px;} .ws-num{background:#0c7f92; color:#fff; padding:0 6px; font-weight:bold;} .ws-level{color:#e8592a;} .ws-ex{color:#08606f; font-style:italic;} .ws-block[data-type="info"]{background:#e6f3f5; padding:8px;} .ws-fox-bubble{border:1px solid #f26b38; padding:4px 8px;} .ws-selfcheck td{border-bottom:1px solid #ddd; padding:4px;} .ws-brand span{font-size:8pt; color:#08606f; font-weight:bold;}${withPoints ? '' : ' .ws-points{display:none;}'}${withSolutions ? '' : ' .ws-solution-box{display:none;}'}</style>
     </head><body>${tpl.innerHTML}</body></html>
-  `;
+  `);
   const blob = new Blob(['\ufeff', docHtml], { type: 'application/msword' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
