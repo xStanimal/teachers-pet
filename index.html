@@ -38,6 +38,7 @@
       <span id="syncStatusText">Lokal bereit</span>
     </div>
     <button id="privacyToggleBtn" class="btn btn-sm" onclick="togglePrivacyMode()" title="Namen anonymisieren">👁️ Blickschutz: Aus</button>
+    <button class="btn btn-sm" onclick="openPrivacyInfo()" title="Was bleibt lokal, was geht an die KI?">🛡️ Datenschutz</button>
     <button class="btn btn-primary btn-sm" onclick="openSyncModal()">🔐 Cloud &amp; Schlüssel</button>
   </div>
 </header>
@@ -56,11 +57,13 @@
     <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
       <select id="courseSelect" class="course-select" onchange="switchCourse(this.value)"></select>
       <button class="btn btn-primary btn-sm" onclick="openCourseModal(false)">+ Neuer Kurs</button>
-      <button class="btn btn-sm" onclick="openCourseModal(true)">⚙️ Kurs</button>
+      <button class="btn btn-sm" onclick="openCourseModal(true, state.activeCourseId)">⚙️ Kurs &amp; Profil</button>
       <button class="btn btn-sm" onclick="openEpochalCalcModal()">🙋 Epochalnote aus Stunden berechnen</button>
     </div>
     <div style="display:flex; flex-wrap:wrap; gap:8px;" id="courseStats"></div>
   </div>
+
+  <div id="courseProfileBanner" class="cp-banner" style="display:none;"></div>
 
   <div class="card flex-between" id="subClassBar" style="display:none; padding:9px 14px;">
     <div style="display:flex; flex-wrap:wrap; align-items:center; gap:6px;" id="subClassPills"></div>
@@ -128,13 +131,62 @@
 
 <!-- ==================== MODALS NOTENRECHNER ==================== -->
 <div class="modal-backdrop" id="courseModal">
-  <div class="modal">
+  <div class="modal modal-course">
     <div class="modal-header"><h2 id="courseModalTitle">Kurs</h2><button class="icon-btn" onclick="closeModal('courseModal')">✕</button></div>
-    <div class="form-group"><label>Kurs- / Klassenname</label><input type="text" id="courseNameInput" class="form-control" placeholder="z. B. Englisch 6a/6b" /></div>
     <div class="form-row">
+      <div class="form-group"><label>Kurs- / Klassenname</label><input type="text" id="courseNameInput" class="form-control" placeholder="z. B. Englisch 6a/6b" /></div>
       <div class="form-group"><label>Halbjahr</label><input type="text" id="courseTermInput" class="form-control" /></div>
-      <div class="form-group"><label>Notensystem</label><select id="courseScaleInput" class="form-control"><option value="1-6">Noten 1–6 (inkl. +/-)</option><option value="0-15">Punkte 0–15</option></select></div>
     </div>
+    <div id="cpTemplateRow" class="cp-template">
+      <span>📋 Profil übernehmen von</span>
+      <select id="cpTemplateSelect" class="form-control" onchange="applyCourseProfileTemplate(this.value)"></select>
+    </div>
+    <div id="cpGuessHint" class="cp-guess" style="display:none;"></div>
+
+    <fieldset class="cp-section">
+      <legend>🧭 Schule &amp; Lehrplan</legend>
+      <div class="form-row">
+        <div class="form-group"><label>Bundesland</label><select id="cpStateInput" class="form-control" onchange="renderCpSchoolTypes()"></select></div>
+        <div class="form-group"><label>Schulform</label><select id="cpSchoolTypeInput" class="form-control"></select></div>
+      </div>
+      <div class="form-row cp-row-3">
+        <div class="form-group"><label>Jahrgang</label><select id="cpGradeInput" class="form-control"></select></div>
+        <div class="form-group"><label>Fach</label><input type="text" id="cpSubjectInput" class="form-control" list="cpSubjectList" placeholder="z. B. Englisch" /><datalist id="cpSubjectList"></datalist></div>
+        <div class="form-group"><label>Kursart</label><select id="cpCourseTypeInput" class="form-control"></select></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Lehrwerk und Band</label><input type="text" id="cpTextbookInput" class="form-control" placeholder="z. B. Green Line 2, Lambacher Schweizer 6" /></div>
+        <div class="form-group cp-check"><label><input type="checkbox" id="cpBilingualInput" /> Bilingualer Unterricht</label></div>
+      </div>
+      <div class="hint">Damit richtet die KI Material, Kurztests und Klassenarbeiten am Lehrplan deines Bundeslands aus. Sie kennt Lehrpläne nur ungefähr und schreibt Annahmen in ihren Hinweis.</div>
+    </fieldset>
+
+    <fieldset class="cp-section">
+      <legend>📊 Bewertung &amp; Klassenarbeiten</legend>
+      <div class="form-row">
+        <div class="form-group"><label>Notensystem</label><select id="courseScaleInput" class="form-control" onchange="cpUpdateGradeKeyState()"><option value="1-6">Noten 1–6 (inkl. +/-)</option><option value="0-15">Punkte 0–15</option></select></div>
+        <div class="form-group">
+          <label>Notenschlüssel für Tests</label>
+          <select id="cpGradeKeySelect" class="form-control" onchange="cpUpdateGradeKeyState()"></select>
+          <input type="text" id="cpGradeKeyCustom" class="form-control cp-custom-key" placeholder="Mindestprozent für 1 bis 5, z. B. 90 / 75 / 60 / 50 / 25" style="display:none;" />
+          <div id="cpGradeKeyHint" class="hint"></div>
+        </div>
+      </div>
+      <div class="form-row cp-row-3">
+        <div class="form-group"><label>Klassenarbeiten pro Halbjahr</label><input type="number" id="cpExamCountInput" class="form-control" min="0" max="8" placeholder="z. B. 2" /></div>
+        <div class="form-group"><label>Dauer einer Arbeit (Min.)</label><input type="number" id="cpExamMinutesInput" class="form-control" min="10" max="400" step="5" placeholder="z. B. 45" /></div>
+        <div class="form-group"><label>Anteil schriftlich (%)</label><input type="number" id="cpWrittenShareInput" class="form-control" min="0" max="100" step="5" /></div>
+      </div>
+      <div id="cpWeightHint" class="hint"></div>
+    </fieldset>
+
+    <fieldset class="cp-section">
+      <legend>🌱 Lernstand der Klasse</legend>
+      <div id="cpLearningChips" class="cp-chips"></div>
+      <textarea id="cpLearningInput" rows="2" class="form-control" oninput="cpRenderLearningChips()" placeholder="z. B. sehr heterogen, viele schwache Leser, Gruppenarbeit klappt gut"></textarea>
+      <div class="hint">🛡️ Geht als Beschreibung der Lerngruppe an die KI. Bitte nur Aussagen über die ganze Klasse, keine Namen. Schülernamen ersetzt die App vor dem Senden zusätzlich durch Kürzel. <a href="#" onclick="openPrivacyInfo(); return false;">Datenschutz</a></div>
+    </fieldset>
+
     <div class="modal-footer">
       <button id="deleteCourseBtn" class="btn btn-danger" style="margin-right:auto; display:none;" onclick="deleteCurrentCourse()">Kurs löschen</button>
       <button class="btn" onclick="closeModal('courseModal')">Abbrechen</button>
@@ -325,11 +377,12 @@
       <div class="form-row">
         <div class="form-group">
           <label>1. Kurs auswählen</label>
-          <select id="aiCourseSelect" class="form-control" onchange="renderAiContextLessons(); updateAiThinkingHint()"></select>
+          <select id="aiCourseSelect" class="form-control" onchange="renderAiContextLessons(); applyCourseProfileToAssistant(); updateAiThinkingHint()"></select>
+          <div id="aiCourseProfileLine" class="ai-profile-line"></div>
         </div>
         <div class="form-group">
           <label>2. Was soll erstellt werden?</label>
-          <select id="aiPresetType" class="form-control" onchange="updateAiThinkingHint(); updateAiPlanOptions(); updateQuickTestOptions()">
+          <select id="aiPresetType" class="form-control" onchange="updateAiThinkingHint(); updateAiPlanOptions(); updateQuickTestOptions(); applyCourseProfileToAssistant()">
             <option value="worksheet">Übungs- &amp; Arbeitsblatt (inkl. Lösungen)</option>
             <option value="diff_worksheet">Differenziertes Arbeitsblatt (Basis + ★-Aufgabe)</option>
             <option value="test">📝 Kurztest / HÜ / Vokabel- &amp; Grammatiktest (mit Buchseiten-Foto)</option>
@@ -402,6 +455,7 @@
         <button class="btn btn-sm" onclick="copySmartPromptFallback()">📋 Prompt kopieren (ohne API-Key)</button>
         <button class="btn btn-sm" onclick="if (closeLessonPlan() &amp;&amp; closeQuickTest()) createBlankWorksheet()">📄 Leeres Blatt</button>
       </div>
+      <div class="ai-privacy-line">🛡️ Schülernamen werden vor dem Senden durch Kürzel ersetzt, Noten und Schülerlisten nie gesendet. <a href="#" onclick="openPrivacyInfo(); return false;">Mehr zum Datenschutz</a><span id="aiPrivacyNote"></span></div>
       <div id="aiStatusBanner" style="margin-top:7px; font-size:12.5px; color:var(--purple); font-weight:600; display:none;"></div>
     </div>
 
@@ -508,12 +562,12 @@
 <div class="modal-backdrop" id="aiSettingsModal">
   <div class="modal">
     <div class="modal-header"><h2>🔑 KI-Einstellungen</h2><button class="icon-btn" onclick="closeModal('aiSettingsModal')">✕</button></div>
-    <p class="hint" style="margin-bottom:10px;">Schlüssel werden nur lokal in diesem Browser gespeichert und direkt an den jeweiligen Anbieter geschickt. Trage nie Namen oder andere Schülerdaten in Aufträge ein.</p>
+    <p class="hint" style="margin-bottom:10px;">Schlüssel werden nur lokal in diesem Browser gespeichert und direkt an den jeweiligen Anbieter geschickt. Schülernamen ersetzt die App vor dem Senden durch Kürzel. <a href="#" onclick="openPrivacyInfo(); return false;">Datenschutz</a></p>
     <div class="form-group"><label>Modell</label><select id="geminiModelSelect" class="form-control"></select></div>
     <div class="form-group"><label>Claude API-Schlüssel (Anthropic)</label><input type="password" id="anthropicApiKeyInput" class="form-control" placeholder="sk-ant-..." autocomplete="off" /><div class="hint">Auf <strong>platform.claude.com</strong> unter „API Keys“ erstellen (Guthaben nötig). Tipp: eigenen Schlüssel nur für diese App anlegen und ein Ausgabelimit setzen.</div></div>
     <div class="form-group"><label>Google AI Studio API-Key (Gemini)</label><input type="password" id="geminiApiKeyInput" class="form-control" placeholder="AIzaSy..." autocomplete="off" /><div class="hint">Auf <strong>aistudio.google.com</strong> holen. Achtung: Im kostenlosen Tarif darf Google Eingaben zur Produktverbesserung nutzen.</div></div>
     <div class="form-group"><label>Standard-Denktiefe</label><select id="geminiThinkingSelect" class="form-control"></select><div class="hint">Höher = gründlicher, aber langsamer und teurer. „Mittel“ reicht meist; für Mathe/Naturwissenschaften, Klassenarbeiten und ganze Stunden wird „Hoch“ empfohlen. Im KI-Assistenten lässt sie sich pro Auftrag ändern.</div></div>
-    <div class="form-group"><label>Profil (Schulform, Bundesland, Lehrwerk, Besonderheiten)</label><textarea id="aiProfileInput" rows="3" class="form-control" placeholder="z. B. Gymnasium, Hessen, Englisch mit Lehrwerk Access, heterogene Lerngruppe"></textarea><div class="hint">Keine Namen oder personenbezogenen Daten eintragen. Der Text wird bei jeder Generierung an die KI gesendet.</div></div>
+    <div class="form-group"><label>Allgemeines für alle Kurse (optional)</label><textarea id="aiProfileInput" rows="2" class="form-control" placeholder="z. B. Ganztagsschule mit 60-Minuten-Stunden, Tablets in allen Klassen"></textarea><div class="hint">Bundesland, Schulform, Jahrgang, Lehrwerk und Lernstand stellst du jetzt pro Kurs ein (📊 Notenrechner → „⚙️ Kurs &amp; Profil“). Keine Namen eintragen, der Text geht bei jeder Generierung an die KI.</div></div>
     <div class="modal-footer"><button class="btn" onclick="closeModal('aiSettingsModal')">Abbrechen</button><button class="btn btn-primary" onclick="saveAiSettings()">Speichern</button></div>
   </div>
 </div>
@@ -624,8 +678,61 @@ grant select, insert, update, delete on table public.notenmanager_data to authen
   </div>
 </div>
 
+<div class="modal-backdrop" id="privacyModal">
+  <div class="modal privacy-modal">
+    <div class="modal-header"><h2>🛡️ Datenschutz in Teacher’s Pet</h2><button class="icon-btn" onclick="closeModal('privacyModal')">✕</button></div>
+    <p id="privacyAckIntro" class="privacy-intro" style="display:none;">Bevor du die KI zum ersten Mal nutzt: Bitte lies kurz, welche Daten wohin gehen, und bestätige unten mit „Verstanden“.</p>
+    <div class="privacy-grid">
+      <section>
+        <h3>💻 Bleibt nur auf deinem Gerät</h3>
+        <ul>
+          <li>Schülerlisten, Noten, Mitarbeit und Notizen zu einzelnen Kindern</li>
+          <li>Deine KI-Schlüssel und Einstellungen</li>
+        </ul>
+      </section>
+      <section>
+        <h3>🔐 Cloud-Sync (optional)</h3>
+        <ul>
+          <li>Nur Ende-zu-Ende verschlüsselt (AES-256). Der Schlüssel verlässt nie dein Gerät.</li>
+          <li>Ohne deinen Schlüssel kann niemand die Daten lesen, auch nicht der Server.</li>
+        </ul>
+      </section>
+      <section>
+        <h3>✨ Geht an die KI</h3>
+        <ul>
+          <li>Kursname und Klassenprofil (Bundesland, Schulform, Jahrgang, Lehrwerk, Lernstand der Klasse)</li>
+          <li>Die ausgewählten Stunden (Thema, Inhalt, Notizen), hochgeladenes Material und dein Auftrag</li>
+          <li>Fotos, die du zum Auslesen hochlädst (die App speichert sie nicht)</li>
+        </ul>
+      </section>
+      <section>
+        <h3>🚫 Geht nie an die KI</h3>
+        <ul>
+          <li>Noten, Schülerlisten und Mitarbeit</li>
+          <li>Schülernamen: Stehen sie in Notizen oder Aufträgen, ersetzt die App sie vor dem Senden durch Kürzel wie [S1] und setzt sie in der Antwort nur bei dir wieder ein. Erkannt werden Vor- und Nachnamen aus deinen Schülerlisten.</li>
+        </ul>
+      </section>
+    </div>
+    <h3 class="privacy-h">Bitte beachten</h3>
+    <ul class="privacy-list">
+      <li>Fotografiere keine Klassenlisten oder Schülerarbeiten mit Namen. Bilder kann die App nicht anonymisieren.</li>
+      <li>Spitznamen oder anders geschriebene Namen erkennt die App nicht. Schreib in Notizen lieber „ein Schüler“ als einen Namen.</li>
+      <li>Du nutzt deinen eigenen KI-Schlüssel. Claude (Anthropic) nutzt API-Eingaben laut seinen geschäftlichen Bedingungen nicht zum Training. Bei Gemini (Google) gelten im kostenlosen Tarif lockerere Regeln als im bezahlten, Google rät dort von personenbezogenen Daten ab.</li>
+      <li>In vielen Bundesländern brauchen Lehrkräfte eine Genehmigung der Schulleitung, um Schülerdaten wie Noten auf privaten Geräten zu verarbeiten. Kläre das im Zweifel mit der Schulleitung oder dem Datenschutzbeauftragten.</li>
+    </ul>
+    <p class="hint">Dieser Hinweis erklärt, wie die App arbeitet. Er ist keine Rechtsberatung.</p>
+    <div class="modal-footer">
+      <span id="privacyAckStatus" class="hint" style="margin-right:auto;"></span>
+      <button class="btn" onclick="closeModal('privacyModal')">Schließen</button>
+      <button id="privacyAckBtn" class="btn btn-primary" onclick="acknowledgePrivacy()">Verstanden</button>
+    </div>
+  </div>
+</div>
+
 <script src="figures.js"></script>
 <script src="figures-subjects.js"></script>
+<script src="privacy.js"></script>
+<script src="classprofile.js"></script>
 <script src="app.js"></script>
 <script src="lessonplan.js"></script>
 <script src="quicktest.js"></script>

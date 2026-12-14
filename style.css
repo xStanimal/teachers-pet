@@ -2618,3 +2618,124 @@ body.has-storage-warning .toast { bottom: 110px; }
   .qt-rule select { grid-column: 2; }
   .qt-rule textarea { grid-column: 2; }
 }
+
+/* =========================================================
+   KLASSENPROFIL (classprofile.js) & DATENSCHUTZ (privacy.js)
+   ========================================================= */
+#courseModal { z-index: 55; }      /* auch aus dem KI-Assistenten heraus oben */
+#privacyModal { z-index: 60; }
+
+.modal-course { max-width: 720px; }
+
+.cp-section {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px 4px;
+  margin: 0 0 12px;
+  background: var(--surface-alt);
+}
+.cp-section legend {
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 0 6px;
+  color: var(--text);
+}
+.cp-section .hint { margin-bottom: 8px; }
+.form-row.cp-row-3 { grid-template-columns: 1fr 1.4fr 1.4fr; align-items: end; }
+.cp-check { display: flex; align-items: flex-end; }
+.cp-check label { display: flex; align-items: center; gap: 7px; font-weight: 600; cursor: pointer; margin-bottom: 9px; }
+.cp-custom-key { margin-top: 6px; }
+
+.cp-template {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: -2px 0 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.cp-template select { max-width: 260px; padding: 5px 9px; font-size: 12.5px; }
+
+.cp-guess {
+  font-size: 12px;
+  background: var(--purple-s);
+  color: #5b21b6;
+  border-radius: 8px;
+  padding: 6px 10px;
+  margin-bottom: 10px;
+}
+
+.cp-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 7px; }
+.cp-chip {
+  border: 1px solid var(--border);
+  background: #fff;
+  color: var(--text);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.cp-chip:hover { border-color: #0c7f92; }
+.cp-chip.on { background: #e0f2f4; border-color: #0c7f92; color: #075e6c; font-weight: 600; }
+
+/* Hinweis im Notenrechner */
+.cp-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: -4px 0 12px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  background: #ecf7f8;
+  border: 1px solid #b6e0e5;
+  color: #075e6c;
+}
+.cp-banner.cp-banner-missing {
+  background: var(--warn-s);
+  border-color: #fcd34d;
+  color: #78350f;
+  font-size: 13px;
+  padding: 9px 14px;
+}
+
+/* Zeile unter der Kursauswahl im KI-Assistenten */
+.ai-profile-line { font-size: 11.5px; color: #075e6c; margin-top: 4px; }
+.ai-profile-line .btn { margin-left: 4px; }
+.ai-profile-line.ai-profile-missing { color: #92400e; }
+
+.ai-privacy-line { margin-top: 7px; font-size: 11.5px; color: var(--muted); }
+.ai-privacy-line a, .cp-section .hint a, .modal .hint a { color: #0c7f92; }
+#aiPrivacyNote { color: #075e6c; font-weight: 600; }
+
+/* Datenschutz-Dialog */
+.privacy-modal { max-width: 760px; }
+.privacy-intro {
+  background: #ecf7f8;
+  border: 1px solid #b6e0e5;
+  color: #075e6c;
+  border-radius: 9px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.privacy-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+.privacy-grid section {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 9px 12px;
+  background: var(--surface-alt);
+}
+.privacy-grid h3, .privacy-h { font-size: 13px; margin-bottom: 5px; }
+.privacy-grid ul, .privacy-list { padding-left: 18px; font-size: 12.5px; }
+.privacy-grid li, .privacy-list li { margin-bottom: 3px; }
+.privacy-list { margin-bottom: 8px; }
+
+@media (max-width: 720px) {
+  .form-row.cp-row-3, .privacy-grid { grid-template-columns: 1fr; }
+  .cp-template { flex-wrap: wrap; }
+}

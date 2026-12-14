@@ -468,6 +468,7 @@ INHALT
 - Stehen im Kontext BESTÄTIGTE INHALTE, fragst du ausschließlich diese ab. Sie wurden von der Lehrkraft geprüft. Übernimm Schreibweisen und Bedeutungen genau so. Frage nichts ab, was dort nicht steht.
 - Ohne bestätigte Inhalte baust du den Test auf dem Stundenkontext auf. Setze nichts voraus, was nicht behandelt wurde.
 - Fachliche Korrektheit hat Vorrang. Rechne jede Rechenaufgabe vor der Ausgabe zweimal nach und wähle Zahlen mit gut prüfbaren Ergebnissen.
+- Passe Niveau und Sprache der Arbeitsanweisungen an Jahrgang, Schulform, Kursart und Lernstand aus dem KLASSENPROFIL an.
 - Schreibe keine Namen von Schülerinnen und Schülern.
 
 UMFANG
@@ -660,6 +661,10 @@ function qtSchemeThresholds(schemeKey, custom, scale) {
 }
 
 function getQuickTestSchemeKey() {
+  // Notenschlüssel aus dem Klassenprofil hat Vorrang vor der zuletzt gewählten Einstellung
+  const course = state.courses.find(c => c.id === document.getElementById('aiCourseSelect')?.value);
+  const pk = course ? courseProfile(course).gradeKey : '';
+  if (pk && QT_SCHEMES[pk]) return pk;
   let k = 'linear50';
   try { k = localStorage.getItem(QT_SCHEME_KEY) || 'linear50'; } catch (e) { /* egal */ }
   return QT_SCHEMES[k] ? k : 'linear50';
@@ -675,6 +680,9 @@ function refreshQuickTestGradeKey() {
     box.className = 'ws-gradekey';
     box.setAttribute('contenteditable', 'false');
     box.dataset.scheme = getQuickTestSchemeKey();
+    const course = state.courses.find(c => c.id === document.getElementById('aiCourseSelect')?.value);
+    const custom = course ? courseProfile(course).gradeKeyCustom : null;
+    if (box.dataset.scheme === 'custom' && custom) box.dataset.custom = JSON.stringify(custom);
     sheet.appendChild(box);
   }
   const scale = quickTestScale();

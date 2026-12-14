@@ -37,7 +37,6 @@ let pushTimer = null;
 let isSyncing = false;
 let lastSnapshotTime = 0;
 
-let editingCourse = false;
 let editingAssessmentId = null;
 let editingStudentId = null;
 
@@ -1101,6 +1100,7 @@ function changeSortMode(val) { state.sortMode = val; saveLocalOnly(); renderGrad
 function renderGrades() {
   const course = getActiveCourse();
   if (!course) return;
+  renderCourseProfileBanner(course);
 
   const privBtn = document.getElementById('privacyToggleBtn');
   privBtn.textContent = state.privacyMode ? '🙈 Blickschutz: An' : '👁️ Blickschutz: Aus';
@@ -1311,47 +1311,13 @@ function switchCourse(courseId) {
   renderGrades();
 }
 
-function openCourseModal(isEdit) {
-  editingCourse = isEdit;
-  const course = getActiveCourse();
-  document.getElementById('courseModalTitle').textContent = isEdit ? 'Kurs bearbeiten' : 'Neuen Kurs anlegen';
-  document.getElementById('courseNameInput').value = isEdit ? course.name : '';
-  document.getElementById('courseTermInput').value = isEdit ? (course.term || '') : '2026/27 – 1. Hj.';
-  document.getElementById('courseScaleInput').value = isEdit ? course.scale : '1-6';
-  document.getElementById('deleteCourseBtn').style.display = (isEdit && state.courses.length > 1) ? 'inline-flex' : 'none';
-  openModal('courseModal');
-}
-
-function saveCourse() {
-  const name = document.getElementById('courseNameInput').value.trim();
-  if (!name) return showToast('Bitte einen Kursnamen eingeben.');
-  const term = document.getElementById('courseTermInput').value.trim();
-  const scale = document.getElementById('courseScaleInput').value;
-
-  if (editingCourse) {
-    const course = getActiveCourse();
-    course.name = name; course.term = term; course.scale = scale;
-  } else {
-    const newCourse = {
-      id: uid('course'), name, term, scale,
-      categories: [
-        { id: uid('cat'), name: 'Schriftlich (Klassenarbeiten)', weight: 50, color: '#2563eb' },
-        { id: uid('cat'), name: 'Mündlich / Epochal', weight: 50, color: '#16a34a' }
-      ],
-      assessments: [], students: []
-    };
-    state.courses.push(newCourse);
-    state.activeCourseId = newCourse.id;
-  }
-  closeModal('courseModal');
-  commitChange(true);
-  renderAll();
-}
+/* Kurs anlegen/bearbeiten mit Klassenprofil: openCourseModal, saveCourse in classprofile.js */
 
 function deleteCurrentCourse() {
   if (state.courses.length <= 1 || !confirm('Diesen Kurs wirklich löschen?')) return;
-  state.courses = state.courses.filter(c => c.id !== state.activeCourseId);
-  state.activeCourseId = state.courses[0].id;
+  const delId = editingCourseId || state.activeCourseId;   // im Dialog bearbeiteter Kurs (classprofile.js)
+  state.courses = state.courses.filter(c => c.id !== delId);
+  if (!state.courses.some(c => c.id === state.activeCourseId)) state.activeCourseId = state.courses[0].id;
   closeModal('courseModal');
   commitChange(true);
   renderAll();
@@ -2306,6 +2272,7 @@ function resolveAiThinking(cfg, model) {
 
 /* Prüft, ob für das Modell ein Schlüssel hinterlegt ist; sonst Einstellungen öffnen */
 function ensureAiKey(cfg, model) {
+  if (!ensurePrivacyAck()) return false;
   if (aiKeyFor(cfg, model)) return true;
   openAiSettingsModal();
   showToast(aiProvider(model) === 'anthropic'
@@ -2362,7 +2329,7 @@ function aiHighThinkingReasons() {
   const course = state.courses.find(c => c.id === document.getElementById('aiCourseSelect')?.value);
   const topics = Array.from(document.querySelectorAll('.ai-ctx-cb:checked'))
     .map(cb => state.lessons.find(l => l.id === cb.value)?.topic || '').join(' ');
-  const text = [course ? course.name : '', document.getElementById('aiCustomPrompt')?.value || '', topics].join(' ');
+  const text = [course ? course.name : '', course ? courseProfile(course).subject : '', document.getElementById('aiCustomPrompt')?.value || '', topics].join(' ');
   if (AI_HIGH_THINKING_SUBJECTS.test(text)) reasons.push('Mathe/Naturwissenschaften');
   if (qtNeedsHighThinking()) reasons.push('Formeln/Rechnungen im Kurztest');
   return reasons;
@@ -2439,6 +2406,7 @@ function openAiAssistantModal(preselectCourseId = null, preselectLessonId = null
   syncAiAssistantThinking();
   updateAiPlanOptions();
   updateQuickTestOptions();
+  applyCourseProfileToAssistant();
   openModal('aiAssistantModal');
 }
 
@@ -2458,8 +2426,10 @@ function openAiFromCurrentLesson() {
 function renderAiContextLessons() {
   const courseId = document.getElementById('aiCourseSelect').value;
   const course = state.courses.find(c => c.id === courseId);
+  renderAiCourseProfileLine();
   if (course) {
     document.getElementById('wsHeaderSubject').textContent = course.name;
+    setWsHeaderSubjectHint(course);
     ensureWorksheetDecor();
     document.getElementById('wsMetaClass').textContent = course.name;
     document.getElementById('wsMetaDate').textContent = formatGermanDate(toISODate(new Date()));
@@ -2518,6 +2488,7 @@ function buildAiPromptPayload(opts = {}) {
   };
 
   let contextText = `KURS / KLASSENSTUFE: ${course ? course.name : 'Unbekannt'}\n`;
+  contextText += courseProfilePromptText(course, type);
   if (cfg.profile) contextText += `PROFIL DER LEHRKRAFT / SCHULE: ${cfg.profile}\n`;
   contextText += `AUFGABENTYP: ${typeDescriptions[type] || type}\n`;
   if (!isPlan) contextText += `PUNKTE UND NOTENFELD: ${withPoints ? 'ja, vergib Punkte pro Aufgabe (Feld "points")' : 'nein, setze "points" bei allen Aufgaben auf 0'}\n`;
@@ -2570,7 +2541,8 @@ function buildAiPromptPayload(opts = {}) {
 
 QUALITÄTSREGELN
 - Fachliche Korrektheit hat Vorrang. Erfinde keine Fakten, Zitate oder Quellen. Rechne und prüfe alle Lösungen vor der Ausgabe nach.
-- Passe Sprache, Schwierigkeit und Umfang an die Klassenstufe aus dem Kursnamen an. Bei Fremdsprachen: Arbeitsanweisungen und Vokabular auf dem Lernstand der Stufe halten.
+- Passe Sprache, Schwierigkeit und Umfang an Jahrgangsstufe, Schulform und Kursart aus dem KLASSENPROFIL an (fehlt es, an die Klassenstufe aus dem Kursnamen). Bei Fremdsprachen: Arbeitsanweisungen und Vokabular auf dem Lernstand der Stufe halten.
+- Richte dich nach dem LEHRPLANBEZUG und dem Lehrwerk aus dem Klassenprofil. Berücksichtige den Lernstand der Lerngruppe (z. B. einfache Sprache, kurze Sätze und Worthilfen bei schwachen Lesern oder vielen DaZ-Kindern, mehr Struktur und Teilschritte bei Förderbedarf).
 - Bau ausschließlich auf dem auf, was laut Stundenkontext tatsächlich behandelt wurde. Setze nichts voraus, was nicht dort steht. Nutze Wortschatz, Strukturen und Beispiele aus den genannten Buchseiten und Materialien. Greife den Wiederholungsbedarf aus den Übergabenotizen gezielt auf.
 - Fehlen wichtige Informationen (z. B. Klassenstufe, Lernziel), triff eine sinnvolle Annahme und nenne sie kurz im Feld "notes".
 - Gliedere vom Einfachen zum Komplexen. Mische Aufgabentypen sinnvoll (Reproduktion, Anwendung, Transfer). Bei Klassenarbeiten nach Anforderungsbereichen I–III.
@@ -2858,7 +2830,11 @@ function claudeAnswerText(r) {
            schema, effort, timeoutMs, onStatus, onProgress }
    liefert { text, usedFallback } */
 async function aiGenerate(opts) {
-  const { cfg, model, system, userText, imageBase64, schema, effort, timeoutMs, onStatus, onProgress } = opts;
+  const { cfg, model, imageBase64, schema, effort, timeoutMs, onStatus, onProgress } = opts;
+  if (!ensurePrivacyAck()) throw new Error('Bitte zuerst den Datenschutzhinweis lesen und mit „Verstanden“ bestätigen, dann erneut starten.');
+  // Datenschutz: Schülernamen vor dem Senden durch Kürzel ersetzen, in der Antwort lokal wieder einsetzen (privacy.js)
+  const { system, userText, tokens } = privacyPrepareRequest(opts.system, opts.userText);
+  const restore = (text) => privacyRestore(text, tokens, !!schema);
   const apiKey = aiKeyFor(cfg, model);
   const images = Array.isArray(opts.images) && opts.images.length ? opts.images : (imageBase64 ? [imageBase64] : []);
 
@@ -2887,7 +2863,7 @@ async function aiGenerate(opts) {
       return body;
     };
     const r = await claudeGenerate(apiKey, buildBody, timeoutMs, onStatus, onProgress);
-    return { text: claudeAnswerText(r), usedFallback: false };
+    return { text: restore(claudeAnswerText(r)), usedFallback: false };
   }
 
   const buildBody = (advanced, m) => {
@@ -2909,7 +2885,7 @@ async function aiGenerate(opts) {
   };
   const { resp, json, usedFallback } = await geminiGenerate(apiKey, model, buildBody, timeoutMs, onStatus);
   if (!resp.ok) throw new Error(json.error?.message || `API-Fehler (${resp.status})`);
-  return { text: geminiAnswerText(json), usedFallback };
+  return { text: restore(geminiAnswerText(json)), usedFallback };
 }
 
 function parseAiJson(rawText) {
@@ -2955,7 +2931,7 @@ async function runAiGeneration() {
     const pages = estimateWorksheetPages();
     const target = getAiDurationMinutes();
     let info = `✅ Fertig! Umfang: ca. ${formatPages(pages.student)} A4-Seite(n) als Schülerblatt, ca. ${formatPages(pages.withSolutions)} mit Lösungen.`;
-    if (totalMinutes > 0) info += ` Geschätzte Bearbeitungszeit: ca. ${totalMinutes} Min.` + (target ? ` (Ziel: ${target} Min.)` : '') + '.';
+    if (totalMinutes > 0) info += ` Geschätzte Bearbeitungszeit: ca. ${totalMinutes} Min.` + (target ? ` (Ziel: ${target} Min.).` : '');
     const note = parsed.notes ? ` Hinweis der KI: ${parsed.notes}` : '';
     const fallbackNote = usedFallback
       ? `⚠️ Notlösung: ${aiModelLabel(model)} war ausgelastet, dieses Blatt wurde mit dem einfacheren Modell ${aiModelLabel(AI_FALLBACK_MODEL)} erstellt – bitte genau prüfen oder später erneut generieren. `
@@ -3168,6 +3144,7 @@ function formatPages(x) {
 
 function renderGeneratedSheetInEditor(parsed, course, presetType) {
   document.getElementById('wsHeaderSubject').textContent = course ? course.name : 'Unterrichtsmaterial';
+  setWsHeaderSubjectHint(course);
   document.getElementById('wsHeaderTitle').textContent = parsed.title || 'Arbeitsblatt';
 
   const blocks = Array.isArray(parsed.blocks) ? parsed.blocks : [];
@@ -3254,10 +3231,15 @@ document.addEventListener('keyup', () => {
 });
 
 function copySmartPromptFallback() {
+  if (!ensurePrivacyAck()) return;
   const { systemInstruction, contextText } = buildAiPromptPayload();
-  const combined = `${systemInstruction}\n\n${contextText}`;
+  // auch beim Kopieren keine Schülernamen weitergeben (Kürzel bleiben, es gibt keine Rückübersetzung)
+  const { system, userText } = privacyPrepareRequest(systemInstruction, contextText);
+  const combined = `${system}\n\n${userText}`;
   navigator.clipboard.writeText(combined).then(() => {
-    showToast('Kompletter Didaktik-Prompt inkl. Stundenkontext kopiert!');
+    showToast(lastPrivacyReport.count
+      ? `Prompt kopiert. ${lastPrivacyReport.count}× Schülernamen durch Kürzel wie [S1] ersetzt.`
+      : 'Kompletter Didaktik-Prompt inkl. Stundenkontext kopiert!');
   });
 }
 
@@ -3291,23 +3273,23 @@ function wsIcon(type) {
 /* Fächer: Erkennung am Kursnamen, eigene Farbe (helle Töne werden daraus berechnet) und Kopfgrafik.
    Reihenfolge zählt: Deutsch zuletzt, weil „D“ sonst zu früh passt. */
 const WS_SUBJECTS = [
-  { key: 'mathe', name: 'Mathe', re: /mathe|\\bma\\b|geometr|algebra/i, color: '#3b5bdb', icon: '<path d="M4 20L20 20L4 4z"/><path d="M4 14h4v6"/><path d="M15 4v6M12 7h6"/>' },
-  { key: 'physik', name: 'Physik', re: /physik|\\bph\\b/i, color: '#1864ab', icon: '<circle cx="12" cy="12" r="1.6"/><ellipse cx="12" cy="12" rx="9" ry="3.6"/><ellipse cx="12" cy="12" rx="9" ry="3.6" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="9" ry="3.6" transform="rotate(120 12 12)"/>' },
-  { key: 'chemie', name: 'Chemie', re: /chemie|\\bch\\b/i, color: '#7048c8', icon: '<path d="M9 3h6M10 3v6l-5.5 9.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3"/><path d="M7.5 15h9"/>' },
-  { key: 'bio', name: 'Biologie', re: /bio|\\bnawi\\b|\\bnw\\b|naturwiss/i, color: '#2b8a3e', icon: '<path d="M5 19c0-8 5-14 15-15-1 10-7 15-15 15z"/><path d="M5 19l8-8"/>' },
-  { key: 'erdkunde', name: 'Erdkunde', re: /erdkunde|geograf|geograph|\\bek\\b|\\bgeo\\b/i, color: '#0a8a7a', icon: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z"/>' },
-  { key: 'geschichte', name: 'Geschichte', re: /geschicht|\\bge\\b|\\bgs\\b/i, color: '#b0701a', icon: '<path d="M3 21h18M4 18h16M5 18V9M9.5 18V9M14.5 18V9M19 18V9M3 9h18L12 3z"/>' },
-  { key: 'politik', name: 'Politik/Wirtschaft', re: /politik|sozial|gesellschaft|\\bpowi\\b|\\bwi\\b|wirtschaft/i, color: '#be3a73', icon: '<path d="M4 5h11v8H8l-4 3z"/><path d="M15 9h5v8l-3-2h-6v-2"/>' },
-  { key: 'musik', name: 'Musik', re: /musik|\\bmu\\b/i, color: '#a23ea8', icon: '<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>' },
-  { key: 'kunst', name: 'Kunst', re: /kunst|\\bku\\b/i, color: '#e64980', icon: '<path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 0 0 4-4c0-4.4-4-8-9-8z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7" r="1"/>' },
-  { key: 'informatik', name: 'Informatik', re: /informatik|\\bif\\b|\\binf\\b|medien/i, color: '#4c5d82', icon: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4M8 9l-2 1.5L8 12M16 9l2 1.5-2 1.5"/>' },
-  { key: 'religion', name: 'Religion/Ethik', re: /religion|ethik|philosoph|\\bre\\b|\\breli\\b/i, color: '#7d6b9e', icon: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>' },
+  { key: 'mathe', name: 'Mathe', re: /mathe|\bma\b|geometr|algebra/i, color: '#3b5bdb', icon: '<path d="M4 20L20 20L4 4z"/><path d="M4 14h4v6"/><path d="M15 4v6M12 7h6"/>' },
+  { key: 'physik', name: 'Physik', re: /physik|\bph\b/i, color: '#1864ab', icon: '<circle cx="12" cy="12" r="1.6"/><ellipse cx="12" cy="12" rx="9" ry="3.6"/><ellipse cx="12" cy="12" rx="9" ry="3.6" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="9" ry="3.6" transform="rotate(120 12 12)"/>' },
+  { key: 'chemie', name: 'Chemie', re: /chemie|\bch\b/i, color: '#7048c8', icon: '<path d="M9 3h6M10 3v6l-5.5 9.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3"/><path d="M7.5 15h9"/>' },
+  { key: 'bio', name: 'Biologie', re: /bio|\bnawi\b|\bnw\b|naturwiss/i, color: '#2b8a3e', icon: '<path d="M5 19c0-8 5-14 15-15-1 10-7 15-15 15z"/><path d="M5 19l8-8"/>' },
+  { key: 'erdkunde', name: 'Erdkunde', re: /erdkunde|geograf|geograph|\bek\b|\bgeo\b/i, color: '#0a8a7a', icon: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z"/>' },
+  { key: 'geschichte', name: 'Geschichte', re: /geschicht|\bge\b|\bgs\b/i, color: '#b0701a', icon: '<path d="M3 21h18M4 18h16M5 18V9M9.5 18V9M14.5 18V9M19 18V9M3 9h18L12 3z"/>' },
+  { key: 'politik', name: 'Politik/Wirtschaft', re: /politik|sozial|gesellschaft|\bpowi\b|\bwi\b|wirtschaft/i, color: '#be3a73', icon: '<path d="M4 5h11v8H8l-4 3z"/><path d="M15 9h5v8l-3-2h-6v-2"/>' },
+  { key: 'musik', name: 'Musik', re: /musik|\bmu\b/i, color: '#a23ea8', icon: '<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>' },
+  { key: 'kunst', name: 'Kunst', re: /kunst|\bku\b/i, color: '#e64980', icon: '<path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 0 0 4-4c0-4.4-4-8-9-8z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7" r="1"/>' },
+  { key: 'informatik', name: 'Informatik', re: /informatik|\bif\b|\binf\b|medien/i, color: '#4c5d82', icon: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4M8 9l-2 1.5L8 12M16 9l2 1.5-2 1.5"/>' },
+  { key: 'religion', name: 'Religion/Ethik', re: /religion|ethik|philosoph|\bre\b|\breli\b/i, color: '#7d6b9e', icon: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>' },
   { key: 'sport', name: 'Sport', re: /sport/i, color: '#5c8a12', icon: '<circle cx="12" cy="12" r="9"/><path d="M12 7l4.5 3.3-1.7 5.2H9.2l-1.7-5.2z"/>' },
-  { key: 'franzoesisch', name: 'Französisch', re: /franz|\\bfr\\b/i, color: '#1c7ed6', icon: '<path d="M4 5h10v7H8l-4 3z"/><path d="M14 9h6v7h-2v3l-3-3h-5v-2"/>' },
-  { key: 'spanisch', name: 'Spanisch', re: /spanisch|\\bsp\\b|\\bspa\\b/i, color: '#e8590c', icon: '<path d="M4 5h10v7H8l-4 3z"/><path d="M14 9h6v7h-2v3l-3-3h-5v-2"/>' },
-  { key: 'latein', name: 'Latein', re: /latein|\\bla\\b|\\blat\\b/i, color: '#8c6d3f', icon: '<path d="M4 5h10v7H8l-4 3z"/><path d="M14 9h6v7h-2v3l-3-3h-5v-2"/>' },
-  { key: 'englisch', name: 'Englisch', re: /englisch|english|\\ben\\b|\\be\\b/i, color: '#0c7f92', icon: '<path d="M4 5h10v7H8l-4 3z"/><path d="M14 9h6v7h-2v3l-3-3h-5v-2"/>' },
-  { key: 'deutsch', name: 'Deutsch', re: /deutsch|\\bde\\b|\\bd\\b/i, color: '#d6453d', icon: '<path d="M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1z"/><path d="M12 6v14"/>' }
+  { key: 'franzoesisch', name: 'Französisch', re: /franz|\bfr\b/i, color: '#1c7ed6', icon: '<path d="M4 5h10v7H8l-4 3z"/><path d="M14 9h6v7h-2v3l-3-3h-5v-2"/>' },
+  { key: 'spanisch', name: 'Spanisch', re: /spanisch|\bsp\b|\bspa\b/i, color: '#e8590c', icon: '<path d="M4 5h10v7H8l-4 3z"/><path d="M14 9h6v7h-2v3l-3-3h-5v-2"/>' },
+  { key: 'latein', name: 'Latein', re: /latein|\bla\b|\blat\b/i, color: '#8c6d3f', icon: '<path d="M4 5h10v7H8l-4 3z"/><path d="M14 9h6v7h-2v3l-3-3h-5v-2"/>' },
+  { key: 'englisch', name: 'Englisch', re: /englisch|english|\ben\b|\be\b(?!-)/i, color: '#0c7f92', icon: '<path d="M4 5h10v7H8l-4 3z"/><path d="M14 9h6v7h-2v3l-3-3h-5v-2"/>' },
+  { key: 'deutsch', name: 'Deutsch', re: /deutsch|\bde\b|\bd\b(?!-)/i, color: '#d6453d', icon: '<path d="M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1z"/><path d="M12 6v14"/>' }
 ];
 const WS_PETROL = '#0c7f92';
 const WS_DEFAULT_SUBJECT = { key: 'allgemein', name: 'Sonstige', color: WS_PETROL, icon: '<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>' };
@@ -3350,7 +3332,7 @@ function applyWorksheetTheme() {
   if (!sheet) return;
   const mode = getWorksheetColorMode();
   const subjectEl = document.getElementById('wsHeaderSubject');
-  const subject = detectSubject(subjectEl ? subjectEl.textContent : '');
+  const subject = wsSubjectFromHeader(subjectEl);
   sheet.dataset.subject = subject.key;
   WS_THEME_VARS.forEach(v => sheet.style.removeProperty(v));
   sheet.classList.toggle('ws-color', mode !== 'bw');
@@ -3400,7 +3382,7 @@ function ensureWorksheetDecor() {
     head.insertBefore(art, head.firstChild);
   }
   const subject = document.getElementById('wsHeaderSubject');
-  art.innerHTML = subjectIconSvg(subject ? subject.textContent : '');
+  art.innerHTML = `<svg ${WS_SVG_ATTRS}>${wsSubjectFromHeader(subject).icon}</svg>`;
   applyWorksheetTheme();
   const brandImg = head.querySelector('.ws-brand img');
   if (brandImg && brandImg.getAttribute('src') !== WS_LOGO_SRC) brandImg.setAttribute('src', WS_LOGO_SRC);

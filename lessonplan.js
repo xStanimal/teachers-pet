@@ -101,6 +101,7 @@ function lessonPlanSystemInstruction() {
 QUALITÄT
 - Fachliche Korrektheit hat Vorrang. Erfinde keine Fakten, Zitate oder Quellen.
 - Bau auf dem auf, was laut Stundenkontext behandelt wurde. Greife Übergabenotizen und Reflexionen der Lehrkraft gezielt auf: Was dort als verbesserungswürdig steht, planst du anders.
+- Richte Stundenziel und Kompetenzen am LEHRPLANBEZUG aus dem KLASSENPROFIL aus (Kompetenzbereiche des Fachs, Anforderungsniveau von Jahrgang und Schulform) und plane passend zum Lernstand der Lerngruppe.
 - Fehlen wichtige Informationen, triff eine sinnvolle Annahme und nenne sie kurz in "notes".
 - Schreibe keine Namen von Schülerinnen und Schülern.
 
@@ -443,7 +444,7 @@ function renderLessonPlanSheet() {
   if (!plan || !area) return;
   const cols = plan.visit ? LP_COLUMNS.visit : LP_COLUMNS.simple;
   area.className = 'a4-sheet lp-sheet' + (plan.landscape ? ' lp-landscape' : '') + (plan.visit ? ' lp-visit' : '');
-  applyLessonPlanTheme(area, plan.meta.course);
+  applyLessonPlanTheme(area, plan.meta.course, plan.courseId);
 
   const kind = plan.type === 'lesson_phase' ? 'Stundenphase' : (plan.visit ? 'Unterrichtsentwurf · Unterrichtsbesuch' : 'Verlaufsplan');
   const metaDate = plan.meta.date ? formatGermanDate(plan.meta.date) : '';
@@ -509,12 +510,13 @@ function lpTotalHint(plan) {
   return `<span class="lp-warn-soft">Noch ${len - total} Min. frei (Puffer)</span>`;
 }
 
-function applyLessonPlanTheme(el, courseName) {
+function applyLessonPlanTheme(el, courseName, courseId) {
   const mode = getWorksheetColorMode();
   WS_THEME_VARS.forEach(v => el.style.removeProperty(v));
   el.classList.toggle('ws-color', mode !== 'bw');
   if (mode === 'bw') return;
-  const c = mode === 'petrol' ? WS_PETROL : detectSubject(courseName || '').color;
+  const course = courseId ? state.courses.find(x => x.id === courseId) : null;
+  const c = mode === 'petrol' ? WS_PETROL : (course ? detectCourseSubject(course) : detectSubject(courseName || '')).color;
   el.style.setProperty('--ws-accent', c);
   el.style.setProperty('--ws-accent-ink', wsMixColor(c, -0.25));
   el.style.setProperty('--ws-accent-soft', wsMixColor(c, 0.9));
