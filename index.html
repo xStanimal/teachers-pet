@@ -119,7 +119,7 @@
     <div style="display:flex; flex-wrap:wrap; gap:7px;">
       <button class="btn btn-sm" onclick="openTimetableModal()">⚙️ Stundenplan-Vorlage</button>
       <button class="btn btn-sm" onclick="applyTimetableToWeek()">🗓️ Woche füllen</button>
-      <button class="btn btn-sm" onclick="openAiSettingsModal()">🔑 API-Key</button>
+      <button class="btn btn-sm" onclick="openAiSettingsModal()">🔑 KI-Einstellungen</button>
       <button class="btn btn-purple btn-sm" onclick="openAiAssistantModal()">✨ KI-Assistent &amp; Editor</button>
     </div>
   </div>
@@ -325,11 +325,11 @@
       <div class="form-row">
         <div class="form-group">
           <label>1. Kurs auswählen</label>
-          <select id="aiCourseSelect" class="form-control" onchange="renderAiContextLessons()"></select>
+          <select id="aiCourseSelect" class="form-control" onchange="renderAiContextLessons(); updateAiThinkingHint()"></select>
         </div>
         <div class="form-group">
           <label>2. Was soll erstellt werden?</label>
-          <select id="aiPresetType" class="form-control">
+          <select id="aiPresetType" class="form-control" onchange="updateAiThinkingHint()">
             <option value="worksheet">Übungs- &amp; Arbeitsblatt (inkl. Lösungen)</option>
             <option value="diff_worksheet">Differenziertes Arbeitsblatt (Basis + ★-Aufgabe)</option>
             <option value="test">10–15 Min. Vokabel- / Grammatik- / Wissenstest</option>
@@ -343,12 +343,12 @@
 
       <div class="form-group">
         <label>3. Stunden &amp; Materialien als KI-Gedächtnis einbeziehen:</label>
-        <div id="aiContextLessonsList" style="max-height:125px; overflow-y:auto; background:#fff; padding:7px; border-radius:8px; border:1px solid #d8b4fe; display:flex; flex-direction:column; gap:4px;"></div>
+        <div id="aiContextLessonsList" onchange="updateAiThinkingHint()" style="max-height:125px; overflow-y:auto; background:#fff; padding:7px; border-radius:8px; border:1px solid #d8b4fe; display:flex; flex-direction:column; gap:4px;"></div>
       </div>
 
       <div class="form-group">
         <label>4. Freier Auftrag / Besonderer Fokus (optional)</label>
-        <textarea id="aiCustomPrompt" rows="2" class="form-control" placeholder="z. B. Erstelle ein Arbeitsblatt mit Lückentext und kurzer Schreibaufgabe zu den unregelmäßigen Verben."></textarea>
+        <textarea id="aiCustomPrompt" rows="2" class="form-control" oninput="updateAiThinkingHint()" placeholder="z. B. Erstelle ein Arbeitsblatt mit Lückentext und kurzer Schreibaufgabe zu den unregelmäßigen Verben."></textarea>
       </div>
 
       <div class="form-group">
@@ -364,8 +364,14 @@
         <div class="hint">Je länger die Dauer, desto mehr Aufgaben und Seiten. Richtwert: ca. 20 Minuten pro A4-Seite. Bei einer Stundenplanung: Länge der Stunde.</div>
       </div>
 
+      <div class="form-group">
+        <label>6. Denktiefe für diesen Auftrag</label>
+        <select id="aiThinkingSelect" class="form-control" onchange="updateAiThinkingHint()" style="max-width:200px;"></select>
+        <div id="aiThinkingHint" class="hint"></div>
+      </div>
+
       <div style="display:flex; flex-wrap:wrap; gap:7px; align-items:center;">
-        <button id="aiGenerateBtn" class="btn btn-purple" onclick="runAiGeneration()">✨ Mit Gemini generieren</button>
+        <button id="aiGenerateBtn" class="btn btn-purple" onclick="runAiGeneration()">✨ Mit KI generieren</button>
         <button class="btn btn-sm" onclick="copySmartPromptFallback()">📋 Prompt kopieren (ohne API-Key)</button>
         <button class="btn btn-sm" onclick="createBlankWorksheet()">📄 Leeres Blatt</button>
       </div>
@@ -427,11 +433,12 @@
 
 <div class="modal-backdrop" id="aiSettingsModal">
   <div class="modal">
-    <div class="modal-header"><h2>🔑 Gemini API Einstellungen</h2><button class="icon-btn" onclick="closeModal('aiSettingsModal')">✕</button></div>
-    <p class="hint" style="margin-bottom:10px;">Key auf <strong>aistudio.google.com</strong> holen. Wird nur lokal im Browser gespeichert. Achtung: Im kostenlosen Tarif darf Google Eingaben zur Produktverbesserung nutzen. Trage dort keine Schülerdaten ein.</p>
-    <div class="form-group"><label>Google AI Studio API-Key</label><input type="password" id="geminiApiKeyInput" class="form-control" placeholder="AIzaSy..." /></div>
+    <div class="modal-header"><h2>🔑 KI-Einstellungen</h2><button class="icon-btn" onclick="closeModal('aiSettingsModal')">✕</button></div>
+    <p class="hint" style="margin-bottom:10px;">Schlüssel werden nur lokal in diesem Browser gespeichert und direkt an den jeweiligen Anbieter geschickt. Trage nie Namen oder andere Schülerdaten in Aufträge ein.</p>
     <div class="form-group"><label>Modell</label><select id="geminiModelSelect" class="form-control"></select></div>
-    <div class="form-group"><label>Denktiefe (nur Gemini 4)</label><select id="geminiThinkingSelect" class="form-control"></select><div class="hint">Höher = gründlicher, aber langsamer und etwas teurer. „Hoch“ ist der Standard.</div></div>
+    <div class="form-group"><label>Claude API-Schlüssel (Anthropic)</label><input type="password" id="anthropicApiKeyInput" class="form-control" placeholder="sk-ant-..." autocomplete="off" /><div class="hint">Auf <strong>platform.claude.com</strong> unter „API Keys“ erstellen (Guthaben nötig). Tipp: eigenen Schlüssel nur für diese App anlegen und ein Ausgabelimit setzen.</div></div>
+    <div class="form-group"><label>Google AI Studio API-Key (Gemini)</label><input type="password" id="geminiApiKeyInput" class="form-control" placeholder="AIzaSy..." autocomplete="off" /><div class="hint">Auf <strong>aistudio.google.com</strong> holen. Achtung: Im kostenlosen Tarif darf Google Eingaben zur Produktverbesserung nutzen.</div></div>
+    <div class="form-group"><label>Standard-Denktiefe</label><select id="geminiThinkingSelect" class="form-control"></select><div class="hint">Höher = gründlicher, aber langsamer und teurer. „Mittel“ reicht meist; für Mathe/Naturwissenschaften, Klassenarbeiten und ganze Stunden wird „Hoch“ empfohlen. Im KI-Assistenten lässt sie sich pro Auftrag ändern.</div></div>
     <div class="form-group"><label>Profil (Schulform, Bundesland, Lehrwerk, Besonderheiten)</label><textarea id="aiProfileInput" rows="3" class="form-control" placeholder="z. B. Gymnasium, Hessen, Englisch mit Lehrwerk Access, heterogene Lerngruppe"></textarea><div class="hint">Keine Namen oder personenbezogenen Daten eintragen. Der Text wird bei jeder Generierung an die KI gesendet.</div></div>
     <div class="modal-footer"><button class="btn" onclick="closeModal('aiSettingsModal')">Abbrechen</button><button class="btn btn-primary" onclick="saveAiSettings()">Speichern</button></div>
   </div>

@@ -49,11 +49,19 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   senden, Verschlüsselung abschwächen (Iterationen, Algorithmus, IV-Wiederverwendung)
   oder umgehen. Formatänderungen nur mit neuer Version `v`, alte bleiben entschlüsselbar.
 
-## KI (Gemini-API)
+## KI (Claude und Gemini)
 
-- Endpoint `generativelanguage.googleapis.com/v1beta/models/{model}:generateContent`,
-  API-Key im Header (nicht in der URL), Key nur lokal in `localStorage`.
-- Standardmodell: `gemini-4-hydrogen` (`AI_DEFAULT_MODEL`); Auswahl in `AI_MODEL_OPTIONS`.
+- Zwei Anbieter, gewählt über das Modell in `AI_MODEL_OPTIONS` (`provider`). Alle Aufrufe laufen über
+  `aiGenerate` (Schema, Denktiefe, Bild), darunter `claudeGenerate`/`claudeStream` bzw. `geminiGenerate`.
+- Claude: `api.anthropic.com/v1/messages`, gestreamt, Header `x-api-key`, `anthropic-version`,
+  `anthropic-dangerous-direct-browser-access` (eigener Schlüssel der Lehrkraft, direkt aus dem Browser).
+  Standard `claude-sonnet-5-5`; Denktiefe = `output_config.effort`, Denken adaptiv (kein `thinking`-Feld),
+  JSON per `output_config.format` (`claudeJsonSchema` setzt `additionalProperties:false`), `fallbacks: 'default'`.
+- Gemini: `generativelanguage.googleapis.com/v1beta/models/{model}:generateContent`, Key im Header
+  (nicht in der URL). Standard ohne Claude-Schlüssel: `gemini-4-hydrogen` (`AI_DEFAULT_MODEL`).
+- Schlüssel (`apiKey`, `anthropicKey`) nur lokal in `localStorage` (`AI_CONFIG_KEY`), nie in den Cloud-Sync.
+- Denktiefe pro Auftrag im Assistenten; Hinweis „hoch empfohlen“ über `aiHighThinkingReasons`
+  (`AI_HIGH_THINKING_TYPES`, `AI_HIGH_THINKING_SUBJECTS`).
 - Arbeitsblätter kommen als JSON (`AI_WORKSHEET_SCHEMA`); KI-HTML immer via `sanitizeAiHtml`.
 
 ## Grafiken (figures.js)

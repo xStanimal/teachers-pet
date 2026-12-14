@@ -681,6 +681,17 @@ tfoot td {
   margin-top: 3px;
 }
 
+/* Empfehlung „hohe Denktiefe“ im KI-Assistenten */
+.hint.ai-thinking-rec {
+  color: #92400e;
+  background: var(--warn-s);
+  border: 1px solid #fcd34d;
+  border-radius: 7px;
+  padding: 5px 8px;
+}
+.hint.ai-thinking-rec .btn { margin-left: 4px; }
+.hint.ai-thinking-ok { color: #047857; }
+
 .modal-footer {
   display: flex;
   flex-wrap: wrap;
