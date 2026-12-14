@@ -93,8 +93,10 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - Kastenrahmen (`.ws-block`) nur im Editor (gestrichelt), im Druck, in `.print-measure` und im Word-Export ohne Rahmen.
 - Gestaltung: Logo + „Teacher’s Pet“ im Kopf (`.ws-brand`), Fachsymbol (`subjectIconSvg`, `ensureWorksheetDecor`),
   Aufgabenkopf mit Nummernkreis, Typ-Symbol (`WS_TYPE_ICONS`) und Niveau-Sternen (`level`), Fuchs-Tipps und
-  Lob-Fuchs (`.ws-fox`, `icons/fox-head.png` = freigestellter Fuchs aus dem Logo, einzeln löschbar),
+  Lob-Fuchs (`.ws-fox`, Posen `icons/fox-*.png` aus Stans Grafik, `WS_FOX_POSES`, im Editor ✕ löschen, 🔄 Pose wechseln),
   Selbstcheck (`.ws-selfcheck`, an/aus wie Punkte), Schriftgröße `ws-fs-s|m|l|xl` (lokal gemerkt).
+- Logo: `icons/logo-original.jpg` (Stans Logo mit Schriftzug), `logo-head.png`/`logo-64.png`/Favicons = Kopf ohne
+  Schriftzug, `icon-192/512.png`/`apple-touch-icon.png` = ganzer Fuchs ohne Schriftzug. Petrol des Logos: #0c7f92.
 - Vorgelöste Beispiele markiert die KI mit `.ws-ex`; Zuordnungen als Grafik `matching` (erstes Paar = Beispiel).
 - Aufgabenblöcke nicht trennen (`break-inside: avoid`), Überschriften nicht allein am
   Seitenende, keine Leerseiten (`display:none` statt `visibility`).
