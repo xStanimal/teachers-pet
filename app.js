@@ -816,7 +816,7 @@ function listStoredWorksheets() {
   const out = [];
   (state.lessons || []).forEach(les => {
     (les.generatedMaterials || []).forEach(mat => {
-      out.push({ les, mat, size: storageSizeOf(mat.html || '') + storageSizeOf(mat.summary || '') });
+      out.push({ les, mat, size: storedMaterialSize(mat) });
     });
   });
   return out.sort((a, b) => b.size - a.size);
@@ -832,6 +832,11 @@ function compactWorksheetHtml(html) {
     fig.innerHTML = '';
   });
   return tpl.innerHTML;
+}
+
+function compactStoredMaterial(mat) {
+  mat.html = compactWorksheetHtml(mat.html);
+  (mat.plan?.materials || []).forEach(m => { m.html = compactWorksheetHtml(m.html); });
 }
 
 function openStorageModal() {
@@ -893,11 +898,13 @@ function exportStoredWorksheet(lessonId, matId) {
   // Grafiken außerhalb des sichtbaren Bereichs neu zeichnen, dann exportieren
   const holder = document.createElement('div');
   holder.style.cssText = 'position:absolute; left:-10000px; top:0; width:210mm;';
-  holder.innerHTML = mat.html || '';
+  // Verlaufsplan: Plan-Blatt und danach alle Materialien in einer Datei
+  const pageBreak = "<br clear=all style='page-break-before:always'>";
+  holder.innerHTML = (mat.html || '') + (mat.plan?.materials || []).map(m => pageBreak + (m.html || '')).join('');
   document.body.appendChild(holder);
   try {
     if (typeof rerenderAllFigures === 'function') rerenderAllFigures(holder);
-    downloadWorksheetDoc(mat.title || 'Arbeitsblatt', holder.innerHTML, true, true);
+    downloadWorksheetDoc(mat.title || 'Arbeitsblatt', holder.innerHTML, true, true, mat.kind === 'lessonplan' ? LP_DOC_CSS : '');
   } finally {
     holder.remove();
   }
@@ -920,10 +927,10 @@ function deleteStoredWorksheet(lessonId, matId) {
 function compactStoredWorksheets() {
   const before = listStoredWorksheets().reduce((s, x) => s + x.size, 0);
   (state.lessons || []).forEach(les => {
-    (les.generatedMaterials || []).forEach(mat => { mat.html = compactWorksheetHtml(mat.html); });
+    (les.generatedMaterials || []).forEach(compactStoredMaterial);
   });
   if (editingLessonDraft && editingLessonDraft.generatedMaterials) {
-    editingLessonDraft.generatedMaterials.forEach(mat => { mat.html = compactWorksheetHtml(mat.html); });
+    editingLessonDraft.generatedMaterials.forEach(compactStoredMaterial);
   }
   const after = listStoredWorksheets().reduce((s, x) => s + x.size, 0);
   commitChange();
@@ -1974,7 +1981,7 @@ function renderLessonAttachments() {
 
   html += aiMats.map((m, idx) => `
     <div class="snapshot-item" style="background:var(--purple-s); border-color:#d8b4fe; margin:0;">
-      <span>✨ <strong>${escapeHtml(m.title)}</strong> <span style="color:var(--purple);">(Gespeichertes KI-Material)</span></span>
+      <span>${m.kind === 'lessonplan' ? '📋' : '✨'} <strong>${escapeHtml(m.title)}</strong> <span style="color:var(--purple);">(${m.kind === 'lessonplan' ? `Verlaufsplan mit ${(m.plan?.materials || []).length} Material` : 'Gespeichertes KI-Material'})</span></span>
       <div style="display:flex; gap:5px;">
         <button type="button" class="btn btn-xs btn-purple" onclick="loadSavedMaterialIntoEditor(${idx})">Im Editor öffnen</button>
         <button type="button" class="btn btn-danger btn-xs" onclick="editingLessonDraft.generatedMaterials.splice(${idx},1); renderLessonAttachments();">✕</button>
@@ -2415,6 +2422,7 @@ function openAiAssistantModal(preselectCourseId = null, preselectLessonId = null
   applySavedWorksheetFontSize();
   ensureWorksheetDecor();
   syncAiAssistantThinking();
+  updateAiPlanOptions();
   openModal('aiAssistantModal');
 }
 
@@ -2468,11 +2476,13 @@ function renderAiContextLessons() {
   }).join('');
 }
 
-function buildAiPromptPayload() {
+/* opts (für Material zu einem Verlaufsplan): type, minutes, extra (zusätzlicher Auftrag) */
+function buildAiPromptPayload(opts = {}) {
   const cfg = getAiConfig();
   const courseId = document.getElementById('aiCourseSelect').value;
   const course = state.courses.find(c => c.id === courseId);
-  const type = document.getElementById('aiPresetType').value;
+  const type = opts.type || document.getElementById('aiPresetType').value;
+  const isPlan = isLessonPlanType(type);
   const custom = document.getElementById('aiCustomPrompt').value.trim();
   const withPoints = AI_POINT_PRESETS.includes(type);
 
@@ -2486,18 +2496,21 @@ function buildAiPromptPayload() {
     diff_worksheet: 'Erstelle ein differenziertes Arbeitsblatt mit Basis-Aufgaben für alle und einer klar gekennzeichneten Sternchen-Aufgabe (★) für schnellere Lernende, inklusive Lösungen.',
     test: 'Erstelle einen kompakten 10–15-minütigen Vokabel-, Grammatik- oder Wissenstest mit klaren Punktzahlen pro Aufgabe und Lösungen.',
     exam: 'Erstelle eine vollständige Klassenarbeit gegliedert nach Anforderungsbereichen (AFB I, II, III) inklusive Erwartungshorizont, Punkteverteilung und Notenschlüssel.',
-    full_lesson: 'Plane auf Grundlage der letzten Stunde(n) und Übergabenotizen eine komplette, direkt einsetzbare nächste Unterrichtsstunde (Einstieg, Erarbeitung, Sicherung mit Zeitangaben, Sozialformen und Tafelbild).',
-    lesson_phase: 'Erstelle auf Grundlage der letzten Stunde(n) eine gezielte, direkt einsetzbare Stundenphase (z. B. motivierender Einstieg, kooperative Erarbeitung oder Sicherungsübung) inklusive Material.',
+    full_lesson: 'Plane auf Grundlage der letzten Stunde(n) und Übergabenotizen eine komplette, direkt einsetzbare nächste Unterrichtsstunde als Verlaufsplan (Phasen mit Zeiten, Sozialformen, Medien, Tafelbild) und lege fest, welches Material die Schüler brauchen.',
+    lesson_phase: 'Plane auf Grundlage der letzten Stunde(n) eine gezielte, direkt einsetzbare Stundenphase (z. B. motivierender Einstieg, kooperative Erarbeitung oder Sicherungsübung) als Verlaufsplan und lege fest, welches Material die Schüler brauchen.',
     vocab_box: 'Erstelle einen übersichtlichen, schülergerechten Vokabel- und Merkkasten mit Beispielsätzen und Merkhilfen auf Basis der hinterlegten Buchseiten und Stunden.'
   };
 
   let contextText = `KURS / KLASSENSTUFE: ${course ? course.name : 'Unbekannt'}\n`;
   if (cfg.profile) contextText += `PROFIL DER LEHRKRAFT / SCHULE: ${cfg.profile}\n`;
   contextText += `AUFGABENTYP: ${typeDescriptions[type] || type}\n`;
-  contextText += `PUNKTE UND NOTENFELD: ${withPoints ? 'ja, vergib Punkte pro Aufgabe (Feld "points")' : 'nein, setze "points" bei allen Aufgaben auf 0'}\n`;
+  if (!isPlan) contextText += `PUNKTE UND NOTENFELD: ${withPoints ? 'ja, vergib Punkte pro Aufgabe (Feld "points")' : 'nein, setze "points" bei allen Aufgaben auf 0'}\n`;
   if (custom) contextText += `BESONDERER WUNSCH DER LEHRKRAFT: ${custom}\n`;
-  const targetMinutes = getAiDurationMinutes();
-  if (targetMinutes) {
+  if (opts.extra) contextText += `\n${opts.extra}\n`;
+  const targetMinutes = opts.minutes !== undefined ? opts.minutes : getAiDurationMinutes();
+  if (isPlan) {
+    contextText += lessonPlanContextLines(type, aiPlanVisitSelected(), targetMinutes);
+  } else if (targetMinutes) {
     const pagesLo = Math.max(1, Math.floor(targetMinutes / 20));
     const pagesHi = Math.max(pagesLo, Math.ceil(targetMinutes / 20));
     const pagesText = pagesLo === pagesHi ? `${pagesLo}` : `${pagesLo}–${pagesHi}`;
@@ -2515,14 +2528,25 @@ function buildAiPromptPayload() {
       if (les.bookInfo) contextText += `Lehrwerk/Seiten: ${les.bookInfo}\n`;
       if (les.content) contextText += `Stundeninhalt: ${les.content}\n`;
       if (les.handover) contextText += `Übergabe/Wiederholungsbedarf: ${les.handover}\n`;
+      if (les.reflection) contextText += `Reflexion der Lehrkraft nach der Stunde: ${les.reflection}\n`;
       (les.attachments || []).forEach(att => {
         contextText += `Hinterlegtes Material (${att.name}):\n${att.text.slice(0, 3500)}\n`;
       });
       (les.generatedMaterials || []).forEach(gm => {
+        if (gm.kind === 'lessonplan') { contextText += `Bereits erstellter Verlaufsplan: ${gm.summary || ''}\n`; return; }
         contextText += `Bereits erstelltes KI-Material („${gm.title}“ – bitte sinnvoll darauf aufbauen, nicht 1:1 wiederholen):\n${gm.summary || ''}\n`;
       });
     });
   }
+
+  // Notizen „Was lief gut, was ändern?“ aus früheren Stunden zum selben Thema
+  const reflections = relatedReflections(courseId, selectedLessons, custom);
+  if (reflections.length) {
+    contextText += `\n--- NOTIZEN DER LEHRKRAFT AUS FRÜHEREN STUNDEN ZUM THEMA (bitte berücksichtigen) ---\n`;
+    reflections.forEach(l => { contextText += `[${formatGermanDate(l.date)} | ${l.topic || '–'}] ${l.reflection}\n`; });
+  }
+
+  if (isPlan) return { systemInstruction: lessonPlanSystemInstruction(), contextText, course, type, reflections };
 
   const systemInstruction = `Du bist ein erfahrener Fachdidaktiker und Schulbuchautor für deutsche Schulen (Schwerpunkt Sekundarstufe I). Du erstellst sofort einsetzbare, fachlich korrekte und altersgerechte Unterrichtsmaterialien.
 
@@ -2573,7 +2597,7 @@ FORMAT UND LAYOUT
 
 ${getFigurePromptGuide()}`;
 
-  return { systemInstruction, contextText, course, type };
+  return { systemInstruction, contextText, course, type, reflections };
 }
 
 function aiSupportsThinkingLevel(model) {
@@ -2871,6 +2895,9 @@ function parseAiJson(rawText) {
 }
 
 async function runAiGeneration() {
+  // Komplette Stunde / Stundenphase: eigene Lehreransicht (lessonplan.js)
+  if (isLessonPlanType(document.getElementById('aiPresetType').value)) return runLessonPlanGeneration();
+  if (activeLessonPlan && !closeLessonPlan()) return;
   const aiCfg = getAiConfig();
   const model = resolveAiModel(aiCfg);
   if (!ensureAiKey(aiCfg, model)) return;
@@ -3690,12 +3717,8 @@ async function differentiateCurrentSheet() {
   await runAiGeneration();
 }
 
-function saveWorksheetToLesson() {
-  const courseId = document.getElementById('aiCourseSelect').value;
-  const title = document.getElementById('wsHeaderTitle').textContent.trim() || 'KI-Arbeitsblatt';
-  const htmlSnapshot = document.getElementById('printArea').innerHTML;
-  const plainSummary = document.getElementById('wsBlocksContainer').innerText.replace(/\s+/g, ' ').trim().slice(0, 600);
-
+/* Ziel-Stunde für KI-Material: die geöffnete Stunde, sonst die letzte des Kurses, sonst eine neue */
+function findOrCreateAiTargetLesson(courseId, title) {
   let targetLesson = activeAiLessonId ? state.lessons.find(l => l.id === activeAiLessonId) : null;
   if (!targetLesson) {
     const courseLessons = state.lessons.filter(l => l.courseId === courseId).sort((a, b) => b.date.localeCompare(a.date));
@@ -3723,6 +3746,16 @@ function saveWorksheetToLesson() {
     };
     state.lessons.push(targetLesson);
   }
+  return targetLesson;
+}
+
+function saveWorksheetToLesson() {
+  if (activeLessonPlan) return saveLessonPlanToLesson();
+  const courseId = document.getElementById('aiCourseSelect').value;
+  const title = document.getElementById('wsHeaderTitle').textContent.trim() || 'KI-Arbeitsblatt';
+  const htmlSnapshot = document.getElementById('printArea').innerHTML;
+  const plainSummary = document.getElementById('wsBlocksContainer').innerText.replace(/\s+/g, ' ').trim().slice(0, 600);
+  const targetLesson = findOrCreateAiTargetLesson(courseId, title);
 
   if (!targetLesson.generatedMaterials) targetLesson.generatedMaterials = [];
   targetLesson.generatedMaterials.push({
@@ -3745,6 +3778,12 @@ function loadSavedMaterialIntoEditor(matIdx) {
   const lId = editingLessonDraft.id;
   closeModal('lessonModal');
   openAiAssistantModal(cId, lId);
+  if (mat.kind === 'lessonplan') {
+    openStoredLessonPlan(mat, lId);
+    showToast(`„${mat.title}“ geöffnet.`);
+    return;
+  }
+  if (activeLessonPlan && !closeLessonPlan()) return;
   const sheet = document.getElementById('printArea');
   sheet.innerHTML = mat.html;
   rerenderAllFigures(sheet);
@@ -3782,13 +3821,14 @@ function createAssessmentFromWorksheet() {
 }
 
 function exportWorksheetDoc() {
+  if (activeLessonPlan) return exportLessonPlanDoc();
   const title = document.getElementById('wsHeaderTitle').textContent.trim() || 'Arbeitsblatt';
   const content = document.getElementById('printArea').innerHTML;
   downloadWorksheetDoc(title, content, showPoints, showSolutions);
 }
 
 /* Word-Export: gleiche Gestaltung wie im Druck, ohne Kastenrahmen und Editor-Zubehör */
-function downloadWorksheetDoc(title, content, withPoints, withSolutions) {
+function downloadWorksheetDoc(title, content, withPoints, withSolutions, extraCss = '') {
   const tpl = document.createElement('template');
   tpl.innerHTML = content;
   tpl.content.querySelectorAll('.no-print, .ws-block-controls').forEach(el => el.remove());
@@ -3815,7 +3855,7 @@ function downloadWorksheetDoc(title, content, withPoints, withSolutions) {
   const docHtml = themeCss(`
     <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
     <head><meta charset='utf-8'><title>${escapeHtml(title)}</title>
-    <style>body{font-family:Arial,sans-serif; font-size:11pt;} .ws-block{margin-bottom:16px;} .no-print{display:none;} .writing-line{border-bottom:1px solid #555; height:28px;} .blank-inline{border-bottom:1px solid #111;} .ws-task-head{border-bottom:1px solid #8cc9d3; color:#08606f; font-weight:bold; margin-bottom:6px;} .ws-num{background:#0c7f92; color:#fff; padding:0 6px; font-weight:bold;} .ws-level{color:#e8592a;} .ws-ex{color:#08606f; font-style:italic;} .ws-block[data-type="info"]{background:#e6f3f5; padding:8px;} .ws-fox-bubble{border:1px solid #f26b38; padding:4px 8px;} .ws-selfcheck td{border-bottom:1px solid #ddd; padding:4px;} .ws-brand span{font-size:8pt; color:#08606f; font-weight:bold;}${withPoints ? '' : ' .ws-points{display:none;}'}${withSolutions ? '' : ' .ws-solution-box{display:none;}'}</style>
+    <style>body{font-family:Arial,sans-serif; font-size:11pt;} .ws-block{margin-bottom:16px;} .no-print{display:none;} .writing-line{border-bottom:1px solid #555; height:28px;} .blank-inline{border-bottom:1px solid #111;} .ws-task-head{border-bottom:1px solid #8cc9d3; color:#08606f; font-weight:bold; margin-bottom:6px;} .ws-num{background:#0c7f92; color:#fff; padding:0 6px; font-weight:bold;} .ws-level{color:#e8592a;} .ws-ex{color:#08606f; font-style:italic;} .ws-block[data-type="info"]{background:#e6f3f5; padding:8px;} .ws-fox-bubble{border:1px solid #f26b38; padding:4px 8px;} .ws-selfcheck td{border-bottom:1px solid #ddd; padding:4px;} .ws-brand span{font-size:8pt; color:#08606f; font-weight:bold;}${withPoints ? '' : ' .ws-points{display:none;}'}${withSolutions ? '' : ' .ws-solution-box{display:none;}'}${extraCss}</style>
     </head><body>${tpl.innerHTML}</body></html>
   `);
   const blob = new Blob(['\ufeff', docHtml], { type: 'application/msword' });

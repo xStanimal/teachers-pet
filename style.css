@@ -1136,7 +1136,8 @@ th .blank-inline {
   height: 9.5mm;
 }
 
-.a4-sheet #wsHeaderSubject {
+.a4-sheet #wsHeaderSubject,
+.a4-sheet .ws-h-subject {
   display: inline-block;
   background: var(--ws-accent);
   color: #fff !important;
@@ -1148,7 +1149,8 @@ th .blank-inline {
   border-radius: 999px;
 }
 
-.a4-sheet #wsHeaderTitle {
+.a4-sheet #wsHeaderTitle,
+.a4-sheet .ws-h-title {
   font-size: 1.65em !important;
   font-weight: 800;
   line-height: 1.15;
@@ -1557,6 +1559,11 @@ th .blank-inline {
   padding: 5px 8px;
   text-align: left;
   vertical-align: top;
+  /* Zeilen umbrechen (die globale Tabellenregel setzt nowrap) und lange Wörter trennen,
+     statt die Tabelle über den Blattrand zu schieben */
+  white-space: normal;
+  overflow-wrap: anywhere;
+  hyphens: auto;
 }
 
 .a4-sheet .ws-block-body th {
@@ -2047,4 +2054,313 @@ body.has-storage-warning .toast { bottom: 110px; }
 @media print {
   .storage-warning-banner { display: none !important; }
   body.has-storage-warning { padding-bottom: 0; }
+}
+
+/* =========================================================
+   LEHRERANSICHT: VERLAUFSPLAN (lessonplan.js)
+   Schlicht, ohne Fuchs und Selbstcheck. Tabelle mit festen Spaltenbreiten, damit sie
+   nie über den Blattrand ragt. Querformat über eine benannte Druckseite.
+   ========================================================= */
+.lp-tabs {
+  display: none;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+#aiAssistantModal.lp-active .lp-tabs { display: flex; }
+
+.lp-tab {
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #334155;
+  cursor: pointer;
+}
+
+.lp-tab.active {
+  background: #0c7f92;
+  border-color: #0c7f92;
+  color: #fff;
+}
+
+.lp-toolbar,
+#planArea,
+.lp-bundle { display: none; }
+
+#aiAssistantModal.lp-on-plan .lp-toolbar { display: flex; }
+#aiAssistantModal.lp-on-plan .ws-toolbar,
+#aiAssistantModal.lp-on-plan #printArea { display: none; }
+#aiAssistantModal.lp-on-plan #planArea { display: block; }
+
+.lp-mode-choice {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.lp-mode-choice label {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  background: #fff;
+  border: 1px solid #d8b4fe;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.lp-mode-choice label:has(input:checked) {
+  border-color: var(--purple, #7c3aed);
+  box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.15);
+}
+
+.lp-mode-choice small { color: var(--muted, #64748b); }
+
+@media (max-width: 700px) {
+  .lp-mode-choice { grid-template-columns: 1fr; }
+}
+
+.a4-sheet.lp-sheet {
+  --ws-fs: 13px;
+  font-size: var(--ws-fs);
+  line-height: 1.4;
+  min-height: 0;
+}
+
+.lp-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px;
+  border-bottom: 2px solid var(--ws-accent);
+  padding-bottom: 6px;
+  margin-bottom: 8px;
+}
+
+.lp-kind {
+  font-size: 0.82em;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ws-accent-ink);
+}
+
+.lp-sheet .lp-title {
+  font-size: 1.6em;
+  font-weight: 800;
+  line-height: 1.15;
+  margin: 2px 0 0;
+  color: #0f172a;
+}
+
+.lp-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 20px;
+  font-size: 0.92em;
+  padding-bottom: 6px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.lp-goals {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+.lp-goals ul {
+  margin: 2px 0 0 20px;
+  padding: 0;
+  outline: none;
+}
+
+.lp-sheet [contenteditable="true"] {
+  outline: none;
+  border-radius: 3px;
+}
+
+.lp-sheet [contenteditable="true"]:hover { background: #f8fafc; }
+.lp-sheet [contenteditable="true"]:focus { background: #f1f5f9; box-shadow: 0 0 0 1px var(--ws-accent-line); }
+.lp-sheet .lp-edit:empty::before { content: '…'; color: #cbd5e1; }
+.lp-sheet .lp-num { display: inline-block; min-width: 0.6em; }
+
+.lp-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 0.93em;
+}
+
+.lp-table th,
+.lp-table td {
+  white-space: normal;
+  border: 1px solid #cbd5e1;
+  padding: 5px 6px;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
+.lp-table th {
+  background: var(--ws-accent-soft);
+  color: var(--ws-accent-ink);
+  font-size: 0.82em;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.lp-table thead { display: table-header-group; }
+
+.lp-table tr {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.lp-c-time { text-align: center !important; }
+.lp-min { display: block; font-weight: 700; }
+.lp-range { display: block; font-size: 0.8em; color: #64748b; }
+.lp-c-phase { font-weight: 700; color: var(--ws-accent-ink); }
+
+.lp-sus { color: #475569; margin-top: 3px; }
+.lp-sus::before { content: 'SuS: '; font-weight: 700; }
+.lp-sheet .lp-sus:empty::before { content: 'SuS: … (optional)'; color: #cbd5e1; font-weight: 400; }
+.lp-social-inline { font-weight: 700; }
+
+.lp-mat-badge {
+  display: inline-block;
+  background: var(--ws-accent);
+  color: #fff;
+  border: none;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 0.85em;
+  font-weight: 800;
+  padding: 1px 7px;
+  margin-top: 3px;
+  cursor: pointer;
+}
+
+.lp-sum td,
+.lp-extra td { background: #f8fafc; }
+.lp-warn { color: #b91c1c; font-weight: 700; }
+.lp-warn-soft { color: #b45309; }
+.lp-muted { color: #64748b; }
+
+/* Zeilen-Werkzeuge schweben über der letzten Zelle, sichtbar beim Zeigen oder Bearbeiten der Zeile */
+.lp-table tr[data-row] > td:last-child { position: relative; }
+
+.lp-row-tools {
+  display: none;
+  gap: 3px;
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  padding: 3px;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12);
+  z-index: 2;
+}
+
+.lp-table tr:hover .lp-row-tools,
+.lp-table tr:focus-within .lp-row-tools { display: flex; }
+.lp-add { margin: 6px 0 0; }
+
+.lp-board,
+.lp-mats {
+  margin-top: 14px;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.lp-board h3,
+.lp-mats h3 {
+  font-size: 0.9em;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ws-accent-ink);
+  margin: 0 0 6px;
+}
+
+.lp-board-box {
+  border: 2px solid var(--ws-accent-line);
+  border-radius: 8px;
+  padding: 10px 14px;
+  outline: none;
+}
+
+.lp-board-box table { border-collapse: collapse; width: 100%; table-layout: fixed; }
+.lp-board-box th,
+.lp-board-box td { white-space: normal; border: 1px solid #94a3b8; padding: 4px 8px; vertical-align: top; overflow-wrap: anywhere; }
+
+.lp-mats ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.lp-reflect {
+  margin-top: 14px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 0.92em;
+}
+
+.lp-reflect ul { margin: 4px 0 0 18px; padding: 0; }
+
+/* Tafelbild als Folie: groß, Querformat */
+.a4-sheet.lp-foil { --ws-fs: 22px; }
+
+.lp-foil-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.6em;
+  font-weight: 700;
+  color: var(--ws-accent-ink);
+  border-bottom: 2px solid var(--ws-accent);
+  padding-bottom: 4px;
+}
+
+.lp-foil .lp-foil-title { font-size: 1.4em; margin: 10px 0 12px; }
+.lp-foil .lp-board-box { border-width: 3px; padding: 18px 24px; }
+
+@page lp-land {
+  size: A4 landscape;
+  margin: 0;
+}
+
+@media print {
+  .lp-landscape { page: lp-land; }
+
+  .lp-sheet .lp-sus:empty,
+  .lp-sheet .lp-social-inline:empty,
+  .lp-sheet .lp-edit:empty::before { display: none; }
+
+  .lp-sheet [contenteditable="true"]:hover,
+  .lp-sheet [contenteditable="true"]:focus { background: none; box-shadow: none; }
+
+  .lp-mat-badge { cursor: default; }
+
+  body.lp-print-bundle #printArea,
+  body.lp-print-bundle #planArea { display: none !important; }
+
+  body.lp-print-bundle #lpBundle { display: block !important; }
+
+  #lpBundle > .a4-sheet + .a4-sheet {
+    break-before: page;
+    page-break-before: always;
+  }
 }
