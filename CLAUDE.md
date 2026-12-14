@@ -12,6 +12,8 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - `style.css` – Layout, Notentabelle, Planer, A4-Editor (`.a4-sheet`, `.ws-block`),
   Druckregeln (`@page`, `@media print`), `.print-measure` zur Seitenschätzung.
 - `app.js` – gesamte Logik in `/* ==== */`-Abschnitten.
+- `privacy.js` – Datenschutz: Schülernamen vor jedem KI-Aufruf durch Kürzel ersetzen, Hinweis-Dialog. Wird vor `app.js` geladen.
+- `classprofile.js` – Klassenprofil pro Kurs (Kurs-Dialog `openCourseModal`/`saveCourse`, Prompt-Text, Hinweise). Wird vor `app.js` geladen.
 - `figures.js` – Grafik-Kern im Arbeitsblatt (Diagramm, Klima, Zeitstrahl, Schaubild,
   Koordinatensystem, Zahlenstrahl, Verbinden), Bearbeiten-Dialog. Wird vor `app.js` geladen.
 - `figures-subjects.js` – Fachgrafiken: Karte, Strukturformel, Schaltplan, Skizzenbibliothek
@@ -52,6 +54,28 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - Der Master-Key verlässt nie den Browser. Niemals Klartext-Schülerdaten an Supabase
   senden, Verschlüsselung abschwächen (Iterationen, Algorithmus, IV-Wiederverwendung)
   oder umgehen. Formatänderungen nur mit neuer Version `v`, alte bleiben entschlüsselbar.
+
+## Datenschutz (privacy.js, nie brechen!)
+
+- Noten, Schülerlisten (`course.students`), Mitarbeit und Förderhinweise kommen nie in einen Prompt.
+- `aiGenerate` filtert jeden Nutzertext mit `privacyPrepareRequest`: Vor- und Nachnamen aller Schülerinnen und Schüler
+  (alle Kurse) werden zu `[S1]`, `[S2]` …, die Antwort bekommt die Namen lokal zurück (`privacyRestore`, bei JSON escaped).
+  Nachname allein nach Artikel/Begleiter („der Bauer“, „zum Beispiel“) bleibt stehen. Auch „Prompt kopieren“ filtert.
+- Die Systemanweisung wird nicht gefiltert (fester App-Text). Deshalb nie Nutzerdaten in `system` schreiben, immer in `userText`.
+- Vor dem ersten KI-Aufruf muss der Hinweis (`#privacyModal`) einmal bestätigt sein (`PRIVACY_ACK_KEY`, `ensurePrivacyAck`).
+- Bilder (Buchseiten-Fotos) kann die App nicht anonymisieren, der Hinweis sagt das.
+
+## Klassenprofil (classprofile.js)
+
+- `course.profile`: `state` (Kürzel aus `CP_STATES`), `schoolType`, `grade`, `subject`, `courseType`, `bilingual`, `textbook`,
+  `gradeKey`/`gradeKeyCustom` (Schlüssel aus `QT_SCHEMES`), `exams { perTerm, minutes }`, `learning`, `updatedAt`.
+  Immer über `courseProfile(course)` lesen (normalisiert, alte Kurse ohne Profil gehen).
+- Pflicht für „vollständig“: Bundesland, Schulform, Jahrgang, Fach (`CP_REQUIRED`). Fehlt etwas: Hinweis im Notenrechner
+  (`#courseProfileBanner`) und im KI-Assistenten (`#aiCourseProfileLine`). Beim ersten Öffnen raten aus dem Kursnamen
+  (`cpGuessFromName`) und Bundesland/Schulform/Bewertung aus dem zuletzt bearbeiteten Profil übernehmen.
+- `courseProfilePromptText(course, type)` steht in jedem Prompt direkt nach dem Kursnamen (KLASSENPROFIL + LEHRPLANBEZUG,
+  bei Klassenarbeit auch Notenschlüssel und Dauer). Fach fürs Blatt-Design: `detectCourseSubject` bzw. `data-subject-hint` am Blattkopf.
+- „Anteil schriftlich“ schreibt die Gewichte der beiden Kategorien schriftlich/mündlich, nur wenn der Kurs genau diese zwei hat.
 
 ## KI (Claude und Gemini)
 
