@@ -866,7 +866,7 @@ tfoot td {
 
 .writing-line {
   border-bottom: 1px solid #64748b;
-  height: 28px;
+  height: 2.3em;
   width: 100%;
 }
 
@@ -880,12 +880,25 @@ tfoot td {
     linear-gradient(to bottom, #e2e8f0 1px, transparent 1px);
 }
 
+/* Lücken: lang genug zum Hineinschreiben (Länge wächst mit der Schriftgröße) */
 .blank-inline {
   display: inline-block;
-  min-width: 85px;
+  min-width: 9em;
+  min-height: 1.35em;
   border-bottom: 1.5px solid #0f172a;
   margin: 0 3px;
+  vertical-align: bottom;
 }
+
+.blank-inline.blank-long {
+  min-width: 18em;
+}
+
+td .blank-inline,
+th .blank-inline {
+  min-width: 6em;
+}
+
 
 .toast {
   position: fixed;
@@ -917,9 +930,11 @@ tfoot td {
   }
 }
 
+/* Seitenrand 0: Dann hat der Browser keinen Platz für Kopf- und Fußzeile (Link, Datum, Titel).
+   Den Rand von 12 mm liefert das Blatt selbst (Innenabstand, auf jeder Seite wiederholt). */
 @page {
   size: A4;
-  margin: 12mm;
+  margin: 0;
 }
 
 @media print {
@@ -963,7 +978,9 @@ tfoot td {
     border: none !important;
     box-shadow: none !important;
     border-radius: 0 !important;
-    padding: 0 !important;
+    padding: 12mm !important;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
     min-height: 0 !important;
   }
 
@@ -1040,71 +1057,250 @@ tfoot td {
 }
 
 /* =========================================================
-   ARBEITSBLATT-LAYOUT (Standard: S/W-tauglich, .ws-color = farbig)
+   ARBEITSBLATT-LAYOUT (Standard: S/W-tauglich, .ws-color = farbig in Logo-Petrol)
+   Rahmen der Kästen sieht man nur im Editor, im Druck und Export verschwinden sie.
    ========================================================= */
 .a4-sheet {
+  --ws-fs: 15px;
   --ws-accent: #1f2937;
+  --ws-accent-ink: #111827;
   --ws-accent-soft: #f3f4f6;
   --ws-accent-line: #9ca3af;
   --ws-info-bg: #f3f4f6;
+  --ws-tip-line: #6b7280;
+  --ws-warm: #374151;
+  --ws-ex: #111827;
   --ws-star: #1f2937;
   -webkit-print-color-adjust: exact;
   print-color-adjust: exact;
   font-family: Arial, Helvetica, sans-serif;
+  font-size: var(--ws-fs);
+  padding: 30px 34px;
 }
+
+/* Schriftgröße für Bildschirm und Druck (Normal ≈ 11 pt, Groß ≈ 12,5 pt) */
+.a4-sheet.ws-fs-s { --ws-fs: 13.5px; }
+.a4-sheet.ws-fs-m { --ws-fs: 15px; }
+.a4-sheet.ws-fs-l { --ws-fs: 16.5px; }
+.a4-sheet.ws-fs-xl { --ws-fs: 18px; }
 
 .a4-sheet.ws-color {
-  --ws-accent: #4338ca;
-  --ws-accent-soft: #eef2ff;
-  --ws-accent-line: #a5b4fc;
-  --ws-info-bg: #eff6ff;
-  --ws-star: #b45309;
+  --ws-accent: #0491a3;
+  --ws-accent-ink: #036b78;
+  --ws-accent-soft: #e7f6f8;
+  --ws-accent-line: #8fd3dc;
+  --ws-info-bg: #e7f6f8;
+  --ws-tip-line: #f26b38;
+  --ws-warm: #e8592a;
+  --ws-ex: #036b78;
+  --ws-star: #e8592a;
 }
 
+/* Kopf: Fachgrafik, Titel, Punkte, Logo mit App-Namen */
 .a4-sheet .a4-header-box {
+  display: flex;
+  align-items: center;
+  gap: 14px;
   border-bottom: 3px solid var(--ws-accent);
+  padding-bottom: 10px;
+  margin-bottom: 14px;
+}
+
+.a4-sheet .ws-head-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.a4-sheet .ws-head-side {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 0.85em;
+  text-align: right;
+}
+
+.a4-sheet .ws-head-art {
+  flex: 0 0 auto;
+  width: 15mm;
+  height: 15mm;
+  border-radius: 50%;
+  background: var(--ws-accent-soft);
+  color: var(--ws-accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.a4-sheet .ws-head-art svg {
+  width: 9.5mm;
+  height: 9.5mm;
 }
 
 .a4-sheet #wsHeaderSubject {
   display: inline-block;
-  color: var(--ws-accent) !important;
-  letter-spacing: 0.06em;
+  background: var(--ws-accent);
+  color: #fff !important;
+  font-size: 0.72em !important;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 2px 10px;
+  border-radius: 999px;
 }
 
 .a4-sheet #wsHeaderTitle {
-  font-size: 22px !important;
-  line-height: 1.2;
-  margin-top: 2px;
+  font-size: 1.65em !important;
+  font-weight: 800;
+  line-height: 1.15;
+  margin: 4px 0 0;
+  color: #0f172a;
+  outline: none;
 }
 
+.a4-sheet .ws-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+.a4-sheet .ws-brand img {
+  width: 13mm;
+  height: 13mm;
+  border-radius: 22%;
+  display: block;
+}
+
+.a4-sheet .ws-brand span {
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: #036b78;
+  white-space: nowrap;
+}
+
+/* Name, Klasse, Datum mit Schreiblinie */
 .a4-sheet .a4-meta-grid {
-  background: var(--ws-accent-soft);
-  border: 1px solid var(--ws-accent-line);
-  border-radius: 6px;
-  padding: 7px 10px;
+  display: grid;
+  grid-template-columns: 1.6fr 0.8fr 0.8fr;
+  gap: 18px;
+  font-size: 0.9em;
+  background: none;
+  border: none;
+  padding: 0;
+  margin-bottom: 22px;
+}
+
+.a4-sheet .a4-meta-grid > div {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  border-bottom: 1.2px solid #64748b;
+  padding-bottom: 2px;
+  min-height: 1.9em;
+}
+
+.a4-sheet .a4-meta-grid strong {
+  color: var(--ws-accent-ink);
+}
+
+/* Kästen: großzügiger Abstand, im Editor gestrichelter Rahmen als Orientierung */
+.a4-sheet .ws-blocks-grid {
+  gap: 22px 18px;
 }
 
 .a4-sheet .ws-block {
-  border: 1px solid #cbd5e1;
-  border-left: 4px solid var(--ws-accent-line);
-  border-radius: 6px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 10px;
+  padding: 10px 14px 12px;
+  background: #fff;
 }
 
+.a4-sheet .ws-block.half-width {
+  width: calc(50% - 9px);
+}
+
+.a4-sheet .ws-block-controls {
+  margin: -10px -14px 10px -14px;
+  border-radius: 10px 10px 0 0;
+}
+
+.a4-sheet .ws-block-body {
+  font-size: 1em;
+  line-height: 1.6;
+}
+
+.a4-sheet .ws-solution-box {
+  font-size: 0.9em;
+  border-radius: 0 6px 6px 0;
+}
+
+/* Aufgabenkopf: Nummernkreis, Typ-Symbol, Titel, Niveau, Punkte */
 .a4-sheet .ws-task-head {
-  border-bottom: 1px solid #e5e7eb;
-  padding-bottom: 3px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1.05em;
+  border-bottom: 1.5px solid var(--ws-accent-line);
+  padding-bottom: 5px;
+  margin-bottom: 9px;
 }
 
 .a4-sheet .ws-task-head strong {
-  color: var(--ws-accent);
-  font-size: 14.5px;
+  color: var(--ws-accent-ink);
+  font-size: 1em;
+  flex: 1;
 }
 
-/* Merk- und Infokästen */
+.a4-sheet .ws-num {
+  flex: 0 0 auto;
+  min-width: 1.75em;
+  height: 1.75em;
+  padding: 0 0.35em;
+  border-radius: 999px;
+  background: var(--ws-accent);
+  color: #fff;
+  font-weight: 800;
+  font-size: 0.95em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.a4-sheet .ws-type-ico {
+  flex: 0 0 auto;
+  display: inline-flex;
+  color: var(--ws-accent);
+}
+
+.a4-sheet .ws-type-ico svg {
+  width: 1.15em;
+  height: 1.15em;
+}
+
+.a4-sheet .ws-level {
+  flex: 0 0 auto;
+  color: var(--ws-star);
+  font-size: 0.95em;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
+.a4-sheet .ws-points-tag {
+  flex: 0 0 auto;
+  font-size: 0.8em;
+  color: var(--ws-accent-ink);
+  border: 1.2px solid var(--ws-accent-line);
+  border-radius: 999px;
+  padding: 1px 8px;
+}
+
+/* Merk- und Infokästen: getönte Fläche statt Rahmen */
 .a4-sheet .ws-block[data-type="info"] {
   background: var(--ws-info-bg);
-  border: 1.5px solid var(--ws-accent);
-  border-left-width: 6px;
+  border: 1px dashed var(--ws-accent-line);
 }
 
 .a4-sheet .ws-block[data-type="info"] .ws-task-head {
@@ -1113,28 +1309,262 @@ tfoot td {
 
 /* Sternchenaufgaben */
 .a4-sheet .ws-block.ws-star {
-  border-left-style: double;
-  border-left-width: 6px;
-  border-left-color: var(--ws-star);
+  border-left: 1px dashed #cbd5e1;
+}
+
+/* Vorgelöste Beispiele */
+.a4-sheet .ws-ex {
+  color: var(--ws-ex);
+  font-style: italic;
+  font-weight: 600;
+}
+
+.a4-sheet .blank-inline.ws-ex {
+  text-align: center;
+  padding: 0 6px;
+}
+
+.a4-sheet .ws-ex::before,
+.a4-sheet .ws-ex-badge {
+  display: inline-block;
+  font-size: 0.72em;
+  font-weight: 800;
+  font-style: normal;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #fff;
+  background: var(--ws-accent);
+  border-radius: 4px;
+  padding: 0 5px;
+  margin-right: 5px;
+  vertical-align: 0.12em;
+}
+
+.a4-sheet .ws-ex::before {
+  content: 'Bsp.';
+  font-size: 0.6em;
+  padding: 0 4px;
+  margin-right: 4px;
+  vertical-align: 0.25em;
+}
+
+.a4-sheet .blank-inline.ws-ex::before {
+  content: none;
+}
+
+.a4-sheet p.ws-ex::before,
+.a4-sheet li.ws-ex::before,
+.a4-sheet div.ws-ex::before {
+  content: 'Beispiel';
+  font-size: 0.72em;
+  vertical-align: 0.12em;
+}
+
+/* Fuchs-Begleiter: Tipp-Sprechblase und Lob am Ende (einzeln löschbar) */
+.a4-sheet .ws-fox {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0 4px;
+  break-inside: avoid;
+}
+
+.a4-sheet .ws-fox > img {
+  width: 11mm;
+  height: 11mm;
+  flex: 0 0 auto;
+}
+
+.a4-sheet .ws-fox-bubble {
+  position: relative;
+  border: 1.5px solid var(--ws-tip-line);
+  border-radius: 14px;
+  padding: 5px 12px;
+  font-size: 0.9em;
+  line-height: 1.4;
+  background: #fff;
+}
+
+.a4-sheet .ws-fox-bubble::before {
+  content: '';
+  position: absolute;
+  left: -7px;
+  top: 50%;
+  width: 11px;
+  height: 11px;
+  margin-top: -6px;
+  background: #fff;
+  border-left: 1.5px solid var(--ws-tip-line);
+  border-bottom: 1.5px solid var(--ws-tip-line);
+  transform: rotate(45deg);
+}
+
+.a4-sheet .ws-fox-bubble b:first-child {
+  color: var(--ws-warm);
+}
+
+.a4-sheet .ws-fox-end {
+  justify-content: flex-end;
+  margin: 0;
+}
+
+.a4-sheet .ws-fox-end > img {
+  width: 15mm;
+  height: 15mm;
+}
+
+.a4-sheet .ws-fox-end .ws-fox-bubble {
+  font-weight: 700;
+  font-size: 1em;
+  order: -1;
+}
+
+.a4-sheet .ws-fox-end .ws-fox-bubble::before {
+  left: auto;
+  right: -7px;
+  border-left: none;
+  border-bottom: none;
+  border-right: 1.5px solid var(--ws-tip-line);
+  border-top: 1.5px solid var(--ws-tip-line);
+}
+
+.a4-sheet .ws-fox-del {
+  position: absolute;
+  top: -6px;
+  left: -6px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  color: #b91c1c;
+  font-size: 10px;
+  line-height: 16px;
+  padding: 0;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.a4-sheet .ws-fox:hover .ws-fox-del,
+.a4-sheet .ws-fox-del:focus {
+  opacity: 1;
+}
+
+.a4-sheet .ws-block.ws-deco {
+  border: 1px dashed transparent;
+  padding: 0;
+  min-height: 0 !important;
+}
+
+.a4-sheet .ws-block.ws-deco:hover {
+  border-color: #e2e8f0;
+}
+
+/* Selbstcheck am Ende (per Klick an/aus) */
+.a4-sheet.hide-selfcheck .ws-selfcheck {
+  display: none !important;
+}
+
+.a4-sheet .ws-selfcheck table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95em;
+}
+
+.a4-sheet .ws-selfcheck .ws-block-body td,
+.a4-sheet .ws-selfcheck td {
+  border: none;
+  border-bottom: 1px solid #e5e7eb;
+  padding: 6px 4px;
+  vertical-align: middle;
+}
+
+.a4-sheet .ws-selfcheck .ws-block-body td.ws-face,
+.a4-sheet .ws-selfcheck td.ws-face {
+  width: 2.4em;
+  text-align: center;
+  color: #4b5563;
+}
+
+.a4-sheet .ws-selfcheck td.ws-face svg {
+  width: 1.6em;
+  height: 1.6em;
+}
+
+.a4-sheet .ws-selfcheck .ws-block-body th,
+.a4-sheet .ws-selfcheck th {
+  background: none;
+  border: none;
+  font-size: 0.8em;
+  color: #6b7280;
+  font-weight: 600;
+  text-align: center;
+  padding: 0 4px 2px;
 }
 
 .a4-sheet .ws-block-body table {
   border-collapse: collapse;
   margin: 6px 0;
   width: 100%;
-  font-size: 13px;
+  font-size: 0.95em;
 }
 
 .a4-sheet .ws-block-body th,
 .a4-sheet .ws-block-body td {
   border: 1px solid #94a3b8;
-  padding: 4px 7px;
+  padding: 5px 8px;
   text-align: left;
   vertical-align: top;
 }
 
 .a4-sheet .ws-block-body th {
   background: var(--ws-accent-soft);
+}
+
+.a4-sheet .ws-noex-warn {
+  color: #b45309;
+  font-weight: 700;
+  margin-left: 6px;
+}
+
+/* Druck und PDF: keine Kastenrahmen, kein Editor-Zubehör */
+@media print {
+  .a4-sheet .ws-block,
+  .a4-sheet .ws-block.ws-deco,
+  .a4-sheet .ws-block.ws-star {
+    border: none !important;
+    padding: 0 !important;
+    min-height: 0 !important;
+    background: none;
+  }
+
+  .a4-sheet .ws-block[data-type="info"] {
+    background: var(--ws-info-bg) !important;
+    padding: 10px 14px !important;
+    border-radius: 10px !important;
+  }
+
+  .a4-sheet .ws-fox-del {
+    display: none !important;
+  }
+
+  .a4-sheet .ws-fox {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}
+
+.print-measure .ws-block,
+.print-measure .ws-block.ws-deco {
+  border: none !important;
+  padding: 0 !important;
+  min-height: 0 !important;
+}
+
+.print-measure .ws-block[data-type="info"] {
+  padding: 10px 14px !important;
 }
 
 /* =========================================================
@@ -1290,7 +1720,7 @@ tfoot td {
 .ws-color .ws-figure-svg .fig-period { fill: #e0e7ff; stroke: #6366f1; }
 .ws-color .ws-figure-svg .fig-event-dot { fill: #4338ca; }
 .ws-color .ws-figure-svg .fig-event-box { stroke: #a5b4fc; }
-.ws-color .ws-figure-svg .fig-node { stroke: #4338ca; }
+.ws-color .ws-figure-svg .fig-node { stroke: #0491a3; }
 .ws-color .ws-figure-svg .fig-node-em { fill: #e0e7ff; stroke: #3730a3; }
 .ws-color .ws-figure-svg .fig-node.fig-g1 { fill: #dbeafe; }
 .ws-color .ws-figure-svg .fig-node.fig-g2 { fill: #dcfce7; }
@@ -1301,6 +1731,18 @@ tfoot td {
 .ws-color .ws-figure-svg .fig-point { stroke: #dc2626; }
 .ws-color .ws-figure-svg .fig-mark { fill: #dc2626; }
 .ws-color .ws-figure-svg .fig-mark-line { stroke: #dc2626; }
+
+/* Verbinden (Zuordnung) */
+.ws-figure-svg .fig-match-dot { fill: #111827; }
+.ws-figure-svg .fig-match-line { stroke: #111827; stroke-width: 2; stroke-linecap: round; }
+.ws-figure-svg .fig-match-sol { stroke: #15803d; stroke-dasharray: 6 4; }
+.ws-figure-svg .fig-match-ex { stroke-width: 2.2; }
+.ws-figure-svg .fig-match-ex-tag { fill: #111827; font-style: italic; stroke: #fff; stroke-width: 4px; paint-order: stroke; }
+.ws-color .ws-figure-svg .fig-match-ex-line,
+.ws-color .ws-figure-svg .fig-match-dot { stroke: #036b78; }
+.ws-color .ws-figure-svg .fig-match-dot { fill: #036b78; }
+.ws-color .ws-figure-svg .fig-match-ex-tag { fill: #036b78; }
+.ws-color .ws-figure-svg .fig-match-ex { fill: #e7f6f8; }
 
 /* Bearbeiten-Dialog für Grafiken */
 .fig-field-row {

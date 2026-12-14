@@ -79,7 +79,7 @@ const AI_BLOCK_TYPE_LABELS = {
   info: 'Infokasten', luecke: 'Lückentext', zuordnung: 'Zuordnung', auswahl: 'Ankreuzen',
   freitext: 'Schreibaufgabe', fehlersuche: 'Fehlersuche', sonstige: 'Aufgabe'
 };
-const AI_LINE_TYPES = ['freitext', 'fehlersuche'];   // nur hier werden Schreiblinien gedruckt
+const AI_LINE_TYPES = ['freitext', 'fehlersuche', 'sonstige'];   // nur hier werden Schreiblinien gedruckt
 const AI_POINT_PRESETS = ['test', 'exam'];            // nur hier sind Punkte standardmäßig an
 
 const AI_FIGURE_SCHEMA = {
@@ -102,6 +102,11 @@ const AI_WORKSHEET_SCHEMA = {
       type: 'string',
       description: 'Kurze Annahmen oder Hinweise an die Lehrkraft, z. B. wenn Informationen fehlten. Leer lassen, wenn nichts zu sagen ist.'
     },
+    selfCheck: {
+      type: 'array',
+      description: '2 bis 4 Ich-kann-Sätze für den Selbstcheck am Ende, z. B. "Ich kann das Simple Past bilden."',
+      items: { type: 'string' }
+    },
     blocks: {
       type: 'array',
       items: {
@@ -113,6 +118,8 @@ const AI_WORKSHEET_SCHEMA = {
           html: { type: 'string', description: 'Aufgabenstellung als einfaches HTML.' },
           lines: { type: 'integer', description: 'Anzahl Schreiblinien, nur bei freitext/fehlersuche, sonst 0.' },
           minutes: { type: 'integer', description: 'Geschätzte Bearbeitungszeit dieser Aufgabe in Minuten für eine durchschnittliche Schülerin bzw. einen durchschnittlichen Schüler.' },
+          level: { type: 'integer', description: 'Niveau 1 (Basis), 2 (Standard) oder 3 (Experte). 0 bei info.' },
+          tip: { type: 'string', description: 'Optionaler kurzer Tipp des Fuchses (ein Satz, ohne „Tipp:“), sonst leer.' },
           solutionHtml: { type: 'string', description: 'Vollständige Musterlösung bzw. Erwartungshorizont.' },
           figure: AI_FIGURE_SCHEMA
         },
@@ -2404,6 +2411,9 @@ function openAiAssistantModal(preselectCourseId = null, preselectLessonId = null
     createBlankWorksheet();
   }
   setPointsVisible(showPoints);
+  setSelfCheckVisible(showSelfCheck);
+  applySavedWorksheetFontSize();
+  ensureWorksheetDecor();
   syncAiAssistantThinking();
   openModal('aiAssistantModal');
 }
@@ -2426,6 +2436,7 @@ function renderAiContextLessons() {
   const course = state.courses.find(c => c.id === courseId);
   if (course) {
     document.getElementById('wsHeaderSubject').textContent = course.name;
+    ensureWorksheetDecor();
     document.getElementById('wsMetaClass').textContent = course.name;
     document.getElementById('wsMetaDate').textContent = formatGermanDate(toISODate(new Date()));
   }
@@ -2532,15 +2543,30 @@ UMFANG UND DAUER
 
 ANTWORTFORMAT
 Antworte ausschließlich als JSON-Objekt (ohne Markdown-Rahmen) mit den Feldern:
-title (Titel), notes (Annahmen, sonst leer) und blocks. Jeder Eintrag in blocks hat: label (z. B. "Aufgabe 1: Lückentext", ohne Punkte), type, points (ganze Zahl), minutes (geschätzte Bearbeitungszeit in Minuten, ganze Zahl), html (Aufgabenstellung), lines (ganze Zahl), solutionHtml (Lösung) und optional figure (Grafik, siehe unten).
+title (Titel), notes (Annahmen, sonst leer), selfCheck (2–4 kurze Ich-kann-Sätze zu den Lernzielen des Blatts) und blocks. Jeder Eintrag in blocks hat: label (z. B. "Aufgabe 1: Lückentext", ohne Punkte), type, level (1 Basis, 2 Standard, 3 Experte; 0 bei info), points (ganze Zahl), minutes (geschätzte Bearbeitungszeit in Minuten, ganze Zahl), html (Aufgabenstellung), lines (ganze Zahl), tip (optionaler Tipp, sonst leer), solutionHtml (Lösung) und optional figure (Grafik, siehe unten).
+
+BEISPIELE (PFLICHT)
+- Jede Aufgabe außer info enthält ein vorgelöstes Beispiel, damit klar ist, wie die Aufgabe geht. Das Beispiel ist das erste Teilstück der Aufgabe und bereits gelöst. Markiere die vorgelöste Antwort mit <span class='ws-ex'>…</span>. Es zählt nicht zu den Punkten.
+- Lückentext: Die erste Lücke ist ausgefüllt: <span class='blank-inline ws-ex'>went</span>.
+- Zuordnung/Verbinden: Nutze figure.kind "matching". Das erste Paar ist das Beispiel, die App zeichnet die Verbindung ein. Kein zusätzliches Tabellenraster im html.
+- Ankreuzen: Die erste Frage ist bereits angekreuzt, z. B. <span class='ws-ex'>☒</span> vor der richtigen Antwort, die anderen Kästchen als ☐.
+- Rechnen, Umformen, Fehlersuche: Die erste Teilaufgabe ist vollständig vorgerechnet bzw. korrigiert, mit kurzem Rechen- oder Lösungsweg in <span class='ws-ex'>…</span>.
+- Schreibaufgabe: Gib einen Beispielsatz oder Satzanfang vor: <p class='ws-ex'>…</p>.
+
+TIPPS DES FUCHSES
+- Das Feld "tip" ist ein kurzer, freundlicher Hinweis (höchstens ca. 15 Wörter) aus Sicht eines Fuchs-Maskottchens, z. B. eine Eselsbrücke oder ein Signalwort. Gib höchstens 2–3 Tipps pro Blatt, sonst leer lassen.
+
+NIVEAU
+- Ordne jeder Aufgabe ein Niveau zu (level 1–3) und steigere es im Verlauf des Blatts. Schreib das Niveau nicht ins label.
 
 AUFGABENTYPEN (Feld "type")
 info = Merkkasten oder Infotext, luecke = Lückentext, zuordnung = Zuordnung/Verbinden, auswahl = Multiple Choice/Ankreuzen, freitext = Schreibaufgabe oder Antwort in Sätzen, fehlersuche = Fehler finden und korrigieren, sonstige = alles andere.
 
 FORMAT UND LAYOUT
 - Du machst KEINE Layoutangaben. Das Layout übernimmt die App.
-- "lines" (Schreiblinien) nur bei freitext und fehlersuche, sonst 0. Bei freitext 2 bis 10 Zeilen je nach erwarteter Antwortlänge.
-- Lücken im Text schreibst du als <span class='blank-inline'></span>.
+- "lines" (Schreiblinien) bei freitext, fehlersuche und sonstige, sonst 0. Plane großzügig: etwa eine Zeile pro 8 erwartete Wörter plus eine Reservezeile, mindestens 3 und höchstens 14. Schüler schreiben größer als gedruckter Text.
+- Lücken im Text schreibst du als <span class='blank-inline'></span>. Für Antworten aus mehr als zwei Wörtern nimm <span class='blank-inline blank-long'></span>. Schreib nie Unterstriche (____) als Lücke.
+- Kurze Antworten in Listen oder Tabellen bekommen ebenfalls eine <span class='blank-inline'></span>, damit genug Platz zum Schreiben ist.
 - Erlaubtes HTML: p, b, i, u, br, ul, ol, li, table, tr, th, td, span. Keine Skripte, keine Styles, keine Bilder und kein SVG im html. Grafiken nur über das Feld "figure". Wiederhole die Aufgabenüberschrift nicht im html, die App druckt das label als Überschrift.
 - Punkte: Vergib Punkte pro Aufgabe nur, wenn im Kontext "PUNKTE UND NOTENFELD: ja" steht. Sonst überall 0. Die Gesamtpunktzahl berechnet die App.
 - Schreibe keine Namen von Schülerinnen und Schülern in die Materialien.
@@ -3049,7 +3075,8 @@ function estimateWorksheetPages() {
    Zeile für Zeile auf Seiten verteilen: passt ein Kasten nicht mehr, beginnt eine neue Seite. */
 function simulatePageBreaks(sheet, pageH) {
   const sheetTop = sheet.getBoundingClientRect().top;
-  const blocks = Array.from(sheet.querySelectorAll('#wsBlocksContainer > .ws-block, .ws-blocks-grid > .ws-block'));
+  const blocks = Array.from(sheet.querySelectorAll('#wsBlocksContainer > .ws-block, .ws-blocks-grid > .ws-block'))
+    .filter(b => b.getBoundingClientRect().height > 0);   // ausgeblendete Kästen (z. B. Selbstcheck) zählen nicht
   if (!blocks.length) return sheet.getBoundingClientRect().height / pageH;
   const rects = blocks.map(b => b.getBoundingClientRect());
   const headerH = rects[0].top - sheetTop;
@@ -3098,19 +3125,30 @@ function renderGeneratedSheetInEditor(parsed, course, presetType) {
   blocks.forEach(b => {
     const type = AI_BLOCK_TYPES.includes(b.type) ? b.type : 'sonstige';
     const lines = AI_LINE_TYPES.includes(type)
-      ? Math.min(Math.max(parseInt(b.lines, 10) || 0, 0), 12)
+      ? Math.min(Math.max(parseInt(b.lines, 10) || 0, 0), 14)
       : 0;
     addWorksheetBlock(
       b.label || 'Aufgabe',
-      sanitizeAiHtml(b.html) || '<p>Aufgabentext...</p>',
+      underscoresToBlanks(sanitizeAiHtml(b.html)) || '<p>Aufgabentext...</p>',
       lines,
       sanitizeAiHtml(b.solutionHtml),
-      { points: Number(b.points) || 0, type, minutes: Number(b.minutes) || 0, figure: normalizeAiFigure(b.figure) || brokenAiFigure(b.figure) }
+      {
+        points: Number(b.points) || 0, type, minutes: Number(b.minutes) || 0,
+        level: type === 'info' ? 0 : Math.min(Math.max(parseInt(b.level, 10) || 0, 0), 3),
+        tip: typeof b.tip === 'string' ? b.tip.trim().slice(0, 240) : '',
+        checkExample: true,
+        figure: normalizeAiFigure(b.figure) || brokenAiFigure(b.figure)
+      }
     );
   });
+  const selfCheck = (Array.isArray(parsed.selfCheck) ? parsed.selfCheck : [])
+    .map(x => String(x ?? '').trim()).filter(Boolean).slice(0, 5);
+  appendWorksheetClosing(selfCheck);
 
   refreshFigureWarnings(container);
+  ensureWorksheetDecor();
   setPointsVisible(AI_POINT_PRESETS.includes(presetType));
+  setSelfCheckVisible(!AI_POINT_PRESETS.includes(presetType));
   return { totalPoints, totalMinutes };
 }
 
@@ -3160,8 +3198,236 @@ function copySmartPromptFallback() {
 function createBlankWorksheet() {
   const container = document.getElementById('wsBlocksContainer');
   container.innerHTML = '';
-  addWorksheetBlock('Aufgabe 1', '<p>Klicke hier hinein, um den Text direkt zu bearbeiten...</p>', 0, 'Lösungshinweis...', { type: 'info' });
-  addWorksheetBlock('Aufgabe 2', '<p>Beantworte die folgenden Fragen in ganzen Sätzen:</p>', 4, 'Musterlösung...', { type: 'freitext' });
+  addWorksheetBlock('Merke', '<p>Klicke hier hinein, um den Text direkt zu bearbeiten...</p>', 0, 'Lösungshinweis...', { type: 'info' });
+  addWorksheetBlock('Aufgabe 1: Schreibaufgabe', '<p>Beantworte die folgenden Fragen in ganzen Sätzen:</p><p class="ws-ex">Hier steht ein vorgelöstes Beispiel.</p>', 4, 'Musterlösung...', { type: 'freitext', level: 1 });
+  appendWorksheetClosing(['Ich kann …', 'Ich kann …']);
+  ensureWorksheetDecor();
+}
+
+/* ---------- Gestaltung: Typ-Symbole, Fachgrafik, Fuchs, Selbstcheck, Schriftgröße ---------- */
+
+const WS_SVG_ATTRS = 'viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
+const WS_TYPE_ICONS = {
+  info: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>',
+  luecke: '<path d="M3 13h4M17 13h4"/><path d="M8.5 16h7"/><path d="M3 7h18"/>',
+  zuordnung: '<circle cx="5" cy="6" r="2.2"/><circle cx="19" cy="18" r="2.2"/><circle cx="5" cy="18" r="2.2"/><circle cx="19" cy="6" r="2.2"/><path d="M7 6.8l10 10.4"/>',
+  auswahl: '<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M8 12.5l3 3 5-6"/>',
+  freitext: '<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>',
+  fehlersuche: '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/>',
+  sonstige: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 9h6M9 13h6M9 17h3"/>',
+  selfcheck: '<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c1 1.2 2.1 1.8 3.5 1.8s2.5-.6 3.5-1.8"/><path d="M9 9.5h.01M15 9.5h.01"/>'
+};
+
+function wsIcon(type) {
+  return `<span class="ws-type-ico" contenteditable="false"><svg ${WS_SVG_ATTRS}>${WS_TYPE_ICONS[type] || WS_TYPE_ICONS.sonstige}</svg></span>`;
+}
+
+/* Kopfgrafik je Fach (anhand des Kursnamens) */
+const WS_SUBJECT_ICONS = [
+  [/mathe|\bma\b|geometr|algebra/i, '<path d="M4 20L20 20L4 4z"/><path d="M4 14h4v6"/><path d="M15 4v6M12 7h6"/>'],
+  [/physik|\bph\b/i, '<circle cx="12" cy="12" r="1.6"/><ellipse cx="12" cy="12" rx="9" ry="3.6"/><ellipse cx="12" cy="12" rx="9" ry="3.6" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="9" ry="3.6" transform="rotate(120 12 12)"/>'],
+  [/chemie|\bch\b/i, '<path d="M9 3h6M10 3v6l-5.5 9.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3"/><path d="M7.5 15h9"/>'],
+  [/bio|\bnawi\b|\bnw\b|naturwiss/i, '<path d="M5 19c0-8 5-14 15-15-1 10-7 15-15 15z"/><path d="M5 19l8-8"/>'],
+  [/erdkunde|geograf|geograph|\bek\b|\bgeo\b/i, '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z"/>'],
+  [/geschicht|\bge\b|\bgs\b/i, '<path d="M3 21h18M4 18h16M5 18V9M9.5 18V9M14.5 18V9M19 18V9M3 9h18L12 3z"/>'],
+  [/politik|sozial|gesellschaft|\bpowi\b|\bwi\b|wirtschaft/i, '<path d="M4 5h11v8H8l-4 3z"/><path d="M15 9h5v8l-3-2h-6v-2"/>'],
+  [/musik|\bmu\b/i, '<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>'],
+  [/kunst|\bku\b/i, '<path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 0 0 4-4c0-4.4-4-8-9-8z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7" r="1"/>'],
+  [/informatik|\bif\b|\binf\b|medien/i, '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4M8 9l-2 1.5L8 12M16 9l2 1.5-2 1.5"/>'],
+  [/religion|ethik|philosoph|\bre\b|\breli\b/i, '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>'],
+  [/sport/i, '<circle cx="12" cy="12" r="9"/><path d="M12 7l4.5 3.3-1.7 5.2H9.2l-1.7-5.2z"/>'],
+  [/englisch|english|\ben\b|\be\b|franz|\bfr\b|spanisch|\bsp\b|latein|\bla\b|italien|russisch/i, '<path d="M4 5h10v7H8l-4 3z"/><path d="M14 9h6v7h-2v3l-3-3h-5v-2"/>'],
+  [/deutsch|\bde\b|\bd\b/i, '<path d="M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1z"/><path d="M12 6v14"/>']
+];
+const WS_DEFAULT_SUBJECT_ICON = '<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>';
+
+function subjectIconSvg(courseName) {
+  const hit = WS_SUBJECT_ICONS.find(([re]) => re.test(courseName || ''));
+  return `<svg ${WS_SVG_ATTRS}>${hit ? hit[1] : WS_DEFAULT_SUBJECT_ICON}</svg>`;
+}
+
+const WS_FOX_SRC = 'icons/fox-head.png';
+const WS_LOGO_SRC = 'icons/icon-192.png';
+
+/* Kopfgrafik und Logo ergänzen (auch für ältere gespeicherte Blätter) */
+function ensureWorksheetDecor() {
+  const sheet = document.getElementById('printArea');
+  if (!sheet) return;
+  const head = sheet.querySelector('.a4-header-box');
+  if (!head) return;
+  let art = head.querySelector('.ws-head-art');
+  if (!art) {
+    art = document.createElement('div');
+    art.className = 'ws-head-art';
+    art.setAttribute('contenteditable', 'false');
+    art.setAttribute('aria-hidden', 'true');
+    head.insertBefore(art, head.firstChild);
+  }
+  const subject = document.getElementById('wsHeaderSubject');
+  art.innerHTML = subjectIconSvg(subject ? subject.textContent : '');
+  if (!head.querySelector('.ws-brand')) {
+    const brand = document.createElement('div');
+    brand.className = 'ws-brand';
+    brand.setAttribute('contenteditable', 'false');
+    brand.innerHTML = `<img src="${WS_LOGO_SRC}" alt="Teacher’s Pet" /><span>Teacher’s Pet</span>`;
+    head.appendChild(brand);
+  }
+  // ältere Blätter: Unterstriche hinter „Name:“ durch die gestaltete Linie ersetzen
+  sheet.querySelectorAll('.a4-meta-grid > div').forEach(div => {
+    const first = div.firstElementChild;
+    if (first && first.tagName === 'STRONG' && /^Name/.test(first.textContent)) {
+      Array.from(div.childNodes).forEach(n => { if (n.nodeType === 3 && /_{3,}/.test(n.textContent)) n.remove(); });
+    }
+  });
+}
+
+/* Fuchs-Element (Tipp oder Lob), im Editor mit ✕ einzeln löschbar */
+function foxHtml(innerHtml, extraClass = '') {
+  return `<div class="ws-fox ${extraClass}" contenteditable="false"><button type="button" class="ws-fox-del no-print" onclick="removeFox(this)" title="Fuchs entfernen">✕</button><img src="${WS_FOX_SRC}" alt="" /><div class="ws-fox-bubble" contenteditable="true">${innerHtml}</div></div>`;
+}
+
+function foxTipHtml(text) {
+  return foxHtml(`<b>Tipp:</b> ${escapeHtml(text)}`, 'ws-fox-tip');
+}
+
+function removeFox(btn) {
+  const fox = btn.closest('.ws-fox');
+  const deco = fox.closest('.ws-block.ws-deco');
+  fox.remove();
+  if (deco && !deco.querySelector('.ws-fox, .ws-selfcheck-body')) deco.remove();
+}
+
+function addFoxTip() {
+  const sel = window.getSelection();
+  const anchorEl = sel && sel.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement);
+  let body = anchorEl && anchorEl.closest ? anchorEl.closest('#wsBlocksContainer .ws-block-body') : null;
+  if (!body) {
+    const bodies = document.querySelectorAll('#wsBlocksContainer .ws-block:not(.ws-deco) .ws-block-body');
+    body = bodies[bodies.length - 1];
+  }
+  if (!body) return showToast('Bitte zuerst einen Aufgabenkasten anlegen.');
+  const tpl = document.createElement('template');
+  tpl.innerHTML = foxTipHtml('Hier steht dein Tipp.');
+  body.insertBefore(tpl.content.firstChild, body.querySelector('.writing-lines-wrap'));
+}
+
+/* Lachendes, neutrales, trauriges Gesicht zum Ankreuzen */
+function wsFaceSvg(mood) {
+  const mouth = mood === 'good' ? '<path d="M8 14.5c1 1.4 2.3 2 4 2s3-.6 4-2"/>'
+    : mood === 'ok' ? '<path d="M8.5 15.5h7"/>'
+    : '<path d="M8 16.5c1-1.4 2.3-2 4-2s3 .6 4 2"/>';
+  return `<svg ${WS_SVG_ATTRS} stroke-width="1.6"><circle cx="12" cy="12" r="9.5"/><path d="M9 9.5h.01M15 9.5h.01" stroke-width="2.4"/>${mouth}</svg>`;
+}
+
+function selfCheckRowHtml(text) {
+  return `<tr><td contenteditable="true">${escapeHtml(text)}</td><td class="ws-face" contenteditable="false">${wsFaceSvg('good')}</td><td class="ws-face" contenteditable="false">${wsFaceSvg('ok')}</td><td class="ws-face" contenteditable="false">${wsFaceSvg('bad')}</td></tr>`;
+}
+
+/* Selbstcheck und Lob-Fuchs am Blattende */
+function appendWorksheetClosing(selfCheckItems) {
+  const container = document.getElementById('wsBlocksContainer');
+  container.querySelectorAll('.ws-block.ws-deco').forEach(el => el.remove());
+  const items = selfCheckItems && selfCheckItems.length ? selfCheckItems : [];
+  if (items.length) {
+    const check = document.createElement('div');
+    check.className = 'ws-block ws-selfcheck';
+    check.dataset.type = 'selfcheck';
+    check.innerHTML = `
+      <div class="ws-block-controls no-print"><span style="font-weight:700; color:#334155;">Selbstcheck (über „✅ Selbstcheck“ ein- und ausblenden)</span>
+        <div style="display:flex; gap:4px;"><button type="button" class="btn btn-xs" onclick="addSelfCheckRow(this)">+ Zeile</button></div></div>
+      <div class="ws-block-body ws-selfcheck-body">
+        <div class="ws-task-head">${wsIcon('selfcheck')}<strong contenteditable="true">Selbstcheck: Das kann ich schon</strong></div>
+        <table><thead><tr><th></th><th>gut</th><th>geht so</th><th>noch nicht</th></tr></thead>
+        <tbody>${items.map(selfCheckRowHtml).join('')}</tbody></table>
+      </div>`;
+    container.appendChild(check);
+  }
+  const end = document.createElement('div');
+  end.className = 'ws-block ws-deco ws-end';
+  end.innerHTML = foxHtml('Super gemacht!', 'ws-fox-end');
+  container.appendChild(end);
+}
+
+function addSelfCheckRow(btn) {
+  const tbody = btn.closest('.ws-block').querySelector('tbody');
+  if (tbody) tbody.insertAdjacentHTML('beforeend', selfCheckRowHtml('Ich kann …'));
+}
+
+let showSelfCheck = true;
+
+function setSelfCheckVisible(on) {
+  showSelfCheck = !!on;
+  const sheet = document.getElementById('printArea');
+  if (sheet) sheet.classList.toggle('hide-selfcheck', !showSelfCheck);
+  const btn = document.getElementById('toggleSelfCheckBtn');
+  if (btn) {
+    btn.textContent = showSelfCheck ? '✅ Selbstcheck: Sichtbar' : '✅ Selbstcheck: Ausgeblendet';
+    btn.className = showSelfCheck ? 'btn btn-xs btn-success' : 'btn btn-xs';
+  }
+}
+
+function toggleSelfCheckView() {
+  const container = document.getElementById('wsBlocksContainer');
+  if (!showSelfCheck && container && !container.querySelector('.ws-selfcheck')) {
+    // Blatt ohne Selbstcheck: beim Einschalten einen zum Ausfüllen anlegen, Lob-Fuchs bleibt wie er ist
+    const hadFox = !!container.querySelector('.ws-block.ws-end');
+    appendWorksheetClosing(['Ich kann …', 'Ich kann …']);
+    if (!hadFox) container.querySelectorAll('.ws-block.ws-end').forEach(el => el.remove());
+  }
+  setSelfCheckVisible(!showSelfCheck);
+}
+
+/* Schriftgröße im Blatt (gilt für Bildschirm und Druck), gemerkt im Browser */
+const WS_FONT_SIZE_KEY = 'notenmanager_ws_fontsize';
+const WS_FONT_SIZES = ['s', 'm', 'l', 'xl'];
+
+function setWorksheetFontSize(size) {
+  const value = WS_FONT_SIZES.includes(size) ? size : 'm';
+  const sheet = document.getElementById('printArea');
+  if (sheet) {
+    WS_FONT_SIZES.forEach(s => sheet.classList.remove('ws-fs-' + s));
+    sheet.classList.add('ws-fs-' + value);
+  }
+  const sel = document.getElementById('wsFontSizeSelect');
+  if (sel) sel.value = value;
+  try { localStorage.setItem(WS_FONT_SIZE_KEY, value); } catch (e) { /* Speicher voll: nur nicht merken */ }
+}
+
+function applySavedWorksheetFontSize() {
+  let v = 'm';
+  try { v = localStorage.getItem(WS_FONT_SIZE_KEY) || 'm'; } catch (e) { /* egal */ }
+  setWorksheetFontSize(v);
+}
+
+/* KI-Unterstriche (____) als echte Lücken darstellen */
+function underscoresToBlanks(html) {
+  if (!html || !/_{3,}/.test(html)) return html;
+  const tpl = document.createElement('template');
+  tpl.innerHTML = html;
+  const walker = document.createTreeWalker(tpl.content, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  while (walker.nextNode()) if (/_{3,}/.test(walker.currentNode.nodeValue)) nodes.push(walker.currentNode);
+  nodes.forEach(node => {
+    const frag = document.createDocumentFragment();
+    node.nodeValue.split(/(_{3,})/).forEach(part => {
+      if (/^_{3,}$/.test(part)) {
+        const span = document.createElement('span');
+        span.className = part.length >= 15 ? 'blank-inline blank-long' : 'blank-inline';
+        frag.appendChild(span);
+      } else if (part) {
+        frag.appendChild(document.createTextNode(part));
+      }
+    });
+    node.replaceWith(frag);
+  });
+  return tpl.innerHTML;
+}
+
+/* „Aufgabe 3: Lückentext“ → Nummer 3 und Titel „Lückentext“ */
+function splitTaskLabel(label) {
+  const m = String(label || '').match(/^\s*(?:Aufgabe|Nr\.?|Task|Exercise)\s+(\d+[a-z]?)\s*[:.)–-]?\s*(.*)$/i);
+  if (!m) return { num: '', title: String(label || '') };
+  return { num: m[1], title: m[2] || '' };
 }
 
 function addWorksheetBlock(label = 'Neue Aufgabe', innerHtml = '<p>Aufgabenstellung hier eingeben...</p>', lineCount = 2, solutionHtml = 'Musterlösung hier eingeben...', opts = {}) {
@@ -3181,12 +3447,21 @@ function addWorksheetBlock(label = 'Neue Aufgabe', innerHtml = '<p>Aufgabenstell
   const pointsHtml = opts.points > 0
     ? `<span class="ws-points ws-points-tag">${formatPoints(opts.points)} P.</span>`
     : '';
+  const level = Math.min(Math.max(parseInt(opts.level, 10) || 0, 0), 3);
+  const levelHtml = level > 0
+    ? `<span class="ws-level" title="Niveau ${level} von 3">${'★'.repeat(level)}${'☆'.repeat(3 - level)}</span>`
+    : '';
+  const { num, title } = splitTaskLabel(label);
+  const numHtml = num ? `<span class="ws-num">${escapeHtml(num)}</span>` : '';
   // Die Überschrift steht im druckbaren Bereich. Die Leiste oben (no-print) zeigt nur den Aufgabentyp.
-  const headHtml = `<div class="ws-task-head"><strong>${escapeHtml(label)}</strong>${pointsHtml}</div>`;
+  const headHtml = `<div class="ws-task-head">${numHtml}${wsIcon(opts.type || 'sonstige')}<strong>${escapeHtml(title || typeLabel)}</strong>${levelHtml}${pointsHtml}</div>`;
+  const tipHtml = opts.tip ? foxTipHtml(opts.tip) : '';
+  const missingExample = opts.checkExample && opts.type && opts.type !== 'info' &&
+    !/ws-ex/.test(innerHtml) && !(opts.figure && opts.figure.kind === 'matching');
 
   block.innerHTML = `
     <div class="ws-block-controls no-print">
-      <span contenteditable="true" style="font-weight:700; color:#334155;">${escapeHtml(typeLabel)}${opts.minutes > 0 ? ` · ca. ${opts.minutes} Min.` : ''}</span>
+      <span contenteditable="true" style="font-weight:700; color:#334155;">${escapeHtml(typeLabel)}${opts.minutes > 0 ? ` · ca. ${opts.minutes} Min.` : ''}${missingExample ? '<span class="ws-noex-warn" title="Die KI hat kein vorgelöstes Beispiel geliefert">⚠️ ohne Beispiel</span>' : ''}</span>
       <div style="display:flex; gap:4px; flex-wrap:wrap;">
         <button type="button" class="btn btn-xs" onclick="resizeWsBlock(this, 36)" title="Aufgabenfeld vergrößern">+ Höher</button>
         <button type="button" class="btn btn-xs" onclick="resizeWsBlock(this, -36)" title="Aufgabenfeld verkleinern">- Kompakter</button>
@@ -3197,14 +3472,16 @@ function addWorksheetBlock(label = 'Neue Aufgabe', innerHtml = '<p>Aufgabenstell
         <button type="button" class="btn btn-danger btn-xs" onclick="this.closest('.ws-block').remove()">✕</button>
       </div>
     </div>
-    <div class="ws-block-body" contenteditable="true">${headHtml}${innerHtml}${linesHtml}</div>
+    <div class="ws-block-body" contenteditable="true">${headHtml}${innerHtml}${tipHtml}${linesHtml}</div>
     <div class="ws-solution-box" contenteditable="true"><strong>Lösung / Erwartung:</strong> ${solutionHtml}</div>
   `;
   if (opts.figure) {
     const body = block.querySelector('.ws-block-body');
-    body.insertBefore(createFigureElement(opts.figure), body.querySelector('.writing-lines-wrap'));
+    body.insertBefore(createFigureElement(opts.figure), body.querySelector('.ws-fox-tip') || body.querySelector('.writing-lines-wrap'));
   }
-  container.appendChild(block);
+  // vor Selbstcheck und Lob-Fuchs einfügen, damit diese am Ende bleiben
+  const closing = container.querySelector('.ws-selfcheck, .ws-block.ws-deco');
+  container.insertBefore(block, closing);
 }
 
 /* Beispieldaten für eine von Hand eingefügte Grafik; anpassen über „Bearbeiten" */
@@ -3214,7 +3491,8 @@ const FIGURE_TEMPLATES = {
   climate: { station: 'Berlin', elevation: 34, location: 'Deutschland, 52° N', temperature: [0.6, 1.4, 4.8, 9.6, 14.3, 17.7, 19.7, 19.3, 15.1, 10.1, 5.2, 1.6], precipitation: [42, 33, 40, 31, 53, 58, 59, 59, 42, 35, 39, 50] },
   timeline: { start: 1900, end: 2000, events: [{ year: 1914, label: 'Ereignis A' }, { year: 1949, label: 'Ereignis B' }], periods: [] },
   diagram: { layout: 'top-down', nodes: [{ id: 'a', label: 'Oben', emphasis: true }, { id: 'b', label: 'Links' }, { id: 'c', label: 'Rechts' }], edges: [{ from: 'a', to: 'b' }, { from: 'a', to: 'c' }] },
-  numberline: { min: 0, max: 10, step: 1, marks: [{ value: 3, label: 'A', blank: false }] }
+  numberline: { min: 0, max: 10, step: 1, marks: [{ value: 3, label: 'A', blank: false }] },
+  matching: { leftTitle: '', rightTitle: '', pairs: [{ left: 'Begriff 1', right: 'Erklärung 1' }, { left: 'Begriff 2', right: 'Erklärung 2' }, { left: 'Begriff 3', right: 'Erklärung 3' }], distractors: [], example: true }
 };
 
 function insertFigureTemplate(kind) {
@@ -3370,7 +3648,9 @@ function loadSavedMaterialIntoEditor(matIdx) {
   sheet.innerHTML = mat.html;
   rerenderAllFigures(sheet);
   refreshFigureWarnings(sheet);
+  ensureWorksheetDecor();
   setWorksheetColor(sheet.classList.contains('ws-color'));
+  setSelfCheckVisible(!!sheet.querySelector('.ws-selfcheck') && showSelfCheck);
   showToast(`„${mat.title}“ im Editor geöffnet.`);
 }
 
@@ -3407,12 +3687,29 @@ function exportWorksheetDoc() {
   downloadWorksheetDoc(title, content, showPoints, showSolutions);
 }
 
+/* Word-Export: gleiche Gestaltung wie im Druck, ohne Kastenrahmen und Editor-Zubehör */
 function downloadWorksheetDoc(title, content, withPoints, withSolutions) {
+  const tpl = document.createElement('template');
+  tpl.innerHTML = content;
+  tpl.content.querySelectorAll('.no-print, .ws-block-controls').forEach(el => el.remove());
+  if (!showSelfCheck) tpl.content.querySelectorAll('.ws-selfcheck').forEach(el => el.remove());
+  // Bilder (Logo, Fuchs) mit voller Adresse, damit Word sie findet
+  tpl.content.querySelectorAll('img[src]').forEach(img => {
+    img.setAttribute('src', new URL(img.getAttribute('src'), location.href).href);
+    if (img.closest('.ws-brand')) { img.width = 48; img.height = 48; }
+    else if (img.closest('.ws-fox-end')) { img.width = 56; img.height = 56; }
+    else { img.width = 40; img.height = 40; }
+  });
+  tpl.content.querySelectorAll('.ws-head-art, .ws-type-ico').forEach(el => el.remove());
+  // Word zeigt kein eingebettetes SVG: Gesichter im Selbstcheck als Zeichen
+  tpl.content.querySelectorAll('.ws-selfcheck tr').forEach(tr => {
+    tr.querySelectorAll('td.ws-face').forEach((td, i) => { td.textContent = ['☺', '○', '☹'][i] || '○'; });
+  });
   const docHtml = `
     <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
     <head><meta charset='utf-8'><title>${escapeHtml(title)}</title>
-    <style>body{font-family:Arial,sans-serif;} .ws-block{border:1px solid #333; padding:10px; margin-bottom:12px;} .ws-block-controls{display:none;} .no-print{display:none;} .writing-line{border-bottom:1px solid #333; height:24px;}${withPoints ? '' : ' .ws-points{display:none;}'}${withSolutions ? '' : ' .ws-solution-box{display:none;}'}</style>
-    </head><body>${content}</body></html>
+    <style>body{font-family:Arial,sans-serif; font-size:11pt;} .ws-block{margin-bottom:16px;} .no-print{display:none;} .writing-line{border-bottom:1px solid #555; height:28px;} .blank-inline{border-bottom:1px solid #111;} .ws-task-head{border-bottom:1px solid #8fd3dc; color:#036b78; font-weight:bold; margin-bottom:6px;} .ws-num{background:#0491a3; color:#fff; padding:0 6px; font-weight:bold;} .ws-level{color:#e8592a;} .ws-ex{color:#036b78; font-style:italic;} .ws-block[data-type="info"]{background:#e7f6f8; padding:8px;} .ws-fox-bubble{border:1px solid #f26b38; padding:4px 8px;} .ws-selfcheck td{border-bottom:1px solid #ddd; padding:4px;} .ws-brand span{font-size:8pt; color:#036b78; font-weight:bold;}${withPoints ? '' : ' .ws-points{display:none;}'}${withSolutions ? '' : ' .ws-solution-box{display:none;}'}</style>
+    </head><body>${tpl.innerHTML}</body></html>
   `;
   const blob = new Blob(['\ufeff', docHtml], { type: 'application/msword' });
   const url = URL.createObjectURL(blob);

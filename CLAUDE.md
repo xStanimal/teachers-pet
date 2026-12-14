@@ -13,7 +13,7 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   Druckregeln (`@page`, `@media print`), `.print-measure` zur Seitenschätzung.
 - `app.js` – gesamte Logik in `/* ==== */`-Abschnitten.
 - `figures.js` – Grafik-Kern im Arbeitsblatt (Diagramm, Klima, Zeitstrahl, Schaubild,
-  Koordinatensystem, Zahlenstrahl), Bearbeiten-Dialog. Wird vor `app.js` geladen.
+  Koordinatensystem, Zahlenstrahl, Verbinden), Bearbeiten-Dialog. Wird vor `app.js` geladen.
 - `figures-subjects.js` – Fachgrafiken: Karte, Strukturformel, Schaltplan, Skizzenbibliothek
   (`FIG_SKETCHES`), freie KI-Skizze. Wird nach `figures.js` geladen.
 - `vendor/` – lokal statt CDN, nachgeladen bei Bedarf: `mapdata.js` (Natural Earth, gemeinfrei,
@@ -86,8 +86,16 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 
 ## Druck: Arbeitsblätter auf A4
 
-- Arbeitsblätter müssen sauber auf A4 drucken: `@page { size: A4; margin: 12mm }`,
-  im Druck nur `#aiAssistantModal` sichtbar, `.no-print` ausgeblendet.
+- Arbeitsblätter müssen sauber auf A4 drucken: `@page { size: A4; margin: 0 }` (so druckt der Browser
+  keine Kopf-/Fußzeile mit Link und Datum), den Rand von 12 mm liefert `.a4-sheet` als Innenabstand mit
+  `box-decoration-break: clone` (wiederholt sich auf jeder Seite). Im Druck nur `#aiAssistantModal` sichtbar,
+  `.no-print` ausgeblendet.
+- Kastenrahmen (`.ws-block`) nur im Editor (gestrichelt), im Druck, in `.print-measure` und im Word-Export ohne Rahmen.
+- Gestaltung: Logo + „Teacher’s Pet“ im Kopf (`.ws-brand`), Fachsymbol (`subjectIconSvg`, `ensureWorksheetDecor`),
+  Aufgabenkopf mit Nummernkreis, Typ-Symbol (`WS_TYPE_ICONS`) und Niveau-Sternen (`level`), Fuchs-Tipps und
+  Lob-Fuchs (`.ws-fox`, `icons/fox-head.png` = freigestellter Fuchs aus dem Logo, einzeln löschbar),
+  Selbstcheck (`.ws-selfcheck`, an/aus wie Punkte), Schriftgröße `ws-fs-s|m|l|xl` (lokal gemerkt).
+- Vorgelöste Beispiele markiert die KI mit `.ws-ex`; Zuordnungen als Grafik `matching` (erstes Paar = Beispiel).
 - Aufgabenblöcke nicht trennen (`break-inside: avoid`), Überschriften nicht allein am
   Seitenende, keine Leerseiten (`display:none` statt `visibility`).
 - Satzbreite 186 mm (`.print-measure`) muss zu den Rändern passen; nach Änderungen

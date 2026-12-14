@@ -1088,6 +1088,96 @@ function renderNumberLineFigure(spec, ctx) {
   return { height: axisY + 34 };
 }
 
+/* ---------- Zuordnung / Verbinden ---------- */
+
+/* Fester Mischwert aus den Texten, damit die Reihenfolge beim Neuzeichnen gleich bleibt */
+function figSeed(text) {
+  let h = 2166136261;
+  for (const ch of String(text)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+
+function figShuffle(arr, seed) {
+  const a = arr.slice();
+  let x = seed || 1;
+  for (let i = a.length - 1; i > 0; i--) {
+    x = (Math.imul(x, 1103515245) + 12345) >>> 0;
+    const j = x % (i + 1);
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+/* Zwei Spalten mit Punkten. Das erste Paar ist als Beispiel bereits verbunden,
+   die übrigen Verbindungen erscheinen nur in der Lösung. */
+function renderMatchingFigure(spec, ctx) {
+  const svg = ctx.svg;
+  const pairs = figArr(spec.pairs)
+    .map(p => ({ left: figStr(p?.left).trim(), right: figStr(p?.right).trim() }))
+    .filter(p => p.left && p.right)
+    .slice(0, 12);
+  if (!pairs.length) throw new Error('keine Paare');
+  const distractors = figArr(spec.distractors).map(d => figStr(d).trim()).filter(Boolean).slice(0, 4);
+  const withExample = spec.example !== false && pairs.length > 1;
+  const size = 14;
+  const lh = size * 1.25;
+  const boxW = 250, padX = 10, padY = 8;
+  const leftX = 8, rightX = FIG_W - 8 - boxW;
+  const dotL = leftX + boxW + 14, dotR = rightX - 14;
+  const gapY = 10;
+  let top = 6;
+
+  const lt = figStr(spec.leftTitle).trim(), rt = figStr(spec.rightTitle).trim();
+  if (lt || rt) {
+    if (lt) svgText(svg, leftX + boxW / 2, top + size, lt, { anchor: 'middle', size, weight: 700, maxWidth: boxW });
+    if (rt) svgText(svg, rightX + boxW / 2, top + size, rt, { anchor: 'middle', size, weight: 700, maxWidth: boxW });
+    top += size + 14;
+  }
+
+  const rightItems = figShuffle(
+    pairs.map((p, i) => ({ text: p.right, pair: i })).concat(distractors.map(t => ({ text: t, pair: -1 }))),
+    figSeed(pairs.map(p => p.left + '|' + p.right).join('#'))
+  );
+  // Beispiel nicht direkt gegenüber, damit die Linie als Verbindung erkennbar ist
+  if (withExample && rightItems.length > 1 && rightItems[0].pair === 0) rightItems.push(rightItems.shift());
+
+  const layout = (items) => items.map(it => {
+    const lines = figWrap(it.text, boxW - 2 * padX, size).length;
+    return { ...it, h: Math.max(34, lines * lh + 2 * padY) };
+  });
+  const L = layout(pairs.map((p, i) => ({ text: p.left, pair: i })));
+  const R = layout(rightItems);
+  const colH = (col) => col.reduce((s, it) => s + it.h, 0) + gapY * (col.length - 1);
+  const total = Math.max(colH(L), colH(R));
+  const place = (col, x) => {
+    let y = top + (total - colH(col)) / 2;
+    col.forEach(it => { it.y = y; it.cy = y + it.h / 2; it.x = x; y += it.h + gapY; });
+  };
+  place(L, leftX);
+  place(R, rightX);
+
+  const drawBox = (it, dotX, isExample) => {
+    svgEl('rect', { x: it.x, y: it.y, width: boxW, height: it.h, rx: 8, class: isExample ? 'fig-node fig-match-ex' : 'fig-node' }, svg);
+    svgText(svg, it.x + padX, it.cy, it.text, { size, valign: 'middle', maxWidth: boxW - 2 * padX });
+    svgEl('circle', { cx: dotX, cy: it.cy, r: 4.5, class: 'fig-match-dot' }, svg);
+  };
+  L.forEach(it => drawBox(it, dotL, withExample && it.pair === 0));
+  R.forEach(it => drawBox(it, dotR, withExample && it.pair === 0));
+
+  pairs.forEach((p, i) => {
+    const a = L.find(it => it.pair === i), b = R.find(it => it.pair === i);
+    if (!a || !b) return;
+    const isEx = withExample && i === 0;
+    svgEl('line', { x1: dotL, y1: a.cy, x2: dotR, y2: b.cy, class: isEx ? 'fig-match-line fig-match-ex-line' : 'fig-match-line fig-match-sol fig-sol' }, svg);
+  });
+  if (withExample) {
+    const a = L[0], b = R.find(it => it.pair === 0);
+    const mx = (dotL + dotR) / 2, my = (a.cy + b.cy) / 2;
+    svgText(svg, mx, my - 6, 'Beispiel', { anchor: 'middle', size: 11, weight: 700, cls: 'fig-match-ex-tag' });
+  }
+  return { height: top + total + 6 };
+}
+
 /* ---------- Register ---------- */
 
 const FIGURE_KINDS = {
@@ -1096,7 +1186,8 @@ const FIGURE_KINDS = {
   timeline: { label: 'Zeitstrahl', render: renderTimelineFigure },
   diagram: { label: 'Schaubild', render: renderDiagramFigure },
   coordinates: { label: 'Koordinatensystem', render: renderCoordinatesFigure },
-  numberline: { label: 'Zahlenstrahl', render: renderNumberLineFigure }
+  numberline: { label: 'Zahlenstrahl', render: renderNumberLineFigure },
+  matching: { label: 'Verbinden', render: renderMatchingFigure, minSize: 'large' }
 };
 
 /* Beschreibung für den KI-Prompt (ein Ort, damit Renderer und Prompt zusammenpassen) */
@@ -1116,7 +1207,9 @@ kind "diagram" (Schaubild, Ablauf, Kreislauf, Mindmap, Verfassungsschema): {"lay
   top-down für Hierarchien/Verfassungsorgane (mit "level" legst du Ebenen fest, 0 = oben), left-right für Abläufe, cycle für Kreisläufe, mindmap für Begriffsnetze. Gleiche "group" = gleiche Füllung.
 kind "coordinates" (Koordinatensystem, Funktionsgraphen, Geometrie im Gitter): {"xMin":Zahl,"xMax":Zahl,"yMin":Zahl,"yMax":Zahl,"xStep":1,"yStep":1,"xLabel":"x","yLabel":"y","grid":true,"paper":"karo" optional,"functions":[{"expr":"0.5*x^2 - 2","label":"f","solution":false}],"points":[{"x":1,"y":2,"label":"A","showCoords":false,"solution":false}],"segments":[{"from":[x,y],"to":[x,y],"label":"…","dashed":false,"arrow":false,"solution":false}],"polygons":[{"points":[[x,y],…],"label":"…","solution":false}]}
   Formeln mit x, + - * / ^, Klammern, sqrt, abs, sin, cos, tan, ln, log, exp, pi, e. Für „Zeichne den Graphen“: Achsen ohne Funktion bzw. Funktion mit "solution": true.
-kind "numberline" (Zahlenstrahl): {"min":Zahl,"max":Zahl,"step":Zahl,"subStep":Zahl optional,"hideNumbers":false,"marks":[{"value":Zahl,"label":"A","blank":false,"solution":false}]}`];
+kind "numberline" (Zahlenstrahl): {"min":Zahl,"max":Zahl,"step":Zahl,"subStep":Zahl optional,"hideNumbers":false,"marks":[{"value":Zahl,"label":"A","blank":false,"solution":false}]}
+kind "matching" (Verbinden/Zuordnen, Pflicht bei type "zuordnung"): {"leftTitle":"optional","rightTitle":"optional","pairs":[{"left":"…","right":"…"}] (3–10 richtige Paare in beliebiger Reihenfolge, das ERSTE Paar ist das vorgelöste Beispiel),"distractors":["optional 0–2 Ablenker rechts ohne Partner"],"example":true}
+  Die App mischt die rechte Spalte, zeichnet die Beispielverbindung ein und zeigt die übrigen Verbindungen nur in der Lösung. Texte je Feld höchstens ca. 8 Wörter.`];
 
 /* Weitere Typen (figures-subjects.js) hängen ihre Beschreibung an FIGURE_PROMPT_PARTS an */
 function getFigurePromptGuide() {
@@ -1335,9 +1428,10 @@ const FIG_FIELD_NAMES = {
   lat: 'Breite (lat)', lon: 'Länge (lon)', region: 'Region', ids: 'Gebiete (Codes/Namen)', legend: 'Legende',
   names: 'Namen anzeigen', countryNames: 'Ländernamen', riverNames: 'Flussnamen', rivers: 'Flüsse', scale: 'Maßstab',
   closed: 'geschlossen', variable: 'veränderbar', blankValue: 'Wert als Lücke', style: 'Darstellung', template: 'Vorlage',
-  plus: 'Pluspol', direction: 'Richtung', letter: 'Buchstabe'
+  plus: 'Pluspol', direction: 'Richtung', letter: 'Buchstabe', left: 'links', right: 'rechts',
+  leftTitle: 'Überschrift links', rightTitle: 'Überschrift rechts', distractors: 'Ablenker (ohne Partner)', example: 'erstes Paar als Beispiel verbinden'
 };
-const FIG_GROUP_NAMES = { circuit: 'Schaltung', items: 'Element', highlight: 'Markierung', places: 'Ort', routes: 'Route', labels: 'Beschriftung', series: 'Datenreihe', events: 'Ereignis', periods: 'Zeitraum', nodes: 'Element', edges: 'Pfeil', functions: 'Funktion', points: 'Punkt', segments: 'Strecke', polygons: 'Vieleck', marks: 'Markierung' };
+const FIG_GROUP_NAMES = { pairs: 'Paar', circuit: 'Schaltung', items: 'Element', highlight: 'Markierung', places: 'Ort', routes: 'Route', labels: 'Beschriftung', series: 'Datenreihe', events: 'Ereignis', periods: 'Zeitraum', nodes: 'Element', edges: 'Pfeil', functions: 'Funktion', points: 'Punkt', segments: 'Strecke', polygons: 'Vieleck', marks: 'Markierung' };
 const FIG_HIDDEN_KEYS = new Set(['svg', 'bbox', 'id', 'type', 'layout', 'shape', 'from', 'to', 'points', 'paper', 'center', 'arrow', 'closed', 'equalScale', 'arrows']);
 
 const FIGURE_PART_NAMES = {
