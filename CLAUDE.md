@@ -97,6 +97,7 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   Selbstcheck (`.ws-selfcheck`, an/aus wie Punkte), Schriftgröße `ws-fs-s|m|l|xl` (lokal gemerkt).
 - Logo: `icons/logo-original.jpg` (Stans Logo mit Schriftzug), `logo-head.png`/`logo-64.png`/Favicons = Kopf ohne
   Schriftzug, `icon-192/512.png`/`apple-touch-icon.png` = ganzer Fuchs ohne Schriftzug. Petrol des Logos: #0c7f92.
+  Favicon, Apple-Touch-Icon, Manifest und Manifest-Icons haben `?v=N`: bei jeder Icon-Änderung hochzählen (Browser-Cache).
 - Vorgelöste Beispiele markiert die KI mit `.ws-ex`; Zuordnungen als Grafik `matching` (erstes Paar = Beispiel).
 - Aufgabenblöcke nicht trennen (`break-inside: avoid`), Überschriften nicht allein am
   Seitenende, keine Leerseiten (`display:none` statt `visibility`).
