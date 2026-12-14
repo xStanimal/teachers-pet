@@ -396,26 +396,39 @@
         <option value="timeline">Zeitstrahl</option>
         <option value="diagram">Schaubild / Ablauf</option>
         <option value="numberline">Zahlenstrahl</option>
+        <option value="matching">Verbinden (Zuordnung)</option>
       </select>
       <button id="toggleColorBtn" class="btn btn-xs" onclick="toggleWorksheetColor()">🎨 Farbe: Aus (S/W-Druck)</button>
       <button id="toggleSolBtn" class="btn btn-xs btn-success" onclick="toggleSolutionsView()">👁️ Lösungen: Sichtbar</button>
       <button id="togglePointsBtn" class="btn btn-xs" onclick="togglePointsView()">🔢 Punkte & Note: Ausgeblendet</button>
+      <button id="toggleSelfCheckBtn" class="btn btn-xs btn-success" onclick="toggleSelfCheckView()">✅ Selbstcheck: Sichtbar</button>
+      <select id="wsFontSizeSelect" class="btn btn-xs" onchange="setWorksheetFontSize(this.value)" title="Schriftgröße im Blatt und im Druck">
+        <option value="s">🔠 Schrift: Klein</option>
+        <option value="m">🔠 Schrift: Normal</option>
+        <option value="l">🔠 Schrift: Groß</option>
+        <option value="xl">🔠 Schrift: Sehr groß</option>
+      </select>
+      <button class="btn btn-xs" onclick="addFoxTip()" title="Fuchs mit Tipp-Sprechblase in die markierte bzw. letzte Aufgabe einfügen">🦊 + Fuchs-Tipp</button>
       <button class="btn btn-xs" onclick="differentiateCurrentSheet()">🪄 KI-Differenzierung</button>
     </div>
 
     <div id="printArea" class="a4-sheet">
       <div class="a4-header-box">
-        <div>
-          <div id="wsHeaderSubject" contenteditable="true" style="font-size:12px; font-weight:700; color:#475569; text-transform:uppercase;">Fach / Kurs</div>
-          <h2 id="wsHeaderTitle" contenteditable="true" style="font-size:20px; font-weight:800; outline:none;">Arbeitsblatt / Titel</h2>
+        <div class="ws-head-art" contenteditable="false" aria-hidden="true"></div>
+        <div class="ws-head-main">
+          <div id="wsHeaderSubject" contenteditable="true">Fach / Kurs</div>
+          <h2 id="wsHeaderTitle" contenteditable="true">Arbeitsblatt / Titel</h2>
         </div>
-        <div style="text-align:right; font-size:12.5px;">
-          <div id="wsHeaderPoints" class="ws-points" contenteditable="true" style="font-weight:700;">Punkte: ____ / ____</div>
-          <div id="wsHeaderGrade" class="ws-points" contenteditable="true">Note: ________</div>
+        <div class="ws-head-side">
+          <div>
+            <div id="wsHeaderPoints" class="ws-points" contenteditable="true" style="font-weight:700;">Punkte: ____ / ____</div>
+            <div id="wsHeaderGrade" class="ws-points" contenteditable="true">Note: ________</div>
+          </div>
+          <div class="ws-brand" contenteditable="false"><img src="icons/icon-192.png" alt="Teacher’s Pet" /><span>Teacher’s Pet</span></div>
         </div>
       </div>
       <div class="a4-meta-grid">
-        <div><strong>Name:</strong> ___________________________</div>
+        <div><strong>Name:</strong></div>
         <div><strong>Klasse:</strong> <span id="wsMetaClass" contenteditable="true">______</span></div>
         <div><strong>Datum:</strong> <span id="wsMetaDate" contenteditable="true">__________</span></div>
       </div>
