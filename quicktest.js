@@ -107,7 +107,8 @@ const QT_RULE_KINDS = { grammar: 'Grammatik', rule: 'Merksatz', formula: 'Formel
 
 let qtPhotos = [];          // [{ b64, name }] nur im Speicher, wird nie gespeichert
 let qtList = null;          // bestätigte Liste { id, title, pairKind, leftLabel, rightLabel, pairs:[{left,right,on}], rules:[{kind,text,on}], calc }
-let activeQuickTest = null; // { variants:[{ key, label, html, nta }], current, savedTo }
+let activeQuickTest = null; // { variants:[{ key, label, html, nta, sp?, baseSig? }], current, savedTo }
+// sp = Maßnahmen einer Förderfassung (support.js), nie Namen oder Schüler-IDs; baseSig = Inhalt von Gruppe A beim Anlegen
 
 function isQuickTestType(type) {
   return type === QT_TYPE;
@@ -577,6 +578,7 @@ async function runQuickTestGeneration() {
     let info = `✅ Kurztest fertig: ${formatPoints(totalPoints)} Punkte, ca. ${formatPages(pages.student)} A4-Seite(n)`;
     if (totalMinutes > 0) info += `, geschätzt ${totalMinutes} Min`;
     info += '. Mit „👥 + Gruppe B“ entsteht eine Parallelversion, die Lösungen mit Notenschlüssel siehst du über „👁️ Lösungen“.';
+    info += createSupportVersions({ auto: true }).note;
     const repairNote = repair.tried ? ` Grafiken nachgebessert: ${repair.fixed} von ${repair.tried}.` : '';
     setStatus((usedFallback ? `⚠️ Notlösung mit ${aiModelLabel(AI_FALLBACK_MODEL)}, bitte genau prüfen. ` : '') + info + raisedNote + repairNote + (parsed.notes ? ` Hinweis der KI: ${parsed.notes}` : ''));
   } catch (err) {
@@ -594,7 +596,7 @@ function setQuickTestLayout(on, opts = {}) {
   if (!sheet) return;
   sheet.classList.toggle('ws-test', !!on);
   if (!on) {
-    sheet.classList.remove('ws-nta');
+    sheet.classList.remove('ws-nta', 'ws-nta-font', 'ws-nta-space');
     sheet.querySelectorAll('.ws-test-meta, .ws-gradekey').forEach(el => el.remove());
     return;
   }
@@ -754,10 +756,23 @@ function renderQuickTestTabs() {
   if (!box) return;
   if (!activeQuickTest) { box.innerHTML = ''; return; }
   const vs = activeQuickTest.variants;
-  box.innerHTML = vs.map(v => `<button type="button" class="lp-tab ${v.key === activeQuickTest.current ? 'active' : ''}" onclick="switchQuickTestVariant('${v.key}')">${escapeHtml(v.label)}${v.key !== 'A' ? ` <span class="qt-tab-del" onclick="event.stopPropagation(); removeQuickTestVariant('${v.key}')" title="Version entfernen">✕</span>` : ''}</button>`).join('');
+  const groups = qtSupportGroups();
+  box.innerHTML = vs.map(v => {
+    const g = v.sp ? groups.find(x => x.key === spSheetKey(v.sp)) : null;
+    const tip = v.sp ? ` title="${escapeHtml(g ? 'Für ' + spNameList(g.students, 12) : 'Passt zu niemandem mehr im Kurs')}"` : '';
+    return `<button type="button" class="lp-tab ${v.key === activeQuickTest.current ? 'active' : ''}${v.sp ? ' qt-tab-sp' : ''}"${tip} onclick="switchQuickTestVariant('${v.key}')">${escapeHtml(v.label)}${v.key !== 'A' ? ` <span class="qt-tab-del" onclick="event.stopPropagation(); removeQuickTestVariant('${v.key}')" title="Version entfernen">✕</span>` : ''}</button>`;
+  }).join('');
   const has = (k) => vs.some(v => v.key === k);
   document.getElementById('qtAddBBtn').style.display = has('B') ? 'none' : '';
   document.getElementById('qtAddRetakeBtn').style.display = has('N') ? 'none' : '';
+  renderQuickTestSupportInfo();
+}
+
+function qtApplyVariantClasses(sheet, v) {
+  const sp = v && v.sp;
+  sheet.classList.toggle('ws-nta', !!(v && v.nta && !sp));   // „♿ + Nachteilsausgleich“ von Hand: Schrift und Platz
+  sheet.classList.toggle('ws-nta-font', !!(sp && sp.font));
+  sheet.classList.toggle('ws-nta-space', !!(sp && sp.space));
 }
 
 function switchQuickTestVariant(key) {
@@ -768,7 +783,7 @@ function switchQuickTestVariant(key) {
   activeQuickTest.current = key;
   const sheet = document.getElementById('printArea');
   sheet.innerHTML = v.html;
-  sheet.classList.toggle('ws-nta', !!v.nta);
+  qtApplyVariantClasses(sheet, v);
   rerenderAllFigures(sheet);
   refreshFigureWarnings(sheet);
   ensureWorksheetDecor();
@@ -865,7 +880,7 @@ async function createQuickTestVariant(kind) {
     const schemeBox = holder.querySelector('.ws-gradekey');
     renderGeneratedSheetInEditor(parsed, course, QT_TYPE);
     const sheet = document.getElementById('printArea');
-    sheet.classList.remove('ws-nta');
+    qtApplyVariantClasses(sheet, null);
     sheet.querySelector('.qt-topic').textContent = topic;
     sheet.querySelector('.qt-minutes').textContent = minutesText;
     const box = sheet.querySelector('.ws-gradekey');
@@ -918,6 +933,7 @@ function closeQuickTest(force) {
   document.getElementById('aiAssistantModal').classList.remove('qt-active');
   setQuickTestLayout(false);
   renderQuickTestTabs();
+  renderQuickTestSupportInfo();
   return true;
 }
 
@@ -941,7 +957,7 @@ function saveQuickTestToLesson() {
     createdAt: toISODate(new Date()),
     summary,
     html: compactWorksheetHtml(a.html),
-    variants: activeQuickTest.variants.map(v => ({ key: v.key, label: v.label, nta: !!v.nta, html: compactWorksheetHtml(v.html) })),
+    variants: activeQuickTest.variants.map(v => ({ key: v.key, label: v.label, nta: !!v.nta, ...(v.sp ? { sp: spSheetMeasures(v.sp), baseSig: v.baseSig || '' } : {}), html: compactWorksheetHtml(v.html) })),
     listId: list && (list.pairs.length || list.rules.length) ? list.id : null
   };
   const idx = les.generatedMaterials.findIndex(m => m.id === entry.id);
@@ -963,7 +979,7 @@ function openStoredQuickTest(mat, lessonId) {
   const presetSel = document.getElementById('aiPresetType');
   if (presetSel) { presetSel.value = QT_TYPE; updateAiPlanOptions(); updateQuickTestOptions(); }
   const variants = (mat.variants && mat.variants.length ? mat.variants : [{ key: 'A', label: 'Test', html: mat.html, nta: false }])
-    .map(v => ({ key: v.key, label: v.label, html: v.html, nta: !!v.nta }));
+    .map(v => ({ key: v.key, label: v.label, html: v.html, nta: !!v.nta, sp: v.sp ? spSheetMeasures(v.sp) : undefined, baseSig: v.baseSig || '' }));
   activeQuickTest = { variants, current: variants[0].key, savedTo: { lessonId, matId: mat.id } };
   document.getElementById('aiAssistantModal').classList.add('qt-active');
   const sheet = document.getElementById('printArea');
@@ -984,3 +1000,239 @@ document.addEventListener('click', (e) => {
   const del = e.target && e.target.closest && e.target.closest('#printArea .ws-block-controls .btn-danger');
   if (del) setTimeout(recalcWorksheetPoints, 0);
 });
+
+/* ---------- Fassungen nach Förderhinweisen (support.js) ----------
+   Jede Gruppe gleicher Maßnahmen bekommt eine eigene Fassung auf Basis von Gruppe A. Ohne KI: Kopie mit
+   größerer Schrift/mehr Platz (Klassen am Blatt), verlängerter Zeit, Hilfsmitteln und Bewertungshinweis.
+   Einfache Sprache bzw. leichtere Fassung: eigener KI-Aufruf, der nur die Aufgaben bekommt, nie Namen
+   oder Förderhinweise. Gespeichert wird an der Fassung nur sp (Maßnahmen), die Zuordnung zu Kindern
+   rechnet die App jedes Mal lokal aus. */
+
+function qtSupportCourse() {
+  return state.courses.find(c => c.id === document.getElementById('aiCourseSelect')?.value) || null;
+}
+
+function qtSupportGroups() {
+  const course = qtSupportCourse();
+  return course ? courseSupportGroups(course).groups : [];
+}
+
+/* Inhalt (Text der Aufgaben) als kurze Prüfsumme, um Änderungen an Gruppe A zu erkennen */
+function qtContentSig(html) {
+  const holder = document.createElement('div');
+  holder.innerHTML = html || '';
+  const text = ((holder.querySelector('#wsBlocksContainer') || holder).textContent || '').replace(/\s+/g, ' ').trim();
+  let h = 5381;
+  for (let i = 0; i < text.length; i++) h = ((h * 33) ^ text.charCodeAt(i)) >>> 0;
+  return `${text.length}-${h.toString(36)}`;
+}
+
+function qtNextSupportKey() {
+  let n = 1;
+  while (quickTestVariant('F' + n)) n++;
+  return 'F' + n;
+}
+
+function qtSupportVariantFor(group) {
+  return activeQuickTest ? activeQuickTest.variants.find(v => v.sp && spSheetKey(v.sp) === group.key) : null;
+}
+
+/* Maßnahmen ins HTML einer Fassung schreiben: Zeit, Hilfsmittel, Hinweis zur Bewertung */
+function applySupportToHtml(html, m, baseMinutesText) {
+  const holder = document.createElement('div');
+  holder.innerHTML = html;
+  const minEl = holder.querySelector('.qt-minutes');
+  const base = parseInt(((baseMinutesText !== undefined ? baseMinutesText : minEl?.textContent) || '').match(/\d+/)?.[0] || '', 10);
+  if (minEl && base) minEl.textContent = m.time > 0 ? `${Math.ceil(base * (1 + m.time / 100))} Min.` : `${base} Min.`;
+  holder.querySelectorAll('.qt-aids').forEach(el => el.remove());
+  const meta = holder.querySelector('.ws-test-meta');
+  if (m.aids && meta) {
+    const line = document.createElement('div');
+    line.className = 'qt-aids';
+    line.innerHTML = '<strong>Hilfsmittel:</strong> <span contenteditable="true"></span>';
+    line.querySelector('span').textContent = m.aids;
+    meta.after(line);
+  }
+  holder.querySelectorAll('.ws-sp-note').forEach(el => el.remove());
+  if (m.noSpelling) {
+    const note = document.createElement('div');
+    note.className = 'ws-sp-note';
+    note.setAttribute('contenteditable', 'false');
+    note.textContent = 'Hinweis zur Bewertung dieser Fassung: Rechtschreibfehler nicht werten.';
+    const key = holder.querySelector('.ws-gradekey');
+    if (key) key.before(note); else holder.appendChild(note);
+  }
+  return holder.innerHTML;
+}
+
+/* Legt fehlende Fassungen an. auto = direkt nach dem Erzeugen: nur die ohne KI, ohne Rückfrage.
+   Gibt { created, note } zurück; note hängt an die Statuszeile an. */
+function createSupportVersions(opts = {}) {
+  const res = { created: 0, note: '' };
+  if (!activeQuickTest) return res;
+  const groups = qtSupportGroups();
+  if (!groups.length) return res;
+  storeCurrentQuickTestVariant();
+  const base = quickTestVariant('A');
+  const sig = qtContentSig(base.html);
+  const missing = groups.filter(g => !qtSupportVariantFor(g));
+  const plain = missing.filter(g => !g.needsAi);
+  const ai = missing.filter(g => g.needsAi);
+  const baseHtml = withGroupLabel(base.html, '');
+  plain.forEach(g => {
+    activeQuickTest.variants.push({ key: qtNextSupportKey(), label: g.label, html: applySupportToHtml(baseHtml, g.m), nta: true, sp: g.m, baseSig: sig });
+    res.created++;
+  });
+  renderQuickTestTabs();
+  if (res.created) res.note += ` 🧩 ${res.created} Fassung${res.created === 1 ? '' : 'en'} für Nachteilsausgleich angelegt (Reiter oben, Namen im Tooltip).`;
+  if (ai.length) res.note += ` Für ${ai.length} weitere Fassung${ai.length === 1 ? '' : 'en'} (${ai.map(g => g.label.replace('🧩 ', '')).join('; ')}) braucht es die KI: „🧩 Fassungen erstellen“.`;
+  return res;
+}
+
+/* Knopf in der Leiste: alles Fehlende anlegen, die KI-Fassungen nacheinander */
+async function createMissingSupportVersions() {
+  if (!activeQuickTest) return showToast('Bitte zuerst einen Kurztest erstellen.');
+  const plain = createSupportVersions();
+  const ai = qtSupportGroups().filter(g => g.needsAi && !qtSupportVariantFor(g));
+  if (!ai.length) {
+    if (!plain.created) showToast('Alle Fassungen sind schon angelegt.');
+    else switchQuickTestVariant(activeQuickTest.variants[activeQuickTest.variants.length - 1].key);
+    return;
+  }
+  for (const g of ai) {
+    const ok = await createSupportAiVersion(g);
+    if (!ok) break;
+  }
+}
+
+function supportAiTask(m) {
+  const lines = [];
+  if (m.easier) {
+    lines.push('AUFTRAG: Erstelle eine LEICHTERE FASSUNG dieses Tests für zieldifferent unterrichtete Schülerinnen und Schüler. Gleiche Themen, gleiche Aufgaben in gleicher Reihenfolge und GENAU die gleichen Punkte je Aufgabe wie im Original (damit Summe und Notenschlüssel gleich bleiben). Pro Aufgabe weniger und leichtere Items, mehr Hilfen (Wortkasten, Satzanfänge, Auswahl statt freier Antwort), kürzere Texte. Das erste Item einer Aufgabe darf vorgelöst sein (Klasse ws-ex).');
+  }
+  if (m.simple) {
+    lines.push(m.easier
+      ? 'Formuliere zusätzlich alle Arbeitsanweisungen in EINFACHER SPRACHE: kurze Hauptsätze, ein Arbeitsschritt pro Satz, bekannte Wörter, den Operator fett, keine Verneinungen und kein Passiv.'
+      : 'AUFTRAG: Erstelle eine Fassung dieses Tests mit Arbeitsanweisungen in EINFACHER SPRACHE (Nachteilsausgleich, die Anforderungen bleiben gleich). Gleiche Aufgaben, gleiche Items in gleicher Reihenfolge, gleiche Punkte je Aufgabe und gleiche Lösungen. Ändere nur die Arbeitsanweisungen: kurze Hauptsätze, ein Arbeitsschritt pro Satz, bekannte Wörter, den Operator fett, keine Verneinungen und kein Passiv. Fachbegriffe und die abgefragten Vokabeln bzw. Inhalte bleiben unverändert.');
+  }
+  lines.push('Titel wie das Original. Keine Hinweise auf Förderbedarf, Nachteilsausgleich oder „leichter“ im Blatt.');
+  return lines.join(' ');
+}
+
+async function createSupportAiVersion(group) {
+  const aiCfg = getAiConfig();
+  const model = resolveAiModel(aiCfg);
+  if (!ensureAiKey(aiCfg, model)) return false;
+  storeCurrentQuickTestVariant();
+  const base = quickTestVariant('A');
+  const effort = qtNeedsHighThinking() && aiModelOption(model)?.thinking
+    ? (AI_THINKING_RANK[currentAiThinking(aiCfg, model)] >= AI_THINKING_RANK.high ? currentAiThinking(aiCfg, model) : 'high')
+    : currentAiThinking(aiCfg, model);
+  const status = document.getElementById('aiStatusBanner');
+  const setStatus = (msg) => { status.textContent = msg; };
+  status.style.display = 'block';
+  const name = group.label.replace('🧩 ', '');
+  setStatus(`⏳ ${aiModelLabel(model)} erstellt die Fassung „${name}“…`);
+  const btns = document.querySelectorAll('.qt-toolbar button, .qt-support-info button');
+  btns.forEach(b => { b.disabled = true; });
+
+  // Nur Kontext und Aufgaben, keine Namen, keine Förderhinweise (Datenschutz, support.js).
+  // Der Auftrag ist fester App-Text und steht deshalb in der Systemanweisung: Der Namensfilter könnte
+  // sonst Wörter wie „Hilfen“ ersetzen, wenn ein Kind so heißt.
+  const { systemInstruction, contextText, course } = buildAiPromptPayload();
+  const system = `${systemInstruction}\n\nFASSUNG FÜR DEN NACHTEILSAUSGLEICH\n${supportAiTask(group.m)}`;
+  const userText = `${contextText}\n\nORIGINAL-TEST (daraus die Fassung erstellen):\n${JSON.stringify(quickTestBlocksSummary(base.html), null, 1)}`;
+  try {
+    const { text, usedFallback } = await aiGenerate({
+      cfg: aiCfg, model, system, userText, schema: AI_QUICKTEST_SCHEMA,
+      effort, timeoutMs: aiProvider(model) === 'anthropic' ? 900000 : 300000, onStatus: setStatus, onProgress: setStatus
+    });
+    const parsed = parseAiJson(text);
+    await ensureFigureAssets((parsed.blocks || []).map(b => b && b.figure && b.figure.kind));
+    const holder = document.createElement('div');
+    holder.innerHTML = base.html;
+    const topic = holder.querySelector('.qt-topic')?.textContent || '';
+    const minutesText = holder.querySelector('.qt-minutes')?.textContent || '';
+    const schemeBox = holder.querySelector('.ws-gradekey');
+    renderGeneratedSheetInEditor(parsed, course, QT_TYPE);
+    const sheet = document.getElementById('printArea');
+    sheet.querySelector('.qt-topic').textContent = topic;
+    sheet.querySelector('.qt-minutes').textContent = minutesText;
+    setQuickTestGroupLabel(sheet, '');
+    const box = sheet.querySelector('.ws-gradekey');
+    if (box && schemeBox) { box.dataset.scheme = schemeBox.dataset.scheme || box.dataset.scheme; if (schemeBox.dataset.custom) box.dataset.custom = schemeBox.dataset.custom; }
+    refreshQuickTestGradeKey();
+    const key = qtNextSupportKey();
+    activeQuickTest.variants.push({ key, label: group.label, html: applySupportToHtml(sheet.innerHTML, group.m, minutesText), nta: true, sp: group.m, baseSig: qtContentSig(base.html) });
+    activeQuickTest.current = null;   // nicht das gerade gezeichnete Blatt über Gruppe A speichern
+    activeQuickTest.savedTo = null;
+    switchQuickTestVariant(key);
+    const ptsA = qtTotalPoints(holder), ptsNew = qtTotalPoints(sheet);
+    const ptsNote = ptsA && ptsNew && ptsA !== ptsNew ? ` ⚠️ Achtung: Die Fassung hat ${formatPoints(ptsNew)} statt ${formatPoints(ptsA)} Punkte, bitte angleichen.` : '';
+    setStatus((usedFallback ? `⚠️ Notlösung mit ${aiModelLabel(AI_FALLBACK_MODEL)}, bitte genau prüfen. ` : '') + `✅ Fassung „${name}“ fertig. Bitte kurz prüfen.` + ptsNote);
+    return true;
+  } catch (err) {
+    setStatus('❌ Fehler: ' + (err.name === 'AbortError' ? 'Zeitüberschreitung, bitte erneut versuchen.' : (err.message || err)));
+    return false;
+  } finally {
+    btns.forEach(b => { b.disabled = false; });
+  }
+}
+
+/* Fassungen ohne KI neu aus Gruppe A übernehmen (nach Änderungen an Gruppe A) */
+function refreshSupportVersions() {
+  if (!activeQuickTest) return;
+  storeCurrentQuickTestVariant();
+  const base = quickTestVariant('A');
+  const sig = qtContentSig(base.html);
+  const baseHtml = withGroupLabel(base.html, '');
+  let n = 0;
+  activeQuickTest.variants.forEach(v => {
+    if (!v.sp || spNeedsAi(v.sp) || v.baseSig === sig) return;
+    v.html = applySupportToHtml(baseHtml, v.sp);
+    v.baseSig = sig;
+    n++;
+  });
+  // neu zeichnen, ohne das alte Blatt im Editor über die aktualisierte Fassung zu speichern
+  const cur = activeQuickTest.current;
+  activeQuickTest.current = null;
+  switchQuickTestVariant(cur);
+  const stale = activeQuickTest.variants.filter(v => v.sp && spNeedsAi(v.sp) && v.baseSig !== sig).length;
+  showToast(`${n} Fassung${n === 1 ? '' : 'en'} aus Gruppe A übernommen.` + (stale ? ` ${stale} KI-Fassung${stale === 1 ? '' : 'en'} bitte mit ✕ entfernen und neu erstellen.` : ''));
+}
+
+/* Leiste unter dem Kurztest: wer bekommt welche Fassung, was fehlt, was ist am Testtag zu beachten */
+function renderQuickTestSupportInfo() {
+  const box = document.getElementById('qtSupportInfo');
+  if (!box) return;
+  const course = qtSupportCourse();
+  if (!activeQuickTest || !course) { box.innerHTML = ''; box.style.display = 'none'; return; }
+  const info = courseSupportGroups(course);
+  const extra = activeQuickTest.variants.filter(v => v.sp && !info.groups.some(g => g.key === spSheetKey(v.sp)));
+  if (!info.groups.length && !info.org.length && !extra.length) { box.innerHTML = ''; box.style.display = 'none'; return; }
+  const a = quickTestVariant('A');
+  const sig = activeQuickTest.current === 'A' ? qtContentSig(document.getElementById('printArea').innerHTML) : qtContentSig(a && a.html);
+  const missing = info.groups.filter(g => !qtSupportVariantFor(g));
+  const stale = activeQuickTest.variants.filter(v => v.sp && !spNeedsAi(v.sp) && v.baseSig && v.baseSig !== sig);
+  const items = info.groups.map(g => {
+    const v = qtSupportVariantFor(g);
+    const target = v ? `<a href="#" onclick="switchQuickTestVariant('${v.key}'); return false;">${escapeHtml(g.label)}</a>` : `<span class="sp-missing">${escapeHtml(g.label)} (fehlt noch${g.needsAi ? ', KI' : ''})</span>`;
+    return `<li>${target} für ${escapeHtml(spNameList(g.students, 8))}</li>`;
+  });
+  extra.forEach(v => items.push(`<li><span class="sp-missing">${escapeHtml(v.label)}</span>: passt zu niemandem mehr im Kurs</li>`));
+  box.style.display = '';
+  box.innerHTML = `
+    <div class="qt-support-head"><strong>🧩 Förderhinweise im Kurs</strong>
+      ${missing.length ? `<button class="btn btn-xs btn-primary" onclick="createMissingSupportVersions()">🧩 Fassungen erstellen (${missing.length})</button>` : ''}
+      ${stale.length ? `<button class="btn btn-xs" onclick="refreshSupportVersions()" title="Gruppe A wurde nach dem Anlegen geändert">🔄 Fassungen aus Gruppe A aktualisieren (${stale.length})</button>` : ''}
+      <button class="btn btn-xs" onclick="openSupportOverviewFromAssistant()">✏️ Förderhinweise</button>
+    </div>
+    ${items.length ? `<ul>${items.join('')}</ul>` : ''}
+    ${info.org.length ? `<div class="sp-org-line">Am Testtag: ${info.org.map(o => `${escapeHtml(spShortName(o.stu))} (${escapeHtml(o.labels.join(', '))})`).join(' · ')}</div>` : ''}`;
+}
+
+function openSupportOverviewFromAssistant() {
+  const course = qtSupportCourse();
+  if (course && state.activeCourseId !== course.id) { state.activeCourseId = course.id; saveLocalOnly(); renderGrades(); }
+  openSupportOverview();
+}

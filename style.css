@@ -2604,14 +2604,23 @@ body.has-storage-warning .toast { bottom: 110px; }
 .a4-sheet:not(.ws-test) .ws-test-meta { display: none; }
 
 /* Nachteilsausgleich: größere Schrift, mehr Platz zum Schreiben */
-.a4-sheet.ws-test.ws-nta { --ws-fs: 18.5px; }
+/* ws-nta = von Hand (beides), ws-nta-font / ws-nta-space = Förderfassung aus support.js (einzeln) */
+.a4-sheet.ws-test.ws-nta,
+.a4-sheet.ws-test.ws-nta-font { --ws-fs: 18.5px; }
 /* Kopf bleibt in normaler Größe, sonst brechen Name/Klasse/Thema unschön um */
 .a4-sheet.ws-nta .a4-header-box,
-.a4-sheet.ws-nta .a4-meta-grid { font-size: 15px; }
-.a4-sheet.ws-nta .ws-block-body { line-height: 1.85; }
-.a4-sheet.ws-nta .writing-line { height: 2.8em; }
-.a4-sheet.ws-nta .blank-inline { min-width: 11em; min-height: 1.6em; }
-.a4-sheet.ws-nta .ws-blocks-grid { gap: 22px 18px; }
+.a4-sheet.ws-nta .a4-meta-grid,
+.a4-sheet.ws-nta-font .a4-header-box,
+.a4-sheet.ws-nta-font .a4-meta-grid,
+.a4-sheet.ws-nta-font .qt-aids { font-size: 15px; }
+.a4-sheet.ws-nta .ws-block-body,
+.a4-sheet.ws-nta-space .ws-block-body { line-height: 1.85; }
+.a4-sheet.ws-nta .writing-line,
+.a4-sheet.ws-nta-space .writing-line { height: 2.8em; }
+.a4-sheet.ws-nta .blank-inline,
+.a4-sheet.ws-nta-space .blank-inline { min-width: 11em; min-height: 1.6em; }
+.a4-sheet.ws-nta .ws-blocks-grid,
+.a4-sheet.ws-nta-space .ws-blocks-grid { gap: 22px 18px; }
 
 @media (max-width: 720px) {
   .qt-rule { grid-template-columns: 24px 1fr 34px; }
@@ -2802,4 +2811,93 @@ body.has-storage-warning .toast { bottom: 110px; }
   .cu-table tr { border-bottom: 1px solid var(--border); padding: 6px 0; }
   .cu-table th { display: none; }
   .cu-table td { border: none; padding: 2px 0; }
+}
+
+/* =========================================================
+   FÖRDERHINWEISE (support.js) – nur lokal, nie an die KI
+   ========================================================= */
+#supportModal { z-index: 55; }        /* auch aus dem KI-Assistenten heraus */
+#editStudentModal { z-index: 57; }    /* über der Übersicht */
+
+.modal-student { max-width: 700px; }
+.sp-section { background: #fbfaf7; }
+.sp-lock { font-weight: 600; color: #075e6c; background: #e0f2f4; border-radius: 999px; padding: 1px 8px; margin-left: 4px; font-size: 11px; }
+.sp-label { display: block; font-size: 12px; font-weight: 700; color: var(--muted); margin: 6px 0 4px; }
+.sp-measures { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 14px; margin-bottom: 6px; }
+.sp-measures-org { grid-template-columns: repeat(3, 1fr); }
+.sp-check { display: flex; align-items: center; gap: 7px; font-size: 13px; cursor: pointer; margin: 0; }
+.sp-time, .sp-aids { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; margin: 0; }
+.sp-time select { width: auto; padding: 4px 8px; }
+.sp-aids { grid-column: 1 / -1; }
+.sp-aids input { flex: 1; padding: 5px 9px; }
+.sp-ai { font-size: 10px; font-weight: 700; color: #6d28d9; background: var(--purple-s); border-radius: 6px; padding: 0 5px; }
+.form-row.sp-row { grid-template-columns: 1.6fr 1fr; margin-top: 6px; }
+.sp-row textarea { font-family: inherit; }
+.sp-expired-hint { font-size: 11.5px; color: #92400e; margin-top: 4px; }
+
+.sp-badge { font-size: 11px; margin-left: 5px; cursor: help; }
+.sp-badge-expired { filter: grayscale(1); opacity: 0.55; }
+
+.modal-support { max-width: 940px; }
+.sp-lock-line {
+  background: #ecf7f8; border: 1px solid #b6e0e5; color: #075e6c;
+  border-radius: 9px; padding: 7px 11px; font-size: 12.5px; margin: 0 0 10px;
+}
+.sp-summary { font-size: 13px; margin-bottom: 6px; }
+.sp-summary p { margin: 0 0 4px; }
+.sp-group-list { margin: 2px 0 6px 18px; padding: 0; }
+.sp-group-label { font-weight: 600; color: #075e6c; }
+.sp-org-line { font-size: 12.5px; color: var(--muted); margin: 2px 0 4px; }
+.sp-show-all { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; margin: 4px 0 8px; cursor: pointer; }
+.sp-overview { max-height: 52vh; overflow: auto; border: 1px solid var(--border); border-radius: 9px; }
+.sp-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.sp-table th, .sp-table td { white-space: normal; text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+.sp-table th { background: var(--surface-alt); font-size: 11.5px; color: var(--muted); position: sticky; top: 0; }
+.sp-table td:last-child { text-align: right; white-space: nowrap; }
+.sp-pill { display: inline-block; background: #fdf2e9; color: #9a3412; border-radius: 999px; padding: 0 7px; margin: 1px 0; font-size: 11.5px; }
+.sp-note { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+.sp-sub { font-size: 10.5px; color: var(--muted); }
+.sp-row-expired td { opacity: 0.6; }
+.sp-expired-tag { font-size: 10.5px; color: #92400e; background: var(--warn-s); border-radius: 6px; padding: 0 5px; }
+
+/* Leiste unter dem Kurztest */
+.qt-support-info {
+  margin: 0 0 8px;
+  padding: 7px 11px;
+  border: 1px solid #f3c9a8;
+  background: #fff8f1;
+  border-radius: 9px;
+  font-size: 12.5px;
+}
+#aiAssistantModal:not(.qt-active) .qt-support-info { display: none !important; }
+.qt-support-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.qt-support-head strong { margin-right: 4px; color: #9a3412; }
+.qt-support-info ul { margin: 4px 0 0 18px; padding: 0; }
+.qt-support-info a { color: #075e6c; font-weight: 600; }
+.qt-support-info .sp-missing { color: #92400e; font-weight: 600; }
+.qt-support-info .sp-org-line { margin: 4px 0 0; }
+.lp-tab.qt-tab-sp { border-color: #f3c9a8; }
+
+/* Im Blatt: Hilfsmittel-Zeile und Bewertungshinweis (nur Lösungsblatt) */
+.a4-sheet .qt-aids {
+  font-size: 0.9em;
+  margin: -12px 0 18px;
+  border-bottom: 1.2px solid #64748b;
+  padding-bottom: 2px;
+}
+.a4-sheet .qt-aids strong { color: var(--ws-accent-ink); }
+.a4-sheet .ws-sp-note {
+  margin: 14px 0 6px;
+  padding: 6px 10px;
+  border-left: 3px solid #f26b38;
+  background: #fff7ed;
+  font-size: 0.85em;
+  font-style: italic;
+}
+.a4-sheet.hide-solutions .ws-sp-note,
+.a4-sheet:not(.ws-test) .ws-sp-note,
+.a4-sheet:not(.ws-test) .qt-aids { display: none; }
+
+@media (max-width: 720px) {
+  .sp-measures, .sp-measures-org, .form-row.sp-row { grid-template-columns: 1fr; }
 }

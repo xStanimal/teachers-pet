@@ -15,6 +15,7 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - `privacy.js` – Datenschutz: Schülernamen vor jedem KI-Aufruf durch Kürzel ersetzen, Hinweis-Dialog. Wird vor `app.js` geladen.
 - `classprofile.js` – Klassenprofil pro Kurs (Kurs-Dialog `openCourseModal`/`saveCourse`, Prompt-Text, Hinweise). Wird vor `app.js` geladen.
 - `curriculum.js` – Lehrplan & Stoff pro Kurs (Behandelt, Lehrplan-Kompetenzen, Inhaltsverzeichnis, Stoffverteilung). Wird vor `app.js` geladen.
+- `support.js` – Förderhinweise pro Schüler (nur lokal), Übersicht, Gruppen für Testfassungen. Wird vor `app.js` geladen.
 - `figures.js` – Grafik-Kern im Arbeitsblatt (Diagramm, Klima, Zeitstrahl, Schaubild,
   Koordinatensystem, Zahlenstrahl, Verbinden), Bearbeiten-Dialog. Wird vor `app.js` geladen.
 - `figures-subjects.js` – Fachgrafiken: Karte, Strukturformel, Schaltplan, Skizzenbibliothek
@@ -59,6 +60,8 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 ## Datenschutz (privacy.js, nie brechen!)
 
 - Noten, Schülerlisten (`course.students`), Mitarbeit und Förderhinweise kommen nie in einen Prompt.
+- Förderhinweise liegen nur lokal unter `SUPPORT_KEY` (`notenmanager_support_v1`), nie im `state` (also nicht im Cloud-Sync,
+  nicht in Snapshots). JSON-Backup: Feld `supportLocal`, `importJSONBackup` löst es heraus, bevor der Rest in den `state` geht.
 - `aiGenerate` filtert jeden Nutzertext mit `privacyPrepareRequest`: Vor- und Nachnamen aller Schülerinnen und Schüler
   (alle Kurse) werden zu `[S1]`, `[S2]` …, die Antwort bekommt die Namen lokal zurück (`privacyRestore`, bei JSON escaped).
   Nachname allein nach Artikel/Begleiter („der Bauer“, „zum Beispiel“) bleibt stehen. Auch „Prompt kopieren“ filtert.
@@ -77,6 +80,20 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - `courseProfilePromptText(course, type)` steht in jedem Prompt direkt nach dem Kursnamen (KLASSENPROFIL + LEHRPLANBEZUG,
   bei Klassenarbeit auch Notenschlüssel und Dauer). Fach fürs Blatt-Design: `detectCourseSubject` bzw. `data-subject-hint` am Blattkopf.
 - „Anteil schriftlich“ schreibt die Gewichte der beiden Kategorien schriftlich/mündlich, nur wenn der Kurs genau diese zwei hat.
+
+## Förderhinweise (support.js)
+
+- Pro Schüler-ID: `needs` (`SP_NEEDS`), Maßnahmen `m` (`time` in %, `aids`, Blatt-Flags `SP_SHEET_FLAGS`: font, space, simple, easier,
+  noSpelling; Organisatorisches `SP_ORG_FLAGS`: readAloud, room, breaks), `note`, `until` (abgelaufen = bei Tests ignoriert).
+  Immer über `studentSupport(id)` lesen, über `setStudentSupport` schreiben; Löschen von Schüler/Kurs räumt mit `removeStudentSupport` auf.
+- Eingabe im Schüler-Dialog (`renderStudentSupportForm`/`readStudentSupportForm`), Übersicht `#supportModal` (`openSupportOverview`),
+  🧩 am Namen im Notenrechner (`studentSupportBadge`).
+- `courseSupportGroups(course)` fasst Kinder mit gleichen Blatt-Maßnahmen zu einer Fassung zusammen (`spSheetKey`).
+- Kurztest (quicktest.js): Nach dem Erzeugen legt `createSupportVersions({ auto: true })` die Fassungen ohne KI an (Kopie von Gruppe A,
+  `applySupportToHtml`: Zeit, Hilfsmittel-Zeile `.qt-aids`, Bewertungshinweis `.ws-sp-note` nur im Lösungsblatt; Klassen `ws-nta-font`/
+  `ws-nta-space` setzt `qtApplyVariantClasses`). Einfache Sprache/leichtere Fassung per KI (`createSupportAiVersion`), der feste Auftrag steht
+  in der Systemanweisung (sonst könnte der Namensfilter Wörter ersetzen). Fassungen tragen nur `sp` + `baseSig`, nie Namen oder IDs;
+  wer welche Fassung bekommt, rechnet `renderQuickTestSupportInfo` lokal aus. Geänderte Gruppe A → „🔄 Fassungen aktualisieren“.
 
 ## Lehrplan & Stoff (curriculum.js)
 
@@ -173,6 +190,7 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - Notenschlüssel `.ws-gradekey` (nur Lösungsblatt), Schema in `data-scheme`/`data-custom`, Grenzen in Prozent (`QT_SCHEMES`,
   0–15: `QT_SCHEME_15`), Punkte auf halbe aufgerundet (`gradeKeyMinPoints`). „Als Notenspalte übernehmen“ speichert
   `assessment.gradeKey`, `parseGradeValue` nutzt dann die festen Grenzen statt linear.
-- Varianten in `activeQuickTest.variants` (A, B, N = Nachschreiben, NTA-… = Nachteilsausgleich mit Klasse `ws-nta`), Reiter `#qtTabs`,
+- Varianten in `activeQuickTest.variants` (A, B, N = Nachschreiben, NTA-… = Nachteilsausgleich mit Klasse `ws-nta`, F1… = Förderfassungen
+  aus support.js mit `sp`), Reiter `#qtTabs`,
   gespeichert als `generatedMaterials`-Eintrag mit `kind: 'quicktest'` und `variants`.
 - Abbildungen beschriften (Foto zuschneiden, nummerieren) ist bewusst noch nicht drin.

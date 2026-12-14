@@ -1223,7 +1223,7 @@ function renderGrades() {
         <tr>
           <td class="sticky-col">
             <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; cursor:pointer;" onclick="openEditStudentModal('${stu.id}')">
-              <strong>${escapeHtml(formatDisplayName(stu.name))}</strong>
+              <strong>${escapeHtml(formatDisplayName(stu.name))}${studentSupportBadge(stu)}</strong>
               ${sc ? `<span style="font-size:10.5px; font-weight:700; padding:1px 6px; border-radius:999px; background:${scStyle.bg}; color:${scStyle.fg};">${escapeHtml(sc)}</span>` : ''}
             </div>
           </td>
@@ -1316,6 +1316,8 @@ function switchCourse(courseId) {
 function deleteCurrentCourse() {
   if (state.courses.length <= 1 || !confirm('Diesen Kurs wirklich löschen?')) return;
   const delId = editingCourseId || state.activeCourseId;   // im Dialog bearbeiteter Kurs (classprofile.js)
+  const delCourse = state.courses.find(c => c.id === delId);
+  if (delCourse) removeStudentSupport(delCourse.students.map(s => s.id));
   state.courses = state.courses.filter(c => c.id !== delId);
   if (!state.courses.some(c => c.id === state.activeCourseId)) state.activeCourseId = state.courses[0].id;
   closeModal('courseModal');
@@ -1493,6 +1495,9 @@ function openEditStudentModal(stuId) {
   editingStudentId = stuId;
   document.getElementById('editStudentNameInput').value = stu.name;
   document.getElementById('editStudentSubClassInput').value = stu.subClass || '';
+  renderStudentSupportForm(stuId);   // Förderhinweise, nur lokal (support.js)
+  const modalBox = document.querySelector('#editStudentModal .modal');
+  if (modalBox) modalBox.scrollTop = 0;
   openModal('editStudentModal');
 }
 
@@ -1504,18 +1509,29 @@ function saveEditedStudent() {
   if (!name) return showToast('Name darf nicht leer sein.');
   stu.name = name;
   stu.subClass = document.getElementById('editStudentSubClassInput').value.trim();
+  const support = readStudentSupportForm();
+  if (support) setStudentSupport(stu.id, support);   // eigener lokaler Speicher, nicht im state
   closeModal('editStudentModal');
   commitChange(true);
   renderGrades();
+  refreshSupportViews();
 }
 
 function deleteEditingStudent() {
   if (!confirm('Diesen Eintrag wirklich entfernen?')) return;
   const course = getActiveCourse();
   course.students = course.students.filter(s => s.id !== editingStudentId);
+  removeStudentSupport([editingStudentId]);
   closeModal('editStudentModal');
   commitChange(true);
   renderGrades();
+  refreshSupportViews();
+}
+
+/* Offene Ansichten mit Förderhinweisen nachziehen (Übersicht, Kurztest-Leiste) */
+function refreshSupportViews() {
+  if (document.getElementById('supportModal')?.classList.contains('open')) renderSupportOverview();
+  if (typeof activeQuickTest !== 'undefined' && activeQuickTest) renderQuickTestTabs();   // Tooltips + Leiste (quicktest.js)
 }
 
 /* =========================================================
@@ -3862,8 +3878,13 @@ function exportWorksheetDoc() {
   if (activeLessonPlan) return exportLessonPlanDoc();
   const title = document.getElementById('wsHeaderTitle').textContent.trim() || 'Arbeitsblatt';
   const content = document.getElementById('printArea').innerHTML;
+  const sheetCls = document.getElementById('printArea').classList;
   const testCss = isQuickTestSheet()
-    ? ' .ws-test-meta .qt-group-cell{display:none;} .ws-test-meta .qt-group-cell.qt-has-group{display:block;} .ws-gradekey table{border-collapse:collapse;} .ws-gradekey td,.ws-gradekey th{border:1px solid #94a3b8; padding:2px 6px; text-align:center;}' + (showSolutions ? '' : ' .ws-gradekey{display:none;}')
+    ? ' .ws-test-meta .qt-group-cell{display:none;} .ws-test-meta .qt-group-cell.qt-has-group{display:block;} .ws-gradekey table{border-collapse:collapse;} .ws-gradekey td,.ws-gradekey th{border:1px solid #94a3b8; padding:2px 6px; text-align:center;} .ws-sp-note{font-style:italic; color:#7c2d12;}'
+      + (showSolutions ? '' : ' .ws-gradekey{display:none;} .ws-sp-note{display:none;}')
+      // Nachteilsausgleich (von Hand oder Förderfassung): größere Schrift bzw. mehr Platz auch in Word
+      + (sheetCls.contains('ws-nta') || sheetCls.contains('ws-nta-font') ? ' body{font-size:14pt;}' : '')
+      + (sheetCls.contains('ws-nta') || sheetCls.contains('ws-nta-space') ? ' .writing-line{height:40px;}' : '')
     : '';
   downloadWorksheetDoc(title, content, showPoints, showSolutions, testCss);
 }
@@ -3918,7 +3939,10 @@ function openSyncModal() {
 }
 
 function exportJSONBackup() {
-  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+  // Förderhinweise liegen nur lokal (support.js) und kommen nur in diese Datei, damit man sie mitnehmen kann
+  const support = supportBackupPayload();
+  const data = support ? { ...state, supportLocal: support } : state;
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -3935,12 +3959,16 @@ function importJSONBackup(event) {
     try {
       const imported = JSON.parse(e.target.result);
       if (!imported || !Array.isArray(imported.courses)) throw new Error();
+      // Förderhinweise nie in den state (sonst gingen sie in den Cloud-Sync), sondern in den lokalen Speicher
+      const support = imported.supportLocal;
+      delete imported.supportLocal;
       state = { ...state, ...imported };
       ensureStateCollections();
+      const nSupport = restoreSupportFromBackup(support);
       commitChange(true);
       renderAll();
       closeModal('syncModal');
-      showToast('Backup geladen & synchronisiert.');
+      showToast('Backup geladen & synchronisiert.' + (nSupport ? ` Förderhinweise für ${nSupport} Schüler nur auf diesem Gerät übernommen.` : ''));
     } catch (err) {
       showToast('Ungültige Backup-Datei.');
     }
