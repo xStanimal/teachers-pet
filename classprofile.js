@@ -201,7 +201,8 @@ function renderCourseProfileBanner(course) {
   } else {
     el.className = 'cp-banner';
     el.innerHTML = `<span>🧭 ${escapeHtml(courseProfileSummary(course))}</span>` +
-      `<button class="btn btn-xs" onclick="openCourseModal(true, '${course.id}')">✏️ Profil</button>`;
+      `<span class="cp-banner-btns"><button class="btn btn-xs" onclick="openCurriculumModal('${course.id}')">📚 Lehrplan &amp; Stoff</button>` +
+      `<button class="btn btn-xs" onclick="openCourseModal(true, '${course.id}')">✏️ Profil</button></span>`;
   }
 }
 
@@ -215,12 +216,14 @@ function renderAiCourseProfileLine() {
   el.innerHTML = missing.length
     ? `⚠️ Klassenprofil unvollständig (fehlt: ${escapeHtml(missing.join(', '))}). Ohne Profil rät die KI Lehrplan und Niveau. ` +
       `<button type="button" class="btn btn-xs" onclick="openCourseModal(true, '${course.id}')">Profil ergänzen</button>`
-    : `🧭 ${escapeHtml(courseProfileSummary(course))} <button type="button" class="btn btn-xs" onclick="openCourseModal(true, '${course.id}')">✏️</button>`;
+    : `🧭 ${escapeHtml(courseProfileSummary(course))} <button type="button" class="btn btn-xs" onclick="openCourseModal(true, '${course.id}')" title="Klassenprofil bearbeiten">✏️</button>` +
+      `<button type="button" class="btn btn-xs" onclick="openCurriculumModal('${course.id}')" title="Lehrplan, Lehrwerk und Stoffverteilung">📚</button>`;
 }
 
 /* Klassenarbeit gewählt: Dauer aus dem Profil vorschlagen (nur wenn das Feld leer oder automatisch gefüllt ist) */
 function applyCourseProfileToAssistant() {
   renderAiCourseProfileLine();
+  renderAiExamScope();
   const input = document.getElementById('aiDurationInput');
   const type = document.getElementById('aiPresetType')?.value;
   const course = state.courses.find(c => c.id === document.getElementById('aiCourseSelect')?.value);

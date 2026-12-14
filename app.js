@@ -1580,6 +1580,7 @@ function renderPlanner() {
       </div>
     `;
   }).join('');
+  renderPlannerStoffBar();
 }
 
 function renderLessonCard(les) {
@@ -2505,6 +2506,9 @@ function buildAiPromptPayload(opts = {}) {
   } else {
     contextText += `GEWÜNSCHTE BEARBEITUNGSDAUER: keine Vorgabe, wähle einen für den Aufgabentyp üblichen Umfang.\n`;
   }
+
+  // Lehrplan, Inhaltsverzeichnis, Stoffverteilung und behandelte Themen (curriculum.js)
+  contextText += curriculumPromptText(course, type, { examSince: aiExamSince() });
 
   contextText += `\n--- BISHERIGE STUNDEN, LEHRWERKSSEITEN & GEDÄCHTNIS ---\n`;
   if (selectedLessons.length === 0) {
