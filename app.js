@@ -837,6 +837,7 @@ function compactWorksheetHtml(html) {
 function compactStoredMaterial(mat) {
   mat.html = compactWorksheetHtml(mat.html);
   (mat.plan?.materials || []).forEach(m => { m.html = compactWorksheetHtml(m.html); });
+  (mat.variants || []).forEach(v => { v.html = compactWorksheetHtml(v.html); });
 }
 
 function openStorageModal() {
@@ -1003,6 +1004,13 @@ function parseGradeValue(raw, scale, assessment) {
   if (assessment && assessment.mode === 'points' && assessment.maxPoints > 0) {
     const pts = parseFloat(str);
     if (isNaN(pts) || pts < 0) return null;
+    // Notenschlüssel aus dem Kurztest: feste Grenzen statt linearer Umrechnung
+    const key = assessment.gradeKey;
+    if (key && Array.isArray(key.thresholds) && key.thresholds.length) {
+      const idx = key.thresholds.findIndex(p => pts >= gradeKeyMinPoints(p, assessment.maxPoints));
+      if (scale === '1-6' && key.thresholds.length === 5) return idx === -1 ? 6 : idx + 1;
+      if (scale !== '1-6' && key.thresholds.length === 15) return idx === -1 ? 0 : 15 - idx;
+    }
     const ratio = Math.min(1, pts / assessment.maxPoints);
     return scale === '1-6'
       ? Math.max(1, Math.min(6, 6 - 5 * ratio))
@@ -1025,6 +1033,11 @@ function parseGradeValue(raw, scale, assessment) {
     if (!isNaN(num) && num >= 0 && num <= 15) return num;
     return null;
   }
+}
+
+/* Mindestpunkte für eine Notengrenze in Prozent, auf halbe Punkte aufgerundet (wie im Notenschlüssel am Test) */
+function gradeKeyMinPoints(percent, maxPoints) {
+  return Math.ceil((percent / 100) * maxPoints * 2 - 1e-9) / 2;
 }
 
 function formatGrade(val, scale) {
@@ -1180,7 +1193,7 @@ function renderGrades() {
         <th>
           <span class="th-cat-badge" style="background:${ass.category.color};">${escapeHtml(ass.category.name)}</span>
           <div style="font-weight:700;">${escapeHtml(ass.title)}</div>
-          <div style="font-size:11px; color:var(--muted);">${ass.mode === 'points' ? `max. ${ass.maxPoints} Pkt.` : 'Direkt'}</div>
+          <div style="font-size:11px; color:var(--muted);">${ass.mode === 'points' ? `max. ${ass.maxPoints} Pkt.${ass.gradeKey ? ' · Schlüssel' : ''}` : 'Direkt'}</div>
           <span class="th-weight-pill">Gew. ${String(ass.weight).replace('.', ',')}x (~${ass.intraPct} %)</span>
           <div>
             <button class="icon-btn" title="Bearbeiten" onclick="openAssessmentModal('${ass.id}')">✏️</button>
@@ -1459,7 +1472,8 @@ function saveAssessment() {
   };
   if (editingAssessmentId) {
     const idx = course.assessments.findIndex(a => a.id === editingAssessmentId);
-    if (idx > -1) course.assessments[idx] = payload;
+    // weitere Felder (z. B. Notenschlüssel aus dem Kurztest) behalten
+    if (idx > -1) course.assessments[idx] = { ...course.assessments[idx], ...payload };
   } else {
     course.assessments.push(payload);
   }
@@ -1981,7 +1995,7 @@ function renderLessonAttachments() {
 
   html += aiMats.map((m, idx) => `
     <div class="snapshot-item" style="background:var(--purple-s); border-color:#d8b4fe; margin:0;">
-      <span>${m.kind === 'lessonplan' ? '📋' : '✨'} <strong>${escapeHtml(m.title)}</strong> <span style="color:var(--purple);">(${m.kind === 'lessonplan' ? `Verlaufsplan mit ${(m.plan?.materials || []).length} Material` : 'Gespeichertes KI-Material'})</span></span>
+      <span>${m.kind === 'lessonplan' ? '📋' : (m.kind === 'quicktest' ? '📝' : '✨')} <strong>${escapeHtml(m.title)}</strong> <span style="color:var(--purple);">(${m.kind === 'lessonplan' ? `Verlaufsplan mit ${(m.plan?.materials || []).length} Material` : (m.kind === 'quicktest' ? `Kurztest${(m.variants || []).length > 1 ? `, ${m.variants.length} Versionen` : ''}` : 'Gespeichertes KI-Material')})</span></span>
       <div style="display:flex; gap:5px;">
         <button type="button" class="btn btn-xs btn-purple" onclick="loadSavedMaterialIntoEditor(${idx})">Im Editor öffnen</button>
         <button type="button" class="btn btn-danger btn-xs" onclick="editingLessonDraft.generatedMaterials.splice(${idx},1); renderLessonAttachments();">✕</button>
@@ -2350,6 +2364,7 @@ function aiHighThinkingReasons() {
     .map(cb => state.lessons.find(l => l.id === cb.value)?.topic || '').join(' ');
   const text = [course ? course.name : '', document.getElementById('aiCustomPrompt')?.value || '', topics].join(' ');
   if (AI_HIGH_THINKING_SUBJECTS.test(text)) reasons.push('Mathe/Naturwissenschaften');
+  if (qtNeedsHighThinking()) reasons.push('Formeln/Rechnungen im Kurztest');
   return reasons;
 }
 
@@ -2423,6 +2438,7 @@ function openAiAssistantModal(preselectCourseId = null, preselectLessonId = null
   ensureWorksheetDecor();
   syncAiAssistantThinking();
   updateAiPlanOptions();
+  updateQuickTestOptions();
   openModal('aiAssistantModal');
 }
 
@@ -2494,7 +2510,7 @@ function buildAiPromptPayload(opts = {}) {
   const typeDescriptions = {
     worksheet: 'Erstelle ein abwechslungsreiches, didaktisch hochwertiges Übungs- und Arbeitsblatt für Schülerinnen und Schüler inklusive Lösungen.',
     diff_worksheet: 'Erstelle ein differenziertes Arbeitsblatt mit Basis-Aufgaben für alle und einer klar gekennzeichneten Sternchen-Aufgabe (★) für schnellere Lernende, inklusive Lösungen.',
-    test: 'Erstelle einen kompakten 10–15-minütigen Vokabel-, Grammatik- oder Wissenstest mit klaren Punktzahlen pro Aufgabe und Lösungen.',
+    test: 'Erstelle einen Kurztest (Hausaufgabenüberprüfung, Vokabel-, Grammatik- oder Wissenstest) im Prüfungsstil mit Punkten pro Aufgabe und Lösung mit Punkteverteilung.',
     exam: 'Erstelle eine vollständige Klassenarbeit gegliedert nach Anforderungsbereichen (AFB I, II, III) inklusive Erwartungshorizont, Punkteverteilung und Notenschlüssel.',
     full_lesson: 'Plane auf Grundlage der letzten Stunde(n) und Übergabenotizen eine komplette, direkt einsetzbare nächste Unterrichtsstunde als Verlaufsplan (Phasen mit Zeiten, Sozialformen, Medien, Tafelbild) und lege fest, welches Material die Schüler brauchen.',
     lesson_phase: 'Plane auf Grundlage der letzten Stunde(n) eine gezielte, direkt einsetzbare Stundenphase (z. B. motivierender Einstieg, kooperative Erarbeitung oder Sicherungsübung) als Verlaufsplan und lege fest, welches Material die Schüler brauchen.',
@@ -2547,6 +2563,8 @@ function buildAiPromptPayload(opts = {}) {
   }
 
   if (isPlan) return { systemInstruction: lessonPlanSystemInstruction(), contextText, course, type, reflections };
+  // Kurztest (quicktest.js): Prüfungsstil, bestätigte Inhalte aus dem Buchseiten-Foto
+  if (isQuickTestType(type)) return { systemInstruction: quickTestSystemInstruction(), contextText: contextText + quickTestContextLines(), course, type, reflections };
 
   const systemInstruction = `Du bist ein erfahrener Fachdidaktiker und Schulbuchautor für deutsche Schulen (Schwerpunkt Sekundarstufe I). Du erstellst sofort einsetzbare, fachlich korrekte und altersgerechte Unterrichtsmaterialien.
 
@@ -2836,16 +2854,22 @@ function claudeAnswerText(r) {
 }
 
 /* ---------- Gemeinsamer Einstieg für beide Anbieter ----------
-   opts: { cfg, model, system, userText, imageBase64 (JPEG), schema, effort, timeoutMs, onStatus, onProgress }
+   opts: { cfg, model, system, userText, imageBase64 (JPEG) bzw. images (Liste JPEG-Base64, z. B. mehrere Buchseiten),
+           schema, effort, timeoutMs, onStatus, onProgress }
    liefert { text, usedFallback } */
 async function aiGenerate(opts) {
   const { cfg, model, system, userText, imageBase64, schema, effort, timeoutMs, onStatus, onProgress } = opts;
   const apiKey = aiKeyFor(cfg, model);
+  const images = Array.isArray(opts.images) && opts.images.length ? opts.images : (imageBase64 ? [imageBase64] : []);
 
   if (aiProvider(model) === 'anthropic') {
     const buildBody = (advanced) => {
       const content = [];
-      if (imageBase64) content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: imageBase64 } });
+      // Mehrere Bilder: jeweils mit kurzer Beschriftung davor, damit die KI sie auseinanderhält
+      images.forEach((data, i) => {
+        if (images.length > 1) content.push({ type: 'text', text: `Foto ${i + 1}:` });
+        content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } });
+      });
       content.push({ type: 'text', text: userText });
       const body = {
         model,
@@ -2868,7 +2892,10 @@ async function aiGenerate(opts) {
 
   const buildBody = (advanced, m) => {
     const parts = [{ text: userText }];
-    if (imageBase64) parts.push({ inline_data: { mime_type: 'image/jpeg', data: imageBase64 } });
+    images.forEach((data, i) => {
+      if (images.length > 1) parts.push({ text: `Foto ${i + 1}:` });
+      parts.push({ inline_data: { mime_type: 'image/jpeg', data } });
+    });
     const body = { contents: [{ role: 'user', parts }] };
     if (system) body.systemInstruction = { parts: [{ text: system }] };
     // Hinweis: temperature/top_p/top_k werden bei Gemini 4 nicht gesetzt (Server ignoriert sie bzw. meldet Fehler).
@@ -2897,7 +2924,10 @@ function parseAiJson(rawText) {
 async function runAiGeneration() {
   // Komplette Stunde / Stundenphase: eigene Lehreransicht (lessonplan.js)
   if (isLessonPlanType(document.getElementById('aiPresetType').value)) return runLessonPlanGeneration();
+  // Kurztest / HÜ: eigener Ablauf mit Prüfungslayout (quicktest.js)
+  if (isQuickTestType(document.getElementById('aiPresetType').value)) return runQuickTestGeneration();
   if (activeLessonPlan && !closeLessonPlan()) return;
+  if (!closeQuickTest()) return;
   const aiCfg = getAiConfig();
   const model = resolveAiModel(aiCfg);
   if (!ensureAiKey(aiCfg, model)) return;
@@ -3149,6 +3179,8 @@ function renderGeneratedSheetInEditor(parsed, course, presetType) {
   const container = document.getElementById('wsBlocksContainer');
   container.innerHTML = '';
 
+  const isTest = isQuickTestType(presetType);
+  if (!isTest && isQuickTestSheet()) setQuickTestLayout(false);
   blocks.forEach(b => {
     const type = AI_BLOCK_TYPES.includes(b.type) ? b.type : 'sonstige';
     const lines = AI_LINE_TYPES.includes(type)
@@ -3161,13 +3193,19 @@ function renderGeneratedSheetInEditor(parsed, course, presetType) {
       sanitizeAiHtml(b.solutionHtml),
       {
         points: Number(b.points) || 0, type, minutes: Number(b.minutes) || 0,
-        level: type === 'info' ? 0 : Math.min(Math.max(parseInt(b.level, 10) || 0, 0), 3),
-        tip: typeof b.tip === 'string' ? b.tip.trim().slice(0, 240) : '',
-        checkExample: true,
+        level: type === 'info' || isTest ? 0 : Math.min(Math.max(parseInt(b.level, 10) || 0, 0), 3),
+        tip: typeof b.tip === 'string' && !isTest ? b.tip.trim().slice(0, 240) : '',
+        checkExample: !isTest,
         figure: normalizeAiFigure(b.figure) || brokenAiFigure(b.figure)
       }
     );
   });
+  if (isTest) {
+    refreshFigureWarnings(container);
+    ensureWorksheetDecor();
+    finishQuickTestRender(parsed);
+    return { totalPoints, totalMinutes };
+  }
   const selfCheck = (Array.isArray(parsed.selfCheck) ? parsed.selfCheck : [])
     .map(x => String(x ?? '').trim()).filter(Boolean).slice(0, 5);
   appendWorksheetClosing(selfCheck);
@@ -3205,6 +3243,7 @@ function recalcWorksheetPoints() {
   });
   const header = document.getElementById('wsHeaderPoints');
   if (header && sum > 0) header.textContent = `Punkte: ____ / ${formatPoints(sum)}`;
+  refreshQuickTestGradeKey();
 }
 
 /* Wer eine Punktzahl an einer Aufgabe ändert, bekommt die Summe automatisch aktualisiert */
@@ -3751,6 +3790,7 @@ function findOrCreateAiTargetLesson(courseId, title) {
 
 function saveWorksheetToLesson() {
   if (activeLessonPlan) return saveLessonPlanToLesson();
+  if (activeQuickTest) return saveQuickTestToLesson();
   const courseId = document.getElementById('aiCourseSelect').value;
   const title = document.getElementById('wsHeaderTitle').textContent.trim() || 'KI-Arbeitsblatt';
   const htmlSnapshot = document.getElementById('printArea').innerHTML;
@@ -3784,6 +3824,12 @@ function loadSavedMaterialIntoEditor(matIdx) {
     return;
   }
   if (activeLessonPlan && !closeLessonPlan()) return;
+  if (!closeQuickTest()) return;
+  if (mat.kind === 'quicktest') {
+    openStoredQuickTest(mat, lId);
+    showToast(`„${mat.title}“ geöffnet.`);
+    return;
+  }
   const sheet = document.getElementById('printArea');
   sheet.innerHTML = mat.html;
   rerenderAllFigures(sheet);
@@ -3803,28 +3849,37 @@ function createAssessmentFromWorksheet() {
   const maxMatch = ptsText.match(/\/\s*(\d+(?:[.,]\d+)?)/);
   const maxPts = maxMatch ? parseFloat(maxMatch[1].replace(',', '.')) : 20;
 
-  const targetCat = course.categories[0];
-  course.assessments.push({
+  // Kurztest: wie „Neuer Vokabeltest“ im Notenrechner (zweite Kategorie, Gewicht 0,25) und mit Notenschlüssel
+  const gradeKey = isQuickTestSheet() ? currentQuickTestGradeKey() : null;
+  const targetCat = gradeKey && course.categories.length > 1 ? course.categories[1] : course.categories[0];
+  const ass = {
     id: uid('ass'),
     title,
     categoryId: targetCat.id,
-    weight: 1,
+    weight: gradeKey ? 0.25 : 1,
     date: toISODate(new Date()),
     mode: 'points',
     maxPoints: maxPts
-  });
+  };
+  if (gradeKey) ass.gradeKey = { scheme: gradeKey.scheme, thresholds: gradeKey.thresholds };
+  course.assessments.push(ass);
 
   state.activeCourseId = course.id;
   commitChange(true);
   renderGrades();
-  showToast(`Bewertungsspalte „${title}“ (max. ${maxPts} Pkt.) im Notenrechner angelegt!`);
+  showToast(gradeKey
+    ? `Notenspalte „${title}“ (max. ${formatPoints(maxPts)} Pkt.) in „${targetCat.name}“ mit Gewicht 0,25 und deinem Notenschlüssel angelegt. Punkte eintragen, die Note rechnet die App. Kategorie und Gewicht änderst du per Klick auf die Spalte.`
+    : `Bewertungsspalte „${title}“ (max. ${maxPts} Pkt.) im Notenrechner angelegt!`);
 }
 
 function exportWorksheetDoc() {
   if (activeLessonPlan) return exportLessonPlanDoc();
   const title = document.getElementById('wsHeaderTitle').textContent.trim() || 'Arbeitsblatt';
   const content = document.getElementById('printArea').innerHTML;
-  downloadWorksheetDoc(title, content, showPoints, showSolutions);
+  const testCss = isQuickTestSheet()
+    ? ' .ws-test-meta .qt-group-cell{display:none;} .ws-test-meta .qt-group-cell.qt-has-group{display:block;} .ws-gradekey table{border-collapse:collapse;} .ws-gradekey td,.ws-gradekey th{border:1px solid #94a3b8; padding:2px 6px; text-align:center;}' + (showSolutions ? '' : ' .ws-gradekey{display:none;}')
+    : '';
+  downloadWorksheetDoc(title, content, showPoints, showSolutions, testCss);
 }
 
 /* Word-Export: gleiche Gestaltung wie im Druck, ohne Kastenrahmen und Editor-Zubehör */

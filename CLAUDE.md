@@ -18,6 +18,8 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   (`FIG_SKETCHES`), freie KI-Skizze. Wird nach `figures.js` geladen.
 - `lessonplan.js` – Lehreransicht für „Komplette Stunde“/„Stundenphase“ (Verlaufsplan, Material, Druckpaket).
   Wird nach `app.js` geladen.
+- `quicktest.js` – Kurztests (HÜ, Vokabel-/Grammatiktest): Buchseiten-Foto, Kontrollliste, Prüfungslayout, Varianten.
+  Wird nach `lessonplan.js` geladen.
 - `vendor/` – lokal statt CDN, nachgeladen bei Bedarf: `mapdata.js` (Natural Earth, gemeinfrei,
   vereinfacht), `smiles-drawer.min.js` (MIT, Lizenz daneben).
 
@@ -120,3 +122,19 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - Drucken: Paket in `#lpBundle` + `body.lp-print-bundle`; Querformat über benannte Seite `@page lp-land`.
 - Gespeichert als `generatedMaterials`-Eintrag mit `kind: 'lessonplan'` und `plan` (Material-HTML ohne SVG).
 - Reflexionen (`lesson.reflection`) früherer Stunden zum selben Thema gehen in jeden KI-Kontext (`relatedReflections`).
+
+## Kurztests (quicktest.js)
+
+- Typ `test` im Assistenten läuft über `runQuickTestGeneration` (eigener Prompt `quickTestSystemInstruction`, Schema
+  `AI_QUICKTEST_SCHEMA`): Prüfungsstil ohne Fuchs, Tipps, Beispiele, Niveau und Selbstcheck (Klasse `ws-test` am `#printArea`).
+- Buchseiten-Foto: bis 4 Bilder (`qtPhotos`, nur im Speicher, nie gespeichert), `aiGenerate({ images })` liest sie mit
+  `QT_SOURCE_SCHEMA` aus. Die Lehrkraft prüft die Kontrollliste (`qtList`: Paare Vokabel/Begriff + Regeln/Merksätze/Formeln),
+  nur angehakte Einträge gehen als „BESTÄTIGTE INHALTE“ in den Prompt. Liste wird an der Stunde gespeichert (`lesson.testLists`).
+- Formeln oder Format „Rechnen“ → Denktiefe automatisch mindestens hoch (`qtNeedsHighThinking`).
+- Kopf: zweite Zeile `.ws-test-meta` (Thema, Zeit, Gruppe). Punkte je Aufgabe als Kästchen, Summe über `recalcWorksheetPoints`.
+- Notenschlüssel `.ws-gradekey` (nur Lösungsblatt), Schema in `data-scheme`/`data-custom`, Grenzen in Prozent (`QT_SCHEMES`,
+  0–15: `QT_SCHEME_15`), Punkte auf halbe aufgerundet (`gradeKeyMinPoints`). „Als Notenspalte übernehmen“ speichert
+  `assessment.gradeKey`, `parseGradeValue` nutzt dann die festen Grenzen statt linear.
+- Varianten in `activeQuickTest.variants` (A, B, N = Nachschreiben, NTA-… = Nachteilsausgleich mit Klasse `ws-nta`), Reiter `#qtTabs`,
+  gespeichert als `generatedMaterials`-Eintrag mit `kind: 'quicktest'` und `variants`.
+- Abbildungen beschriften (Foto zuschneiden, nummerieren) ist bewusst noch nicht drin.

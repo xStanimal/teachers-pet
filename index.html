@@ -329,10 +329,10 @@
         </div>
         <div class="form-group">
           <label>2. Was soll erstellt werden?</label>
-          <select id="aiPresetType" class="form-control" onchange="updateAiThinkingHint(); updateAiPlanOptions()">
+          <select id="aiPresetType" class="form-control" onchange="updateAiThinkingHint(); updateAiPlanOptions(); updateQuickTestOptions()">
             <option value="worksheet">Übungs- &amp; Arbeitsblatt (inkl. Lösungen)</option>
             <option value="diff_worksheet">Differenziertes Arbeitsblatt (Basis + ★-Aufgabe)</option>
-            <option value="test">10–15 Min. Vokabel- / Grammatik- / Wissenstest</option>
+            <option value="test">📝 Kurztest / HÜ / Vokabel- &amp; Grammatiktest (mit Buchseiten-Foto)</option>
             <option value="exam">Klassenarbeit (AFB I–III) + Erwartungshorizont</option>
             <option value="full_lesson">Komplette nächste Unterrichtsstunde planen</option>
             <option value="lesson_phase">Einzelne Stundenphase (Einstieg / Erarbeitung / Sicherung)</option>
@@ -348,6 +348,24 @@
           <label><input type="radio" name="aiPlanMode" value="visit" /> <span><strong>🎓 Unterrichtsbesuch</strong><br><small>Ausführlich wie im Referendariat: Lehrer- und Schülerhandeln, Sozialform, Medien, Lernziele, Kompetenzen, Reserve (Querformat)</small></span></label>
         </div>
         <div class="hint">Der Plan ist nur für dich. Das Material für die Schüler erstellt die KI danach im gewohnten Arbeitsblatt-Design (M1, M2, …) und alles lässt sich zusammen drucken und speichern.</div>
+      </div>
+
+      <div id="aiQuickTestOptions" class="form-group qt-box" style="display:none;">
+        <label>📷 Inhalte von der Buchseite (empfohlen)</label>
+        <div class="qt-photo-row">
+          <label class="btn btn-sm btn-purple qt-file-btn">📷 Buchseite fotografieren<input type="file" accept="image/*" capture="environment" onchange="addQuickTestPhotos(this)" /></label>
+          <label class="btn btn-sm qt-file-btn">🖼️ Foto / Scan hochladen<input type="file" accept="image/*" multiple onchange="addQuickTestPhotos(this)" /></label>
+          <select id="qtSavedListSelect" class="btn btn-sm" onchange="loadQuickTestList(this.value)" style="display:none;"></select>
+          <button type="button" class="btn btn-sm" onclick="startEmptyQuickTestList()">✍️ Liste selbst eintippen</button>
+        </div>
+        <div id="qtPhotoThumbs" class="qt-thumbs"></div>
+        <button id="qtReadBtn" type="button" class="btn btn-sm btn-purple" onclick="readQuickTestPhotos()" style="display:none;">🔍 Inhalte aus dem Foto auslesen</button>
+        <div class="hint">Mehrere Seiten möglich (z. B. Vokabelliste und Grammatikkasten). Die KI liest die Inhalte aus, du prüfst sie in der Liste, erst dann entsteht der Test. Fotos werden nicht gespeichert.</div>
+        <div id="qtListArea" oninput="handleQuickTestListInput(event)" onchange="handleQuickTestListInput(event)"></div>
+        <div class="qt-options">
+          <div><strong>Aufgabenformate</strong><div id="qtFormats" class="qt-formats"></div></div>
+          <div id="qtDirectionRow" style="display:none;"><strong>Abfragerichtung</strong><select id="qtDirectionSelect" class="form-control"></select></div>
+        </div>
       </div>
 
       <div class="form-group">
@@ -382,7 +400,7 @@
       <div style="display:flex; flex-wrap:wrap; gap:7px; align-items:center;">
         <button id="aiGenerateBtn" class="btn btn-purple" onclick="runAiGeneration()">✨ Mit KI generieren</button>
         <button class="btn btn-sm" onclick="copySmartPromptFallback()">📋 Prompt kopieren (ohne API-Key)</button>
-        <button class="btn btn-sm" onclick="if (closeLessonPlan()) createBlankWorksheet()">📄 Leeres Blatt</button>
+        <button class="btn btn-sm" onclick="if (closeLessonPlan() &amp;&amp; closeQuickTest()) createBlankWorksheet()">📄 Leeres Blatt</button>
       </div>
       <div id="aiStatusBanner" style="margin-top:7px; font-size:12.5px; color:var(--purple); font-weight:600; display:none;"></div>
     </div>
@@ -397,6 +415,21 @@
       <button class="btn btn-xs" onclick="printLessonPlanBoard()" title="Tafelbild groß im Querformat drucken, z. B. als Folie">🖍️ Tafelbild als Folie drucken</button>
       <button id="lpBundleSolBtn" class="btn btn-xs" onclick="toggleLessonPlanBundleSolutions()" title="Im Paket nach jedem Material eine Lösungsseite drucken">🔑 Lösungen im Paket</button>
       <button class="btn btn-xs btn-primary" onclick="printLessonPlanBundle()" title="Verlaufsplan, Tafelbild und alle Materialien in einem Druckauftrag (als PDF speichern möglich)">📦 Alles drucken / PDF</button>
+    </div>
+
+    <div class="editor-toolbar qt-toolbar no-print">
+      <strong style="font-size:12px;">Kurztest:</strong>
+      <span id="qtTabs" class="qt-tabs"></span>
+      <button id="qtAddBBtn" class="btn btn-xs" onclick="createQuickTestVariant('B')" title="Gleiche Aufgaben mit anderen Wörtern, Zahlen oder anderer Reihenfolge gegen Abschreiben">👥 + Gruppe B</button>
+      <button id="qtAddRetakeBtn" class="btn btn-xs" onclick="createQuickTestVariant('N')" title="Neue Items für Schülerinnen und Schüler, die gefehlt haben">🔁 + Nachschreibe-Version</button>
+      <button class="btn btn-xs" onclick="createQuickTestNta()" title="Kopie der aktuellen Version mit größerer Schrift und mehr Platz, Aufgaben lassen sich streichen">♿ + Nachteilsausgleich</button>
+      <select id="qtSchemeSelect" class="btn btn-xs" onchange="setQuickTestScheme(this.value)" title="Notenschlüssel (steht auf dem Lösungsblatt)">
+        <option value="linear50">📊 Schlüssel: 50 % = 4 (linear)</option>
+        <option value="ihk">📊 Schlüssel: IHK</option>
+        <option value="p45">📊 Schlüssel: 45 % = 4</option>
+        <option value="vocab60">📊 Schlüssel: Vokabeltest streng (60 % = 4)</option>
+        <option value="custom">📊 Schlüssel: eigene Grenzen…</option>
+      </select>
     </div>
 
     <div class="editor-toolbar ws-toolbar no-print">
@@ -595,5 +628,6 @@ grant select, insert, update, delete on table public.notenmanager_data to authen
 <script src="figures-subjects.js"></script>
 <script src="app.js"></script>
 <script src="lessonplan.js"></script>
+<script src="quicktest.js"></script>
 </body>
 </html>

@@ -2364,3 +2364,257 @@ body.has-storage-warning .toast { bottom: 110px; }
     page-break-before: always;
   }
 }
+
+/* =========================================================
+   KURZTEST (quicktest.js)
+   Schlichter Prüfungsstil in der Fachfarbe: ohne Fuchs, Tipps, Niveau-Sterne und Selbstcheck,
+   Punktekästchen je Aufgabe, kompakte Abstände. Notenschlüssel nur auf dem Lösungsblatt.
+   ========================================================= */
+.qt-box {
+  background: #fff;
+  border: 1px solid #d8b4fe;
+  border-radius: 10px;
+  padding: 10px;
+}
+
+.qt-photo-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.qt-file-btn {
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+  margin: 0;
+}
+
+.qt-file-btn input[type="file"] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.qt-thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 6px;
+}
+
+.qt-thumbs:empty { display: none; }
+
+.qt-thumb {
+  position: relative;
+  width: 74px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.qt-thumb img {
+  width: 74px;
+  height: 96px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  display: block;
+}
+
+.qt-thumb-del {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: none;
+  background: #475569;
+  color: #fff;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.qt-list {
+  margin-top: 8px;
+  border-top: 1px solid #e9d5ff;
+  padding-top: 8px;
+}
+
+.qt-list-head {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.qt-list-head input { max-width: 340px; font-weight: 600; }
+.qt-count { font-size: 12px; color: var(--purple); font-weight: 600; }
+
+.qt-table-wrap {
+  max-height: 260px;
+  overflow-y: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+}
+
+.qt-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.qt-table th, .qt-table td {
+  white-space: normal;
+  padding: 2px 4px;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.qt-table th { background: #faf5ff; position: sticky; top: 0; z-index: 1; }
+.qt-table th:first-child, .qt-table td:first-child { width: 30px; text-align: center; }
+.qt-table th:last-child, .qt-table td:last-child { width: 34px; }
+.qt-table .form-control { padding: 4px 6px; font-size: 13px; }
+.qt-table th .form-control { font-weight: 700; }
+
+.qt-off input[type="text"], .qt-off textarea { opacity: 0.45; text-decoration: line-through; }
+
+.qt-rules { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+
+.qt-rule {
+  display: grid;
+  grid-template-columns: 24px 120px 1fr 34px;
+  gap: 6px;
+  align-items: start;
+}
+
+.qt-rule .form-control { font-size: 13px; padding: 4px 6px; }
+
+.qt-list-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 4px;
+}
+
+.qt-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin-top: 8px;
+  font-size: 12.5px;
+}
+
+.qt-formats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 3px;
+}
+
+.qt-formats label {
+  font-weight: 400;
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  cursor: pointer;
+}
+
+#qtDirectionSelect { max-width: 260px; margin-top: 3px; }
+
+.qt-toolbar { display: none; }
+#aiAssistantModal.qt-active .qt-toolbar { display: flex; }
+.qt-tabs { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-right: 6px; }
+.qt-tab-del { opacity: 0.7; margin-left: 2px; }
+.qt-tab-del:hover { opacity: 1; }
+
+/* Prüfungslayout auf dem Blatt */
+.a4-sheet.ws-test .ws-fox,
+.a4-sheet.ws-test .ws-selfcheck,
+.a4-sheet.ws-test .ws-block.ws-deco,
+.a4-sheet.ws-test .ws-level,
+.a4-sheet.ws-test .ws-type-ico,
+.a4-sheet.ws-test .ws-noex-warn {
+  display: none !important;
+}
+
+.a4-sheet.ws-test .ws-blocks-grid { gap: 14px 16px; }
+.a4-sheet.ws-test .a4-header-box { margin-bottom: 10px; }
+.a4-sheet.ws-test .a4-meta-grid { margin-bottom: 12px; }
+.a4-sheet.ws-test .ws-test-meta { grid-template-columns: 1.6fr 0.8fr 0.8fr; margin-top: -4px; }
+.a4-sheet.ws-test .ws-test-meta .qt-group-cell { visibility: hidden; }
+.a4-sheet.ws-test .ws-test-meta .qt-group-cell.qt-has-group { visibility: visible; }
+.a4-sheet.ws-test .ws-test-meta .qt-group { font-weight: 800; color: var(--ws-accent-ink); }
+
+/* Punkte und Note im Kopf als Kästchen zum Eintragen */
+.a4-sheet.ws-test .ws-head-side .ws-points {
+  border: 1.5px solid var(--ws-accent);
+  border-radius: 6px;
+  padding: 3px 8px;
+  margin: 2px 0;
+  white-space: nowrap;
+}
+
+/* Punkte rechts an jeder Aufgabe: „___ / 4 P.“ */
+.a4-sheet.ws-test .ws-points-tag {
+  border-radius: 6px;
+  border-color: var(--ws-accent);
+  white-space: nowrap;
+}
+
+.a4-sheet.ws-test .ws-points-tag::before {
+  content: '____ / ';
+  color: #94a3b8;
+}
+
+.a4-sheet.ws-test:not(.hide-solutions) .ws-points-tag::before { content: ''; }
+
+/* Notenschlüssel: nur auf dem Lösungsblatt */
+.a4-sheet .ws-gradekey {
+  margin-top: 16px;
+  font-size: 0.85em;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.a4-sheet .ws-gradekey-head span { color: #64748b; }
+
+.a4-sheet .ws-gradekey table {
+  width: auto;
+  border-collapse: collapse;
+  margin-top: 4px;
+}
+
+.a4-sheet .ws-gradekey th,
+.a4-sheet .ws-gradekey td {
+  white-space: normal;
+  border: 1px solid var(--ws-accent-line, #94a3b8);
+  padding: 3px 9px;
+  text-align: center;
+  font-weight: 400;
+}
+
+.a4-sheet .ws-gradekey th { text-align: left; color: var(--ws-accent-ink, #334155); font-weight: 700; }
+.a4-sheet.hide-solutions .ws-gradekey { display: none; }
+.a4-sheet:not(.ws-test) .ws-gradekey,
+.a4-sheet:not(.ws-test) .ws-test-meta { display: none; }
+
+/* Nachteilsausgleich: größere Schrift, mehr Platz zum Schreiben */
+.a4-sheet.ws-test.ws-nta { --ws-fs: 18.5px; }
+/* Kopf bleibt in normaler Größe, sonst brechen Name/Klasse/Thema unschön um */
+.a4-sheet.ws-nta .a4-header-box,
+.a4-sheet.ws-nta .a4-meta-grid { font-size: 15px; }
+.a4-sheet.ws-nta .ws-block-body { line-height: 1.85; }
+.a4-sheet.ws-nta .writing-line { height: 2.8em; }
+.a4-sheet.ws-nta .blank-inline { min-width: 11em; min-height: 1.6em; }
+.a4-sheet.ws-nta .ws-blocks-grid { gap: 22px 18px; }
+
+@media (max-width: 720px) {
+  .qt-rule { grid-template-columns: 24px 1fr 34px; }
+  .qt-rule select { grid-column: 2; }
+  .qt-rule textarea { grid-column: 2; }
+}
