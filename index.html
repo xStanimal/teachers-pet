@@ -329,7 +329,7 @@
         </div>
         <div class="form-group">
           <label>2. Was soll erstellt werden?</label>
-          <select id="aiPresetType" class="form-control" onchange="updateAiThinkingHint()">
+          <select id="aiPresetType" class="form-control" onchange="updateAiThinkingHint(); updateAiPlanOptions()">
             <option value="worksheet">Übungs- &amp; Arbeitsblatt (inkl. Lösungen)</option>
             <option value="diff_worksheet">Differenziertes Arbeitsblatt (Basis + ★-Aufgabe)</option>
             <option value="test">10–15 Min. Vokabel- / Grammatik- / Wissenstest</option>
@@ -339,6 +339,15 @@
             <option value="vocab_box">Vokabel- &amp; Merkkasten / Tafelbild-Gerüst</option>
           </select>
         </div>
+      </div>
+
+      <div id="aiLessonPlanOptions" class="form-group lp-mode-box" style="display:none;">
+        <label>Art der Planung</label>
+        <div class="lp-mode-choice">
+          <label><input type="radio" name="aiPlanMode" value="simple" checked /> <span><strong>Normale Stunde</strong><br><small>Schlichter Verlaufsplan: Zeit, Phase, Ablauf, Material</small></span></label>
+          <label><input type="radio" name="aiPlanMode" value="visit" /> <span><strong>🎓 Unterrichtsbesuch</strong><br><small>Ausführlich wie im Referendariat: Lehrer- und Schülerhandeln, Sozialform, Medien, Lernziele, Kompetenzen, Reserve (Querformat)</small></span></label>
+        </div>
+        <div class="hint">Der Plan ist nur für dich. Das Material für die Schüler erstellt die KI danach im gewohnten Arbeitsblatt-Design (M1, M2, …) und alles lässt sich zusammen drucken und speichern.</div>
       </div>
 
       <div class="form-group">
@@ -373,12 +382,24 @@
       <div style="display:flex; flex-wrap:wrap; gap:7px; align-items:center;">
         <button id="aiGenerateBtn" class="btn btn-purple" onclick="runAiGeneration()">✨ Mit KI generieren</button>
         <button class="btn btn-sm" onclick="copySmartPromptFallback()">📋 Prompt kopieren (ohne API-Key)</button>
-        <button class="btn btn-sm" onclick="createBlankWorksheet()">📄 Leeres Blatt</button>
+        <button class="btn btn-sm" onclick="if (closeLessonPlan()) createBlankWorksheet()">📄 Leeres Blatt</button>
       </div>
       <div id="aiStatusBanner" style="margin-top:7px; font-size:12.5px; color:var(--purple); font-weight:600; display:none;"></div>
     </div>
 
-    <div class="editor-toolbar no-print">
+    <div id="lpTabs" class="lp-tabs no-print"></div>
+
+    <div class="editor-toolbar lp-toolbar no-print">
+      <strong style="font-size:12px;">Verlaufsplan:</strong>
+      <button id="lpVisitBtn" class="btn btn-xs" onclick="toggleLessonPlanVisit()" title="Zwischen schlichtem Plan und ausführlicher Tabelle für den Unterrichtsbesuch wechseln">🎓 Unterrichtsbesuch</button>
+      <button id="lpLandscapeBtn" class="btn btn-xs" onclick="toggleLessonPlanLandscape()" title="Plan im Querformat drucken">↔️ Querformat</button>
+      <button class="btn btn-xs" onclick="addLessonPhase()">+ Phase</button>
+      <button class="btn btn-xs" onclick="printLessonPlanBoard()" title="Tafelbild groß im Querformat drucken, z. B. als Folie">🖍️ Tafelbild als Folie drucken</button>
+      <button id="lpBundleSolBtn" class="btn btn-xs" onclick="toggleLessonPlanBundleSolutions()" title="Im Paket nach jedem Material eine Lösungsseite drucken">🔑 Lösungen im Paket</button>
+      <button class="btn btn-xs btn-primary" onclick="printLessonPlanBundle()" title="Verlaufsplan, Tafelbild und alle Materialien in einem Druckauftrag (als PDF speichern möglich)">📦 Alles drucken / PDF</button>
+    </div>
+
+    <div class="editor-toolbar ws-toolbar no-print">
       <strong style="font-size:12px;">Editor:</strong>
       <button class="btn btn-xs" onclick="execEditorCmd('bold')"><b>Fett</b></button>
       <button class="btn btn-xs" onclick="execEditorCmd('italic')"><i>Kursiv</i></button>
@@ -439,11 +460,14 @@
       <div id="wsBlocksContainer" class="ws-blocks-grid"></div>
     </div>
 
+    <div id="planArea" class="a4-sheet lp-sheet"></div>
+    <div id="lpBundle" class="lp-bundle"></div>
+
     <div class="modal-footer no-print">
       <button class="btn btn-sm" onclick="saveWorksheetToLesson()">💾 An Stunde speichern</button>
       <button class="btn btn-sm" onclick="createAssessmentFromWorksheet()">📊 Als Notenspalte übernehmen</button>
       <button class="btn btn-sm" onclick="exportWorksheetDoc()">📝 Word (.doc)</button>
-      <button class="btn btn-primary" onclick="window.print()">🖨️ Als A4-PDF drucken</button>
+      <button class="btn btn-primary" onclick="printCurrentAiView()">🖨️ Als A4-PDF drucken</button>
     </div>
   </div>
 </div>
@@ -570,5 +594,6 @@ grant select, insert, update, delete on table public.notenmanager_data to authen
 <script src="figures.js"></script>
 <script src="figures-subjects.js"></script>
 <script src="app.js"></script>
+<script src="lessonplan.js"></script>
 </body>
 </html>

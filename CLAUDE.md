@@ -16,6 +16,8 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   Koordinatensystem, Zahlenstrahl, Verbinden), Bearbeiten-Dialog. Wird vor `app.js` geladen.
 - `figures-subjects.js` – Fachgrafiken: Karte, Strukturformel, Schaltplan, Skizzenbibliothek
   (`FIG_SKETCHES`), freie KI-Skizze. Wird nach `figures.js` geladen.
+- `lessonplan.js` – Lehreransicht für „Komplette Stunde“/„Stundenphase“ (Verlaufsplan, Material, Druckpaket).
+  Wird nach `app.js` geladen.
 - `vendor/` – lokal statt CDN, nachgeladen bei Bedarf: `mapdata.js` (Natural Earth, gemeinfrei,
   vereinfacht), `smiles-drawer.min.js` (MIT, Lizenz daneben).
 
@@ -105,3 +107,16 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   Seitenende, keine Leerseiten (`display:none` statt `visibility`).
 - Satzbreite 186 mm (`.print-measure`) muss zu den Rändern passen; nach Änderungen
   am Editor oder CSS die Druckvorschau prüfen.
+- Achtung: Die globale Regel `th, td { white-space: nowrap }` (Notentabelle) gilt überall. Tabellen im Blatt
+  brauchen `white-space: normal`, sonst ragen sie über den Rand.
+
+## Lehreransicht: Verlaufsplan (lessonplan.js)
+
+- `full_lesson`/`lesson_phase` (`LP_TYPES`) erzeugen kein Schülerblatt, sondern einen Verlaufsplan (`AI_LESSON_PLAN_SCHEMA`,
+  `lessonPlanSystemInstruction`). Wahl „Normale Stunde“ (schlicht) oder „Unterrichtsbesuch“ (ausführlich, Querformat).
+- Danach je Material (M1, M2, …) ein eigener Aufruf mit dem normalen Arbeitsblatt-Prompt (`buildAiPromptPayload({ type, minutes, extra })`),
+  gezeichnet im bestehenden Editor (`#printArea`), HTML in `activeLessonPlan.materials[].html`.
+- Plan in `#planArea` (eigene Daten, `data-lp`-Felder schreiben bei Eingabe zurück), Reiter `#lpTabs`, Klassen `lp-active`/`lp-on-plan` am Modal.
+- Drucken: Paket in `#lpBundle` + `body.lp-print-bundle`; Querformat über benannte Seite `@page lp-land`.
+- Gespeichert als `generatedMaterials`-Eintrag mit `kind: 'lessonplan'` und `plan` (Material-HTML ohne SVG).
+- Reflexionen (`lesson.reflection`) früherer Stunden zum selben Thema gehen in jeden KI-Kontext (`relatedReflections`).
