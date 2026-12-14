@@ -595,6 +595,7 @@ function setQuickTestLayout(on, opts = {}) {
   const sheet = document.getElementById('printArea');
   if (!sheet) return;
   sheet.classList.toggle('ws-test', !!on);
+  wsApplyBrand(sheet);   // bei Tests ggf. Schulname und -logo im Kopf
   if (!on) {
     sheet.classList.remove('ws-nta', 'ws-nta-font', 'ws-nta-space');
     sheet.querySelectorAll('.ws-test-meta, .ws-gradekey').forEach(el => el.remove());

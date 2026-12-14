@@ -17,6 +17,8 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - `curriculum.js` – Lehrplan & Stoff pro Kurs (Behandelt, Lehrplan-Kompetenzen, Inhaltsverzeichnis, Stoffverteilung). Wird vor `app.js` geladen.
 - `support.js` – Förderhinweise pro Schüler (nur lokal), Übersicht, Gruppen für Testfassungen. Wird vor `app.js` geladen.
 - `schoolcal.js` – Schuljahr, Ferien und Feiertage je Bundesland, Dialog „Schuljahr & Ferien“, Schulwochen. Wird vor `app.js` geladen.
+- `school.js` – Schule (Name, Logo im Blattkopf) und Fachschaftsvorlagen (Notenschlüssel, Klassenarbeiten je Jahrgang, Absprachen),
+  Teilen per Datei. Wird vor `app.js` geladen.
 - `figures.js` – Grafik-Kern im Arbeitsblatt (Diagramm, Klima, Zeitstrahl, Schaubild,
   Koordinatensystem, Zahlenstrahl, Verbinden), Bearbeiten-Dialog. Wird vor `app.js` geladen.
 - `figures-subjects.js` – Fachgrafiken: Karte, Strukturformel, Schaltplan, Skizzenbibliothek
@@ -73,7 +75,7 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 ## Klassenprofil (classprofile.js)
 
 - `course.profile`: `state` (Kürzel aus `CP_STATES`), `schoolType`, `grade`, `subject`, `courseType`, `bilingual`, `textbook`,
-  `gradeKey`/`gradeKeyCustom` (Schlüssel aus `QT_SCHEMES`), `exams { perTerm, minutes }`, `learning`, `updatedAt`.
+  `gradeKey`/`gradeKeyCustom` (Schlüssel aus `QT_SCHEMES`), `exams { perTerm, minutes }`, `learning`, `templateId` (Fachschaftsvorlage), `updatedAt`.
   Immer über `courseProfile(course)` lesen (normalisiert, alte Kurse ohne Profil gehen).
 - Pflicht für „vollständig“: Bundesland, Schulform, Jahrgang, Fach (`CP_REQUIRED`). Fehlt etwas: Hinweis im Notenrechner
   (`#courseProfileBanner`) und im KI-Assistenten (`#aiCourseProfileLine`). Beim ersten Öffnen raten aus dem Kursnamen
@@ -125,6 +127,21 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - `scSchoolWeeks(from, to, course)` = Montage der Wochen mit mindestens 2 Unterrichtstagen im Zeitraum; Grundlage für Stoffverteilung,
   Leiste „Woche n von m“ und den KI-Vorschlag (bekommt Schulwochen + Ferienliste, Klassenarbeit nie in Ferien).
 
+## Schule & Fachschaftsvorlagen (school.js)
+
+- `state.school { name, logo, logoRatio, brand: tests|all|off }`, lesen über `schoolInfo()` (prüft das Logo: nur PNG/JPEG/WebP-Data-URL,
+  max. `SCHOOL_LOGO_MAX_CHARS`). Upload wird per Canvas auf max. 480 × 160 px verkleinert. Name und Logo gehen nie an die KI.
+- Blattkopf: `wsApplyBrand(sheet)` (aus `ensureWorksheetDecor` und `setQuickTestLayout`) setzt `.ws-brand-school` statt Teacher’s Pet,
+  bei `brand: tests` nur für `ws-test` und Klassenarbeiten (`.a4-header-box[data-kind="exam"]`, gesetzt in `renderGeneratedSheetInEditor`).
+  Das Logo kommt als CSS-Variable `--ws-school-logo` (`applySchoolBranding`, auch in `renderAll`), steht also nie im gespeicherten HTML;
+  der Word-Export bettet es als Bild ein (`wsSchoolLogoForDoc`).
+- `state.fsTemplates[]`: `{ id, shareId, name, subject, gradeKey, gradeKeyCustom, exams[{ from, to, perTerm, minutes }], writtenShare, agreements }`,
+  immer über `normalizeFsTemplate`. Verknüpfte Kurse (`profile.templateId`) bekommen die Werte per `fsApplyToCourse` kopiert (Notenschlüssel,
+  Zeile für ihren Jahrgang, Gewichtung) – beim Speichern der Vorlage und beim Import. Im Kurs-Dialog sind diese Felder dann gesperrt (`cpFsApplyToForm`).
+- Absprachen gehen über `fsPromptLine` ins KLASSENPROFIL (Nutzertext, wird gefiltert).
+- Teilen: Datei `{ kind: 'teachers-pet-fachschaftsvorlage', v: 1, school, template }` ohne lokale `id`, nie Kurse oder Namen.
+  Import mit gleicher `shareId` aktualisiert die Vorlage samt verknüpften Kursen; Schule wird nur übernommen, wenn noch keine eingetragen ist.
+
 ## KI (Claude und Gemini)
 
 - Zwei Anbieter, gewählt über das Modell in `AI_MODEL_OPTIONS` (`provider`). Alle Aufrufe laufen über
@@ -169,7 +186,7 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   `box-decoration-break: clone` (wiederholt sich auf jeder Seite). Im Druck nur `#aiAssistantModal` sichtbar,
   `.no-print` ausgeblendet.
 - Kastenrahmen (`.ws-block`) nur im Editor (gestrichelt), im Druck, in `.print-measure` und im Word-Export ohne Rahmen.
-- Gestaltung: Logo + „Teacher’s Pet“ im Kopf (`.ws-brand`), Fachsymbol (`subjectIconSvg`, `ensureWorksheetDecor`),
+- Gestaltung: Logo + „Teacher’s Pet“ im Kopf (`.ws-brand`, bei Tests ggf. Schullogo, siehe school.js), Fachsymbol (`subjectIconSvg`, `ensureWorksheetDecor`),
   Aufgabenkopf mit Nummernkreis, Typ-Symbol (`WS_TYPE_ICONS`) und Niveau-Sternen (`level`), Fuchs-Tipps und
   Lob-Fuchs (`.ws-fox`, Posen `icons/fox-*.png` aus Stans Grafik, `WS_FOX_POSES`, im Editor ✕ löschen, 🔄 Pose wechseln),
   Selbstcheck (`.ws-selfcheck`, an/aus wie Punkte), Schriftgröße `ws-fs-s|m|l|xl` (lokal gemerkt).

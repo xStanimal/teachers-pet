@@ -59,6 +59,7 @@
       <button class="btn btn-primary btn-sm" onclick="openCourseModal(false)">+ Neuer Kurs</button>
       <button class="btn btn-sm" onclick="openCourseModal(true, state.activeCourseId)">⚙️ Kurs &amp; Profil</button>
       <button class="btn btn-sm" onclick="openCurriculumModal(state.activeCourseId)">📚 Lehrplan &amp; Stoff</button>
+      <button class="btn btn-sm" onclick="openSchoolModal()" title="Schulname, Logo und gemeinsame Vorlagen der Fachschaft">🏫 Schule &amp; Fachschaft</button>
       <button class="btn btn-sm" onclick="openEpochalCalcModal()">🙋 Epochalnote aus Stunden berechnen</button>
     </div>
     <div style="display:flex; flex-wrap:wrap; gap:8px;" id="courseStats"></div>
@@ -154,8 +155,8 @@
         <div class="form-group"><label>Schulform</label><select id="cpSchoolTypeInput" class="form-control"></select></div>
       </div>
       <div class="form-row cp-row-3">
-        <div class="form-group"><label>Jahrgang</label><select id="cpGradeInput" class="form-control"></select></div>
-        <div class="form-group"><label>Fach</label><input type="text" id="cpSubjectInput" class="form-control" list="cpSubjectList" placeholder="z. B. Englisch" /><datalist id="cpSubjectList"></datalist></div>
+        <div class="form-group"><label>Jahrgang</label><select id="cpGradeInput" class="form-control" onchange="cpFsApplyToForm()"></select></div>
+        <div class="form-group"><label>Fach</label><input type="text" id="cpSubjectInput" class="form-control" list="cpSubjectList" placeholder="z. B. Englisch" onchange="cpFsSubjectChanged()" /><datalist id="cpSubjectList"></datalist></div>
         <div class="form-group"><label>Kursart</label><select id="cpCourseTypeInput" class="form-control"></select></div>
       </div>
       <div class="form-row">
@@ -167,8 +168,14 @@
 
     <fieldset class="cp-section">
       <legend>📊 Bewertung &amp; Klassenarbeiten</legend>
+      <div class="cp-fs-row">
+        <label for="cpFsSelect">🏫 Fachschaftsvorlage</label>
+        <select id="cpFsSelect" class="form-control" onchange="cpFsChanged()"></select>
+        <button type="button" id="cpFsManageBtn" class="btn btn-xs" onclick="openSchoolModal('fromCourse')">🏫 Vorlagen verwalten</button>
+      </div>
+      <div id="cpFsHint" class="hint cp-fs-hint" style="display:none;"></div>
       <div class="form-row">
-        <div class="form-group"><label>Notensystem</label><select id="courseScaleInput" class="form-control" onchange="cpUpdateGradeKeyState()"><option value="1-6">Noten 1–6 (inkl. +/-)</option><option value="0-15">Punkte 0–15</option></select></div>
+        <div class="form-group"><label>Notensystem</label><select id="courseScaleInput" class="form-control" onchange="cpFsApplyToForm()"><option value="1-6">Noten 1–6 (inkl. +/-)</option><option value="0-15">Punkte 0–15</option></select></div>
         <div class="form-group">
           <label>Notenschlüssel für Tests</label>
           <select id="cpGradeKeySelect" class="form-control" onchange="cpUpdateGradeKeyState()"></select>
@@ -784,6 +791,19 @@ grant select, insert, update, delete on table public.notenmanager_data to authen
   </div>
 </div>
 
+<div class="modal-backdrop" id="schoolModal">
+  <div class="modal modal-school">
+    <div class="modal-header"><h2>🏫 Schule &amp; Fachschaft</h2><button class="icon-btn" onclick="closeSchoolModal()">✕</button></div>
+    <h3 class="sch-h">Schule</h3>
+    <div id="schoolSection"></div>
+    <h3 class="sch-h">Fachschaftsvorlagen</h3>
+    <div id="fsSection"></div>
+    <div class="modal-footer"><button class="btn btn-primary" onclick="closeSchoolModal()">Fertig</button></div>
+  </div>
+  <input type="file" id="schoolLogoFile" accept="image/png,image/jpeg,image/webp,image/svg+xml,image/gif" style="display:none;" onchange="handleSchoolLogoUpload(this)" />
+  <input type="file" id="fsImportFile" accept=".json,application/json" style="display:none;" onchange="importFsTemplateFile(this)" />
+</div>
+
 <div class="modal-backdrop" id="supportModal">
   <div class="modal modal-support">
     <div class="modal-header"><h2 id="supportTitle">🧩 Förderhinweise</h2><button class="icon-btn" onclick="closeModal('supportModal')">✕</button></div>
@@ -858,6 +878,7 @@ grant select, insert, update, delete on table public.notenmanager_data to authen
 <script src="curriculum.js"></script>
 <script src="support.js"></script>
 <script src="schoolcal.js"></script>
+<script src="school.js"></script>
 <script src="app.js"></script>
 <script src="lessonplan.js"></script>
 <script src="quicktest.js"></script>
