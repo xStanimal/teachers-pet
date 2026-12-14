@@ -48,20 +48,31 @@ let showSolutions = true;
 let activeAiLessonId = null;
 let showPoints = false;
 
-const AI_DEFAULT_MODEL = 'gemini-4-hydrogen';
+const AI_DEFAULT_MODEL = 'gemini-4-hydrogen';          // ohne Claude-Schlüssel
+const AI_DEFAULT_CLAUDE_MODEL = 'claude-sonnet-5-5';     // sobald ein Claude-Schlüssel hinterlegt ist
 
+/* provider: 'anthropic' (Claude) oder 'gemini'; thinking: Denktiefe einstellbar */
 const AI_MODEL_OPTIONS = [
-  { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen (empfohlen)' },
-  { id: 'gemini-4-neon', label: 'Gemini 4 Neon (stärkste Stufe, ggf. Billing nötig)' },
-  { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash' },
-  { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite (schnell, nur einfache Aufgaben)' }
+  { id: 'claude-sonnet-5-5', provider: 'anthropic', thinking: true, label: 'Claude Sonnet 5.5 (empfohlen)' },
+  { id: 'claude-opus-5-5', provider: 'anthropic', thinking: true, label: 'Claude Opus 5.5 (stärker, etwa doppelt so teuer)' },
+  { id: 'gemini-4-hydrogen', provider: 'gemini', thinking: true, label: 'Gemini 4 Hydrogen' },
+  { id: 'gemini-4-neon', provider: 'gemini', thinking: true, label: 'Gemini 4 Neon (stärkste Stufe, ggf. Billing nötig)' },
+  { id: 'gemini-3.8-flash', provider: 'gemini', thinking: false, label: 'Gemini 3.8 Flash' },
+  { id: 'gemini-3.5-flash-lite', provider: 'gemini', thinking: false, label: 'Gemini 3.5 Flash-Lite (schnell, nur einfache Aufgaben)' }
 ];
+
+const AI_PROVIDER_NAMES = { anthropic: 'Claude', gemini: 'Gemini' };
 
 const AI_THINKING_OPTIONS = [
-  { id: 'medium', label: 'Mittel (schneller, günstiger)' },
-  { id: 'high', label: 'Hoch (Standard, beste Balance)' },
+  { id: 'medium', label: 'Mittel (schnell, günstig, reicht für die meisten Blätter)' },
+  { id: 'high', label: 'Hoch (gründlicher, für anspruchsvolle Aufgaben)' },
   { id: 'xhigh', label: 'Sehr hoch (langsam, nur wenn Hoch nicht reicht)' }
 ];
+const AI_THINKING_RANK = { low: 0, medium: 1, high: 2, xhigh: 3 };
+
+/* Wann hohe Denktiefe empfohlen wird: Aufgabentypen und Fächer (Kursname, Thema oder Auftrag) */
+const AI_HIGH_THINKING_TYPES = { exam: 'Klassenarbeit', full_lesson: 'ganze Stunde' };
+const AI_HIGH_THINKING_SUBJECTS = /mathe|mathematik|\bma\b|physik|chemie|biolog|\bbio\b|informatik|naturwiss|\bnawi\b|\bnw\b|technik|\bmint\b/i;
 
 const AI_BLOCK_TYPES = ['info', 'luecke', 'zuordnung', 'auswahl', 'freitext', 'fehlersuche', 'sonstige'];
 const AI_BLOCK_TYPE_LABELS = {
@@ -1903,33 +1914,18 @@ async function extractTextFromDocx(file) {
 
 async function extractTextFromImageViaGemini(file) {
   const aiCfg = getAiConfig();
-  if (!aiCfg.apiKey) {
-    throw new Error('Für das Auslesen abfotografierter Buchseiten bitte erst deinen Gemini API-Key hinterlegen (Button „🔑 API-Key“).');
+  const model = resolveAiModel(aiCfg);
+  if (!aiKeyFor(aiCfg, model)) {
+    throw new Error(`Für das Auslesen abfotografierter Buchseiten bitte erst deinen ${AI_PROVIDER_NAMES[aiProvider(model)]} API-Schlüssel hinterlegen (Button „🔑 KI-Einstellungen“).`);
   }
   const base64Jpeg = await resizeImageToBase64(file, 1400, 0.82);
-  const model = resolveAiModel(aiCfg);
-
-  const buildBody = (advanced, model) => {
-    const body = {
-      contents: [{
-        role: 'user',
-        parts: [
-          { text: 'Lies diese abfotografierte Schulbuchseite / Arbeitsblattseite vollständig und strukturiert als reinen Text aus (Überschriften, Infokästen, Vokabeln, Aufgabenstellungen). Gib nur den extrahierten Inhalt zurück, ohne Einleitung.' },
-          { inline_data: { mime_type: 'image/jpeg', data: base64Jpeg } }
-        ]
-      }]
-    };
-    // Abschreiben braucht kaum Nachdenken: niedrige Denktiefe spart Zeit und Kosten
-    if (advanced && aiSupportsThinkingLevel(model)) {
-      body.generationConfig = { thinkingConfig: { thinkingLevel: 'low' } };
-    }
-    return body;
-  };
-
-  const { resp, json, usedFallback } = await geminiGenerate(aiCfg.apiKey, model, buildBody, 120000, showToast);
-  if (!resp.ok) throw new Error(json.error?.message || 'Gemini Vision Fehler');
+  // Abschreiben braucht kaum Nachdenken: niedrige Denktiefe spart Zeit und Kosten
+  const { text, usedFallback } = await aiGenerate({
+    cfg: aiCfg, model, imageBase64: base64Jpeg, effort: 'low', timeoutMs: 120000, onStatus: showToast,
+    userText: 'Lies diese abfotografierte Schulbuchseite / Arbeitsblattseite vollständig und strukturiert als reinen Text aus (Überschriften, Infokästen, Vokabeln, Aufgabenstellungen). Gib nur den extrahierten Inhalt zurück, ohne Einleitung.'
+  });
   if (usedFallback) showToast(`⚠️ Text mit dem einfacheren Notfall-Modell ${aiModelLabel(AI_FALLBACK_MODEL)} ausgelesen – bitte kurz prüfen.`);
-  return geminiAnswerText(json);
+  return text;
 }
 
 function resizeImageToBase64(file, maxDim, quality) {
@@ -2256,21 +2252,57 @@ function getAiConfig() {
   try { return JSON.parse(localStorage.getItem(AI_CONFIG_KEY) || '{}'); } catch (e) { return {}; }
 }
 
+function aiModelOption(model) {
+  return AI_MODEL_OPTIONS.find(m => m.id === model) || null;
+}
+
+function aiProvider(model) {
+  return /^claude-/.test(model || '') ? 'anthropic' : 'gemini';
+}
+
+function aiKeyFor(cfg, model) {
+  return aiProvider(model) === 'anthropic' ? (cfg.anthropicKey || '') : (cfg.apiKey || '');
+}
+
 function resolveAiModel(cfg) {
-  return AI_MODEL_OPTIONS.some(m => m.id === (cfg || {}).model) ? cfg.model : AI_DEFAULT_MODEL;
+  cfg = cfg || {};
+  if (aiModelOption(cfg.model)) return cfg.model;
+  return cfg.anthropicKey && !cfg.apiKey ? AI_DEFAULT_CLAUDE_MODEL : AI_DEFAULT_MODEL;
+}
+
+/* Standard-Denktiefe: gespeicherter Wert, sonst Mittel bei Claude und Hoch bei Gemini */
+function resolveAiThinking(cfg, model) {
+  if (AI_THINKING_OPTIONS.some(o => o.id === (cfg || {}).thinking)) return cfg.thinking;
+  return aiProvider(model) === 'anthropic' ? 'medium' : 'high';
+}
+
+/* Prüft, ob für das Modell ein Schlüssel hinterlegt ist; sonst Einstellungen öffnen */
+function ensureAiKey(cfg, model) {
+  if (aiKeyFor(cfg, model)) return true;
+  openAiSettingsModal();
+  showToast(aiProvider(model) === 'anthropic'
+    ? 'Bitte zuerst deinen Claude API-Schlüssel (platform.claude.com) eintragen.'
+    : 'Bitte zuerst deinen Google AI Studio API-Key eintragen.');
+  return false;
 }
 
 function openAiSettingsModal() {
   const cfg = getAiConfig();
   document.getElementById('geminiApiKeyInput').value = cfg.apiKey || '';
+  document.getElementById('anthropicApiKeyInput').value = cfg.anthropicKey || '';
 
   const modelSel = document.getElementById('geminiModelSelect');
-  modelSel.innerHTML = AI_MODEL_OPTIONS.map(m => `<option value="${m.id}">${escapeHtml(m.label)}</option>`).join('');
-  modelSel.value = resolveAiModel(cfg);
+  modelSel.innerHTML = Object.keys(AI_PROVIDER_NAMES).map(p =>
+    `<optgroup label="${escapeHtml(AI_PROVIDER_NAMES[p])}">` +
+    AI_MODEL_OPTIONS.filter(m => m.provider === p).map(m => `<option value="${m.id}">${escapeHtml(m.label)}</option>`).join('') +
+    '</optgroup>'
+  ).join('');
+  const model = resolveAiModel(cfg);
+  modelSel.value = model;
 
   const thinkSel = document.getElementById('geminiThinkingSelect');
   thinkSel.innerHTML = AI_THINKING_OPTIONS.map(o => `<option value="${o.id}">${escapeHtml(o.label)}</option>`).join('');
-  thinkSel.value = AI_THINKING_OPTIONS.some(o => o.id === cfg.thinking) ? cfg.thinking : 'high';
+  thinkSel.value = resolveAiThinking(cfg, model);
 
   document.getElementById('aiProfileInput').value = cfg.profile || '';
   openModal('aiSettingsModal');
@@ -2278,12 +2310,86 @@ function openAiSettingsModal() {
 
 function saveAiSettings() {
   const apiKey = document.getElementById('geminiApiKeyInput').value.trim();
+  const anthropicKey = document.getElementById('anthropicApiKeyInput').value.trim();
   const model = document.getElementById('geminiModelSelect').value;
   const thinking = document.getElementById('geminiThinkingSelect').value;
   const profile = document.getElementById('aiProfileInput').value.trim();
-  localStorage.setItem(AI_CONFIG_KEY, JSON.stringify({ apiKey, model, thinking, profile }));
+  localStorage.setItem(AI_CONFIG_KEY, JSON.stringify({ apiKey, anthropicKey, model, thinking, profile }));
   closeModal('aiSettingsModal');
-  showToast('KI-Einstellungen lokal gespeichert.');
+  if (!aiKeyFor({ apiKey, anthropicKey }, model)) {
+    showToast(`Gespeichert. Für ${aiModelLabel(model)} fehlt noch der passende API-Schlüssel.`);
+  } else {
+    showToast('KI-Einstellungen lokal gespeichert.');
+  }
+  syncAiAssistantThinking();
+}
+
+/* ---------- Denktiefe im KI-Assistenten und Empfehlung „hoch“ ---------- */
+
+/* Gründe, warum hier hohe Denktiefe empfohlen wird (leer = keine Empfehlung) */
+function aiHighThinkingReasons() {
+  const reasons = [];
+  const type = document.getElementById('aiPresetType')?.value;
+  if (AI_HIGH_THINKING_TYPES[type]) reasons.push(AI_HIGH_THINKING_TYPES[type]);
+  const course = state.courses.find(c => c.id === document.getElementById('aiCourseSelect')?.value);
+  const topics = Array.from(document.querySelectorAll('.ai-ctx-cb:checked'))
+    .map(cb => state.lessons.find(l => l.id === cb.value)?.topic || '').join(' ');
+  const text = [course ? course.name : '', document.getElementById('aiCustomPrompt')?.value || '', topics].join(' ');
+  if (AI_HIGH_THINKING_SUBJECTS.test(text)) reasons.push('Mathe/Naturwissenschaften');
+  return reasons;
+}
+
+/* Beim Öffnen und nach dem Speichern der Einstellungen: Auswahl und Knopf an das Modell anpassen */
+function syncAiAssistantThinking() {
+  const sel = document.getElementById('aiThinkingSelect');
+  if (!sel) return;
+  const cfg = getAiConfig();
+  const model = resolveAiModel(cfg);
+  sel.innerHTML = AI_THINKING_OPTIONS.map(o => `<option value="${o.id}">${escapeHtml(o.label.replace(/\s*\(.*\)\s*$/, ''))}</option>`).join('');
+  sel.value = resolveAiThinking(cfg, model);
+  sel.disabled = !aiModelOption(model)?.thinking;
+  const btn = document.getElementById('aiGenerateBtn');
+  if (btn) btn.textContent = `✨ Mit ${aiModelLabel(model)} generieren`;
+  updateAiThinkingHint();
+}
+
+function updateAiThinkingHint() {
+  const sel = document.getElementById('aiThinkingSelect');
+  const hint = document.getElementById('aiThinkingHint');
+  if (!sel || !hint) return;
+  if (sel.disabled) {
+    hint.className = 'hint';
+    hint.textContent = 'Das gewählte Modell hat keine einstellbare Denktiefe.';
+    return;
+  }
+  const reasons = aiHighThinkingReasons();
+  if (!reasons.length) {
+    hint.className = 'hint';
+    hint.textContent = '„Mittel“ reicht für die meisten Arbeitsblätter und ist schneller und günstiger.';
+    return;
+  }
+  const why = reasons.join(', ');
+  if (AI_THINKING_RANK[sel.value] >= AI_THINKING_RANK.high) {
+    hint.className = 'hint ai-thinking-ok';
+    hint.textContent = `✓ Hohe Denktiefe ist gewählt, passend für: ${why}.`;
+  } else {
+    hint.className = 'hint ai-thinking-rec';
+    hint.innerHTML = `💡 <strong>Hohe Denktiefe empfohlen</strong> (${escapeHtml(why)}): Die KI rechnet und prüft Lösungen gründlicher. ` +
+      '<button type="button" class="btn btn-xs" onclick="setAiThinking(\'high\')">Auf Hoch stellen</button>';
+  }
+}
+
+function setAiThinking(level) {
+  const sel = document.getElementById('aiThinkingSelect');
+  sel.value = level;
+  updateAiThinkingHint();
+}
+
+/* Denktiefe für den aktuellen Auftrag (Auswahl im Assistenten, sonst Standard aus den Einstellungen) */
+function currentAiThinking(cfg, model) {
+  const sel = document.getElementById('aiThinkingSelect');
+  if (sel && !sel.disabled && AI_THINKING_OPTIONS.some(o => o.id === sel.value)) return sel.value;
+  return resolveAiThinking(cfg, model);
 }
 
 function openAiAssistantModal(preselectCourseId = null, preselectLessonId = null) {
@@ -2298,6 +2404,7 @@ function openAiAssistantModal(preselectCourseId = null, preselectLessonId = null
     createBlankWorksheet();
   }
   setPointsVisible(showPoints);
+  syncAiAssistantThinking();
   openModal('aiAssistantModal');
 }
 
@@ -2530,6 +2637,204 @@ function geminiAnswerText(json) {
   return parts.filter(p => !p.thought && typeof p.text === 'string').map(p => p.text).join('');
 }
 
+/* ---------- Claude (Anthropic Messages API) ----------
+   Direkter Aufruf aus dem Browser mit dem eigenen Schlüssel der Lehrkraft (nur lokal gespeichert).
+   Gestreamt, damit lange Antworten bei hoher Denktiefe nicht in eine Zeitüberschreitung laufen. */
+const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages';
+const ANTHROPIC_API_VERSION = '2026-10-21';
+const ANTHROPIC_FALLBACK_BETA = 'server-side-fallback-2026-07-01';
+const ANTHROPIC_MAX_TOKENS = 64000;
+const ANTHROPIC_IDLE_TIMEOUT_MS = 120000;   // Abbruch, wenn so lange gar nichts mehr ankommt
+
+/* Strukturierte Ausgaben verlangen additionalProperties:false an jedem Objekt */
+function claudeJsonSchema(schema) {
+  if (Array.isArray(schema)) return schema.map(claudeJsonSchema);
+  if (!schema || typeof schema !== 'object') return schema;
+  const out = {};
+  Object.keys(schema).forEach(k => { out[k] = claudeJsonSchema(schema[k]); });
+  if (out.type === 'object') out.additionalProperties = false;
+  return out;
+}
+
+function isClaudeOverloaded(status) {
+  return status === 429 || status === 500 || status === 503 || status === 529;
+}
+
+/* Ein gestreamter Aufruf; liefert { status, ok, error, stopReason, stopDetails, text } */
+async function claudeStream(apiKey, body, timeoutMs, onProgress) {
+  const controller = new AbortController();
+  let idleTimer = null;
+  const bumpIdle = () => {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => controller.abort(), ANTHROPIC_IDLE_TIMEOUT_MS);
+  };
+  const hardTimer = setTimeout(() => controller.abort(), timeoutMs);
+  bumpIdle();
+  const headers = {
+    'Content-Type': 'application/json',
+    'x-api-key': apiKey,
+    'anthropic-version': ANTHROPIC_API_VERSION,
+    // Nötig für Aufrufe direkt aus dem Browser (CORS); der Schlüssel gehört der Lehrkraft selbst
+    'anthropic-dangerous-direct-browser-access': 'true'
+  };
+  if (body.fallbacks) headers['anthropic-beta'] = ANTHROPIC_FALLBACK_BETA;
+  try {
+    const resp = await fetch(ANTHROPIC_API_URL, {
+      method: 'POST', headers, signal: controller.signal, body: JSON.stringify({ ...body, stream: true })
+    });
+    if (!resp.ok || !resp.body) {
+      const json = await resp.json().catch(() => ({}));
+      return { status: resp.status, ok: false, error: json.error?.message || `API-Fehler (${resp.status})` };
+    }
+
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+    const blocks = [];
+    let buffer = '', stopReason = null, stopDetails = null, streamError = null, lastReport = 0;
+    const report = (force) => {
+      if (!onProgress) return;
+      const now = Date.now();
+      if (!force && now - lastReport < 400) return;
+      lastReport = now;
+      const chars = blocks.reduce((n, b) => n + (b && b.type === 'text' ? b.text.length : 0), 0);
+      const last = blocks[blocks.length - 1];
+      onProgress(chars ? `✍️ Claude schreibt… (${chars.toLocaleString('de-DE')} Zeichen)`
+        : (last && last.type === 'thinking' ? '🧠 Claude denkt nach…' : '⏳ Claude liest den Kontext…'));
+    };
+    const handle = (data) => {
+      switch (data.type) {
+        case 'content_block_start':
+          blocks[data.index] = { type: data.content_block?.type, text: data.content_block?.text || '' };
+          report(true);
+          break;
+        case 'content_block_delta':
+          if (data.delta?.type === 'text_delta' && blocks[data.index]) {
+            blocks[data.index].text += data.delta.text;
+            report(false);
+          }
+          break;
+        case 'message_delta':
+          if (data.delta?.stop_reason) stopReason = data.delta.stop_reason;
+          if (data.delta?.stop_details) stopDetails = data.delta.stop_details;
+          break;
+        case 'error':
+          streamError = data.error || { message: 'Unbekannter Fehler im Datenstrom' };
+          break;
+      }
+    };
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bumpIdle();
+      buffer += decoder.decode(value, { stream: true });
+      let sep;
+      while ((sep = buffer.indexOf('\n\n')) !== -1) {
+        const evt = buffer.slice(0, sep);
+        buffer = buffer.slice(sep + 2);
+        const dataLine = evt.split('\n').filter(l => l.startsWith('data:')).map(l => l.slice(5).trim()).join('');
+        if (!dataLine) continue;
+        try { handle(JSON.parse(dataLine)); } catch (e) { /* unvollständige Zeile ignorieren */ }
+      }
+    }
+    if (streamError) {
+      const status = streamError.type === 'overloaded_error' ? 529 : (streamError.type === 'rate_limit_error' ? 429 : 500);
+      return { status, ok: false, error: streamError.message };
+    }
+    const text = blocks.filter(b => b && b.type === 'text').map(b => b.text).join('');
+    return { status: 200, ok: true, stopReason, stopDetails, text };
+  } finally {
+    clearTimeout(idleTimer);
+    clearTimeout(hardTimer);
+  }
+}
+
+/* Wie geminiGenerate: Wiederholung bei Überlastung, bei 400 einmal ohne Zusatzoptionen */
+async function claudeGenerate(apiKey, buildBody, timeoutMs, onStatus, onProgress) {
+  const sendWithRetry = async (body) => {
+    let r = await claudeStream(apiKey, body, timeoutMs, onProgress);
+    for (let i = 0; i < AI_RETRY_DELAYS_S.length && !r.ok && isClaudeOverloaded(r.status); i++) {
+      const sec = AI_RETRY_DELAYS_S[i];
+      if (onStatus) onStatus(`⏳ Claude ist ausgelastet, neuer Versuch in ${sec} s… (Versuch ${i + 2} von ${AI_RETRY_DELAYS_S.length + 1})`);
+      await new Promise(res => setTimeout(res, sec * 1000));
+      r = await claudeStream(apiKey, body, timeoutMs, onProgress);
+    }
+    return r;
+  };
+  let r = await sendWithRetry(buildBody(true));
+  if (!r.ok && r.status === 400) {
+    console.warn('Claude 400 mit Zusatzoptionen, Wiederholung ohne:', r.error);
+    const retry = await sendWithRetry(buildBody(false));
+    // Fehlermeldung des ersten Versuchs behalten, falls es ohne Zusatzoptionen genauso scheitert
+    r = retry.ok || retry.status !== 400 ? retry : r;
+  }
+  return r;
+}
+
+function claudeAnswerText(r) {
+  if (!r.ok) {
+    if (r.status === 401) throw new Error('Der Claude API-Schlüssel ist ungültig. Bitte in den KI-Einstellungen prüfen.');
+    if (r.status === 402 || /credit balance/i.test(r.error || '')) throw new Error('Das Guthaben im Claude-Konto ist aufgebraucht. Bitte auf platform.claude.com aufladen.');
+    throw new Error(r.error || `API-Fehler (${r.status})`);
+  }
+  if (r.stopReason === 'refusal') {
+    throw new Error('Claude hat diese Anfrage abgelehnt' + (r.stopDetails?.explanation ? `: ${r.stopDetails.explanation}` : '.') + ' Bitte den Auftrag umformulieren.');
+  }
+  if (r.stopReason === 'max_tokens') {
+    throw new Error('Die Antwort wurde abgeschnitten. Bitte Denktiefe verringern oder weniger Stunden als Kontext wählen.');
+  }
+  return r.text;
+}
+
+/* ---------- Gemeinsamer Einstieg für beide Anbieter ----------
+   opts: { cfg, model, system, userText, imageBase64 (JPEG), schema, effort, timeoutMs, onStatus, onProgress }
+   liefert { text, usedFallback } */
+async function aiGenerate(opts) {
+  const { cfg, model, system, userText, imageBase64, schema, effort, timeoutMs, onStatus, onProgress } = opts;
+  const apiKey = aiKeyFor(cfg, model);
+
+  if (aiProvider(model) === 'anthropic') {
+    const buildBody = (advanced) => {
+      const content = [];
+      if (imageBase64) content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: imageBase64 } });
+      content.push({ type: 'text', text: userText });
+      const body = {
+        model,
+        max_tokens: ANTHROPIC_MAX_TOKENS,
+        messages: [{ role: 'user', content }],
+        // Denken bleibt adaptiv (Standard); die Denktiefe steuert effort
+        output_config: { effort: effort || 'medium' }
+      };
+      // Systemanweisung ist lang und bei Arbeitsblatt + Grafik-Nachbesserung gleich: zwischenspeichern spart Kosten
+      if (system) body.system = [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }];
+      if (advanced) {
+        if (schema) body.output_config.format = { type: 'json_schema', schema: claudeJsonSchema(schema) };
+        body.fallbacks = 'default';   // bei einer Ablehnung serverseitig auf ein Ersatzmodell ausweichen
+      }
+      return body;
+    };
+    const r = await claudeGenerate(apiKey, buildBody, timeoutMs, onStatus, onProgress);
+    return { text: claudeAnswerText(r), usedFallback: false };
+  }
+
+  const buildBody = (advanced, m) => {
+    const parts = [{ text: userText }];
+    if (imageBase64) parts.push({ inline_data: { mime_type: 'image/jpeg', data: imageBase64 } });
+    const body = { contents: [{ role: 'user', parts }] };
+    if (system) body.systemInstruction = { parts: [{ text: system }] };
+    // Hinweis: temperature/top_p/top_k werden bei Gemini 4 nicht gesetzt (Server ignoriert sie bzw. meldet Fehler).
+    const generationConfig = schema ? { responseMimeType: 'application/json' } : {};
+    if (advanced) {
+      if (schema) generationConfig.responseJsonSchema = schema;
+      if (aiSupportsThinkingLevel(m)) generationConfig.thinkingConfig = { thinkingLevel: effort || 'high' };
+    }
+    if (Object.keys(generationConfig).length) body.generationConfig = generationConfig;
+    return body;
+  };
+  const { resp, json, usedFallback } = await geminiGenerate(apiKey, model, buildBody, timeoutMs, onStatus);
+  if (!resp.ok) throw new Error(json.error?.message || `API-Fehler (${resp.status})`);
+  return { text: geminiAnswerText(json), usedFallback };
+}
+
 function parseAiJson(rawText) {
   const cleaned = String(rawText || '').replace(/^\s*```json\s*/i, '').replace(/```\s*$/i, '').trim();
   try {
@@ -2541,46 +2846,28 @@ function parseAiJson(rawText) {
 
 async function runAiGeneration() {
   const aiCfg = getAiConfig();
-  if (!aiCfg.apiKey) {
-    openAiSettingsModal();
-    return showToast('Bitte zuerst deinen Google AI Studio API-Key eintragen.');
-  }
+  const model = resolveAiModel(aiCfg);
+  if (!ensureAiKey(aiCfg, model)) return;
+  const effort = currentAiThinking(aiCfg, model);
 
   const btn = document.getElementById('aiGenerateBtn');
   const status = document.getElementById('aiStatusBanner');
   btn.disabled = true;
   status.style.display = 'block';
-  status.textContent = '⏳ Gemini wertet deine Stunden, Buchseiten und Materialien aus und baut das Arbeitsblatt...';
+  status.textContent = `⏳ ${aiModelLabel(model)} wertet deine Stunden, Buchseiten und Materialien aus und baut das Arbeitsblatt...`;
+  const setStatus = (msg) => { status.textContent = msg; };
 
   const { systemInstruction, contextText, course, type } = buildAiPromptPayload();
-  const model = resolveAiModel(aiCfg);
-
-  const buildBody = (advanced, model) => {
-    // Hinweis: temperature/top_p/top_k werden bei Gemini 4 nicht gesetzt (Server ignoriert sie bzw. meldet Fehler).
-    const generationConfig = { responseMimeType: 'application/json' };
-    if (advanced) {
-      generationConfig.responseJsonSchema = AI_WORKSHEET_SCHEMA;
-      if (aiSupportsThinkingLevel(model)) {
-        generationConfig.thinkingConfig = { thinkingLevel: aiCfg.thinking || 'high' };
-      }
-    }
-    return {
-      systemInstruction: { parts: [{ text: systemInstruction }] },
-      contents: [{ role: 'user', parts: [{ text: contextText }] }],
-      generationConfig
-    };
-  };
 
   try {
-    const { resp, json, usedFallback } = await geminiGenerate(
-      aiCfg.apiKey, model, buildBody, 300000, (msg) => { status.textContent = msg; }
-    );
-    if (!resp.ok) throw new Error(json.error?.message || `API-Fehler (${resp.status})`);
-
-    const parsed = parseAiJson(geminiAnswerText(json));
+    const { text, usedFallback } = await aiGenerate({
+      cfg: aiCfg, model, system: systemInstruction, userText: contextText, schema: AI_WORKSHEET_SCHEMA,
+      effort, timeoutMs: aiProvider(model) === 'anthropic' ? 900000 : 300000, onStatus: setStatus, onProgress: setStatus
+    });
+    const parsed = parseAiJson(text);
     await ensureFigureAssets((parsed.blocks || []).map(b => b && b.figure && b.figure.kind));
     const { totalMinutes } = renderGeneratedSheetInEditor(parsed, course, type);
-    const repair = await repairProblemFigures(aiCfg, model, systemInstruction, (msg) => { status.textContent = msg; });
+    const repair = await repairProblemFigures(aiCfg, model, effort, systemInstruction, setStatus);
 
     const pages = estimateWorksheetPages();
     const target = getAiDurationMinutes();
@@ -2594,7 +2881,7 @@ async function runAiGeneration() {
     status.textContent = fallbackNote + info + repairNote + ' Du kannst jetzt direkt im Blatt klicken und alles anpassen.' + note;
   } catch (err) {
     const msg = err.name === 'AbortError'
-      ? 'Zeitüberschreitung (5 Minuten). Bitte erneut versuchen oder die Denktiefe senken.'
+      ? 'Zeitüberschreitung, die KI hat zu lange nicht geantwortet. Bitte erneut versuchen oder die Denktiefe senken.'
       : (err.message || err);
     status.textContent = '❌ Fehler: ' + msg;
   } finally {
@@ -2617,7 +2904,7 @@ function worksheetBlockText(block) {
 }
 
 /* tasks: [{ el, problem, wish }] → ersetzt die Grafiken; liefert Anzahl erfolgreich ersetzter */
-async function aiRewriteFigures(aiCfg, model, systemInstruction, tasks, onStatus) {
+async function aiRewriteFigures(aiCfg, model, effort, systemInstruction, tasks, onStatus) {
   const items = tasks.map((t, i) => {
     const data = readFigureData(t.el) || {};
     const block = t.el.closest('.ws-block');
@@ -2640,21 +2927,11 @@ async function aiRewriteFigures(aiCfg, model, systemInstruction, tasks, onStatus
     required: ['figures']
   };
   const prompt = `Überarbeite die folgenden Grafiken eines Arbeitsblatts. Behebe die genannten Probleme bzw. setze den Wunsch der Lehrkraft um. Halte dich exakt an die Datenformate aus den Regeln (Abschnitt GRAFIKEN). Wähle einen anderen kind, wenn der bisherige nicht passt. Antworte als JSON {"figures":[{"index":…,"figure":{kind,size,caption,specJson}}]}.\n\n${JSON.stringify(items, null, 1)}`;
-  const buildBody = (advanced, m) => {
-    const generationConfig = { responseMimeType: 'application/json' };
-    if (advanced) {
-      generationConfig.responseJsonSchema = schema;
-      if (aiSupportsThinkingLevel(m)) generationConfig.thinkingConfig = { thinkingLevel: aiCfg.thinking || 'high' };
-    }
-    return {
-      systemInstruction: { parts: [{ text: systemInstruction }] },
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      generationConfig
-    };
-  };
-  const { resp, json } = await geminiGenerate(aiCfg.apiKey, model, buildBody, 180000, onStatus);
-  if (!resp.ok) throw new Error(json.error?.message || `API-Fehler (${resp.status})`);
-  const parsed = parseAiJson(geminiAnswerText(json));
+  const { text } = await aiGenerate({
+    cfg: aiCfg, model, system: systemInstruction, userText: prompt, schema,
+    effort, timeoutMs: aiProvider(model) === 'anthropic' ? 600000 : 180000, onStatus
+  });
+  const parsed = parseAiJson(text);
   const results = Array.isArray(parsed.figures) ? parsed.figures : [];
   await ensureFigureAssets(results.map(r => r && r.figure && r.figure.kind));
   let fixed = 0;
@@ -2671,7 +2948,7 @@ async function aiRewriteFigures(aiCfg, model, systemInstruction, tasks, onStatus
 }
 
 /* Nach dem Generieren: Grafiken mit Fehlern oder Layoutwarnungen einmal von der KI nachbessern lassen */
-async function repairProblemFigures(aiCfg, model, systemInstruction, onStatus) {
+async function repairProblemFigures(aiCfg, model, effort, systemInstruction, onStatus) {
   const tasks = [];
   document.querySelectorAll('#wsBlocksContainer figure.ws-figure').forEach(el => {
     if (el.classList.contains('ws-figure-loading')) return;
@@ -2684,7 +2961,7 @@ async function repairProblemFigures(aiCfg, model, systemInstruction, onStatus) {
   if (!tasks.length) return { tried: 0, fixed: 0 };
   if (onStatus) onStatus(`🛠️ ${tasks.length} Grafik(en) mit Problemen – die KI bessert sie nach…`);
   try {
-    const fixed = await aiRewriteFigures(aiCfg, model, systemInstruction, tasks, onStatus);
+    const fixed = await aiRewriteFigures(aiCfg, model, effort, systemInstruction, tasks, onStatus);
     return { tried: tasks.length, fixed };
   } catch (e) {
     console.warn('Nachbesserung fehlgeschlagen:', e);
@@ -2696,10 +2973,8 @@ async function repairProblemFigures(aiCfg, model, systemInstruction, onStatus) {
 async function regenerateFigureWithAi(btn) {
   const el = btn.closest('figure.ws-figure');
   const aiCfg = getAiConfig();
-  if (!aiCfg.apiKey) {
-    openAiSettingsModal();
-    return showToast('Bitte zuerst deinen Google AI Studio API-Key eintragen.');
-  }
+  const model = resolveAiModel(aiCfg);
+  if (!ensureAiKey(aiCfg, model)) return;
   const wish = prompt('Was soll an der Grafik anders werden?\n(z. B. „mehr Lücken", „als Karte statt Schaubild", „Werte von 2023") – leer lassen für eine neue Variante');
   if (wish === null) return;
   const { systemInstruction } = buildAiPromptPayload();
@@ -2707,7 +2982,7 @@ async function regenerateFigureWithAi(btn) {
   const old = btn.textContent;
   btn.textContent = '⏳';
   try {
-    const n = await aiRewriteFigures(aiCfg, resolveAiModel(aiCfg), systemInstruction,
+    const n = await aiRewriteFigures(aiCfg, model, currentAiThinking(aiCfg, model), systemInstruction,
       [{ el, wish: wish.trim() || 'Erstelle eine neue, gut passende Variante dieser Grafik.' }], null);
     showToast(n ? 'Grafik aktualisiert.' : 'Die KI hat keine verwendbare Grafik geliefert – bitte erneut versuchen.');
   } catch (e) {
