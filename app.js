@@ -3246,8 +3246,18 @@ function subjectIconSvg(courseName) {
   return `<svg ${WS_SVG_ATTRS}>${hit ? hit[1] : WS_DEFAULT_SUBJECT_ICON}</svg>`;
 }
 
-const WS_FOX_SRC = 'icons/fox-head.png';
-const WS_LOGO_SRC = 'icons/icon-192.png';
+const WS_LOGO_SRC = 'icons/logo-head.png';
+
+/* Fuchs-Posen (aus Stans Grafik freigestellt). Reihenfolge = Reihenfolge beim Durchschalten mit 🔄 */
+const WS_FOX_POSES = {
+  gluehbirne: 'Idee / Tipp', daumen: 'Lob', klemmbrett: 'Checkliste', zeigestock: 'Erklären',
+  buch: 'Lesen', bleistift: 'Schreiben', buecher: 'Lernen', tafel: 'Präsentieren'
+};
+const WS_FOX_DEFAULT_POSE = 'gluehbirne';
+
+function foxPoseSrc(pose) {
+  return `icons/fox-${WS_FOX_POSES[pose] ? pose : WS_FOX_DEFAULT_POSE}.png`;
+}
 
 /* Kopfgrafik und Logo ergänzen (auch für ältere gespeicherte Blätter) */
 function ensureWorksheetDecor() {
@@ -3265,6 +3275,20 @@ function ensureWorksheetDecor() {
   }
   const subject = document.getElementById('wsHeaderSubject');
   art.innerHTML = subjectIconSvg(subject ? subject.textContent : '');
+  const brandImg = head.querySelector('.ws-brand img');
+  if (brandImg && brandImg.getAttribute('src') !== WS_LOGO_SRC) brandImg.setAttribute('src', WS_LOGO_SRC);
+  // ältere Blätter: alten Fuchskopf durch die passende Pose ersetzen, Wechsel-Knopf ergänzen
+  sheet.querySelectorAll('.ws-fox').forEach(fox => {
+    const img = fox.querySelector(':scope > img');
+    if (img && /fox-head\.png$/.test(img.getAttribute('src') || '')) {
+      const pose = fox.classList.contains('ws-fox-end') ? 'daumen' : WS_FOX_DEFAULT_POSE;
+      img.setAttribute('src', foxPoseSrc(pose));
+      fox.dataset.pose = pose;
+    }
+    if (!fox.querySelector('.ws-fox-pose')) {
+      fox.querySelector('.ws-fox-del')?.insertAdjacentHTML('afterend', WS_FOX_POSE_BTN);
+    }
+  });
   if (!head.querySelector('.ws-brand')) {
     const brand = document.createElement('div');
     brand.className = 'ws-brand';
@@ -3281,13 +3305,26 @@ function ensureWorksheetDecor() {
   });
 }
 
-/* Fuchs-Element (Tipp oder Lob), im Editor mit ✕ einzeln löschbar */
-function foxHtml(innerHtml, extraClass = '') {
-  return `<div class="ws-fox ${extraClass}" contenteditable="false"><button type="button" class="ws-fox-del no-print" onclick="removeFox(this)" title="Fuchs entfernen">✕</button><img src="${WS_FOX_SRC}" alt="" /><div class="ws-fox-bubble" contenteditable="true">${innerHtml}</div></div>`;
+/* Fuchs-Element (Tipp, Lob, Selbstcheck), im Editor mit ✕ einzeln löschbar und mit 🔄 Pose wechseln */
+const WS_FOX_POSE_BTN = '<button type="button" class="ws-fox-pose no-print" onclick="cycleFoxPose(this)" title="Andere Fuchs-Pose">🔄</button>';
+
+function foxHtml(innerHtml, extraClass = '', pose = WS_FOX_DEFAULT_POSE) {
+  const bubble = innerHtml === null ? '' : `<div class="ws-fox-bubble" contenteditable="true">${innerHtml}</div>`;
+  return `<div class="ws-fox ${extraClass}" data-pose="${pose}" contenteditable="false"><button type="button" class="ws-fox-del no-print" onclick="removeFox(this)" title="Fuchs entfernen">✕</button>${WS_FOX_POSE_BTN}<img src="${foxPoseSrc(pose)}" alt="" />${bubble}</div>`;
 }
 
 function foxTipHtml(text) {
-  return foxHtml(`<b>Tipp:</b> ${escapeHtml(text)}`, 'ws-fox-tip');
+  return foxHtml(`<b>Tipp:</b> ${escapeHtml(text)}`, 'ws-fox-tip', 'gluehbirne');
+}
+
+function cycleFoxPose(btn) {
+  const fox = btn.closest('.ws-fox');
+  const poses = Object.keys(WS_FOX_POSES);
+  const next = poses[(poses.indexOf(fox.dataset.pose) + 1) % poses.length];
+  fox.dataset.pose = next;
+  const img = fox.querySelector(':scope > img');
+  if (img) img.setAttribute('src', foxPoseSrc(next));
+  btn.title = `Andere Fuchs-Pose (jetzt: ${WS_FOX_POSES[next]})`;
 }
 
 function removeFox(btn) {
@@ -3337,14 +3374,17 @@ function appendWorksheetClosing(selfCheckItems) {
         <div style="display:flex; gap:4px;"><button type="button" class="btn btn-xs" onclick="addSelfCheckRow(this)">+ Zeile</button></div></div>
       <div class="ws-block-body ws-selfcheck-body">
         <div class="ws-task-head">${wsIcon('selfcheck')}<strong contenteditable="true">Selbstcheck: Das kann ich schon</strong></div>
-        <table><thead><tr><th></th><th>gut</th><th>geht so</th><th>noch nicht</th></tr></thead>
-        <tbody>${items.map(selfCheckRowHtml).join('')}</tbody></table>
+        <div class="ws-selfcheck-row">
+          <table><thead><tr><th></th><th>gut</th><th>geht so</th><th>noch nicht</th></tr></thead>
+          <tbody>${items.map(selfCheckRowHtml).join('')}</tbody></table>
+          ${foxHtml(null, 'ws-fox-check', 'klemmbrett')}
+        </div>
       </div>`;
     container.appendChild(check);
   }
   const end = document.createElement('div');
   end.className = 'ws-block ws-deco ws-end';
-  end.innerHTML = foxHtml('Super gemacht!', 'ws-fox-end');
+  end.innerHTML = foxHtml('Super gemacht!', 'ws-fox-end', 'daumen');
   container.appendChild(end);
 }
 
@@ -3697,8 +3737,8 @@ function downloadWorksheetDoc(title, content, withPoints, withSolutions) {
   tpl.content.querySelectorAll('img[src]').forEach(img => {
     img.setAttribute('src', new URL(img.getAttribute('src'), location.href).href);
     if (img.closest('.ws-brand')) { img.width = 48; img.height = 48; }
-    else if (img.closest('.ws-fox-end')) { img.width = 56; img.height = 56; }
-    else { img.width = 40; img.height = 40; }
+    else if (img.closest('.ws-fox-end')) { img.width = 80; img.height = 80; }
+    else { img.width = 64; img.height = 64; }
   });
   tpl.content.querySelectorAll('.ws-head-art, .ws-type-ico').forEach(el => el.remove());
   // Word zeigt kein eingebettetes SVG: Gesichter im Selbstcheck als Zeichen
@@ -3708,7 +3748,7 @@ function downloadWorksheetDoc(title, content, withPoints, withSolutions) {
   const docHtml = `
     <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
     <head><meta charset='utf-8'><title>${escapeHtml(title)}</title>
-    <style>body{font-family:Arial,sans-serif; font-size:11pt;} .ws-block{margin-bottom:16px;} .no-print{display:none;} .writing-line{border-bottom:1px solid #555; height:28px;} .blank-inline{border-bottom:1px solid #111;} .ws-task-head{border-bottom:1px solid #8fd3dc; color:#036b78; font-weight:bold; margin-bottom:6px;} .ws-num{background:#0491a3; color:#fff; padding:0 6px; font-weight:bold;} .ws-level{color:#e8592a;} .ws-ex{color:#036b78; font-style:italic;} .ws-block[data-type="info"]{background:#e7f6f8; padding:8px;} .ws-fox-bubble{border:1px solid #f26b38; padding:4px 8px;} .ws-selfcheck td{border-bottom:1px solid #ddd; padding:4px;} .ws-brand span{font-size:8pt; color:#036b78; font-weight:bold;}${withPoints ? '' : ' .ws-points{display:none;}'}${withSolutions ? '' : ' .ws-solution-box{display:none;}'}</style>
+    <style>body{font-family:Arial,sans-serif; font-size:11pt;} .ws-block{margin-bottom:16px;} .no-print{display:none;} .writing-line{border-bottom:1px solid #555; height:28px;} .blank-inline{border-bottom:1px solid #111;} .ws-task-head{border-bottom:1px solid #8cc9d3; color:#08606f; font-weight:bold; margin-bottom:6px;} .ws-num{background:#0c7f92; color:#fff; padding:0 6px; font-weight:bold;} .ws-level{color:#e8592a;} .ws-ex{color:#08606f; font-style:italic;} .ws-block[data-type="info"]{background:#e6f3f5; padding:8px;} .ws-fox-bubble{border:1px solid #f26b38; padding:4px 8px;} .ws-selfcheck td{border-bottom:1px solid #ddd; padding:4px;} .ws-brand span{font-size:8pt; color:#08606f; font-weight:bold;}${withPoints ? '' : ' .ws-points{display:none;}'}${withSolutions ? '' : ' .ws-solution-box{display:none;}'}</style>
     </head><body>${tpl.innerHTML}</body></html>
   `;
   const blob = new Blob(['\ufeff', docHtml], { type: 'application/msword' });

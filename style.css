@@ -67,7 +67,7 @@ header {
 
 .brand-logo {
   display: block;
-  background: #0491a3;
+  background: #0c7f92;
   object-fit: cover;
 }
 
@@ -1085,14 +1085,14 @@ th .blank-inline {
 .a4-sheet.ws-fs-xl { --ws-fs: 18px; }
 
 .a4-sheet.ws-color {
-  --ws-accent: #0491a3;
-  --ws-accent-ink: #036b78;
-  --ws-accent-soft: #e7f6f8;
-  --ws-accent-line: #8fd3dc;
-  --ws-info-bg: #e7f6f8;
+  --ws-accent: #0c7f92;
+  --ws-accent-ink: #08606f;
+  --ws-accent-soft: #e6f3f5;
+  --ws-accent-line: #8cc9d3;
+  --ws-info-bg: #e6f3f5;
   --ws-tip-line: #f26b38;
   --ws-warm: #e8592a;
-  --ws-ex: #036b78;
+  --ws-ex: #08606f;
   --ws-star: #e8592a;
 }
 
@@ -1166,8 +1166,8 @@ th .blank-inline {
 }
 
 .a4-sheet .ws-brand img {
-  width: 13mm;
-  height: 13mm;
+  width: 14mm;
+  height: 14mm;
   border-radius: 22%;
   display: block;
 }
@@ -1176,7 +1176,7 @@ th .blank-inline {
   font-size: 8.5px;
   font-weight: 800;
   letter-spacing: 0.02em;
-  color: #036b78;
+  color: #08606f;
   white-space: nowrap;
 }
 
@@ -1371,9 +1371,10 @@ th .blank-inline {
 }
 
 .a4-sheet .ws-fox > img {
-  width: 11mm;
-  height: 11mm;
+  width: 17mm;
+  height: 17mm;
   flex: 0 0 auto;
+  object-fit: contain;
 }
 
 .a4-sheet .ws-fox-bubble {
@@ -1410,8 +1411,28 @@ th .blank-inline {
 }
 
 .a4-sheet .ws-fox-end > img {
-  width: 15mm;
-  height: 15mm;
+  width: 24mm;
+  height: 24mm;
+}
+
+/* Selbstcheck: Tabelle links, Fuchs mit Klemmbrett rechts */
+.a4-sheet .ws-selfcheck-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.a4-sheet .ws-selfcheck-row > table {
+  flex: 1;
+}
+
+.a4-sheet .ws-fox-check {
+  margin: 0;
+}
+
+.a4-sheet .ws-fox-check > img {
+  width: 22mm;
+  height: 22mm;
 }
 
 .a4-sheet .ws-fox-end .ws-fox-bubble {
@@ -1447,8 +1468,27 @@ th .blank-inline {
   transition: opacity 0.15s;
 }
 
+.a4-sheet .ws-fox-pose {
+  position: absolute;
+  top: 14px;
+  left: -6px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  font-size: 9px;
+  line-height: 16px;
+  padding: 0;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
 .a4-sheet .ws-fox:hover .ws-fox-del,
-.a4-sheet .ws-fox-del:focus {
+.a4-sheet .ws-fox-del:focus,
+.a4-sheet .ws-fox:hover .ws-fox-pose,
+.a4-sheet .ws-fox-pose:focus {
   opacity: 1;
 }
 
@@ -1546,7 +1586,8 @@ th .blank-inline {
     border-radius: 10px !important;
   }
 
-  .a4-sheet .ws-fox-del {
+  .a4-sheet .ws-fox-del,
+  .a4-sheet .ws-fox-pose {
     display: none !important;
   }
 
@@ -1720,7 +1761,7 @@ th .blank-inline {
 .ws-color .ws-figure-svg .fig-period { fill: #e0e7ff; stroke: #6366f1; }
 .ws-color .ws-figure-svg .fig-event-dot { fill: #4338ca; }
 .ws-color .ws-figure-svg .fig-event-box { stroke: #a5b4fc; }
-.ws-color .ws-figure-svg .fig-node { stroke: #0491a3; }
+.ws-color .ws-figure-svg .fig-node { stroke: #0c7f92; }
 .ws-color .ws-figure-svg .fig-node-em { fill: #e0e7ff; stroke: #3730a3; }
 .ws-color .ws-figure-svg .fig-node.fig-g1 { fill: #dbeafe; }
 .ws-color .ws-figure-svg .fig-node.fig-g2 { fill: #dcfce7; }
@@ -1739,10 +1780,10 @@ th .blank-inline {
 .ws-figure-svg .fig-match-ex { stroke-width: 2.2; }
 .ws-figure-svg .fig-match-ex-tag { fill: #111827; font-style: italic; stroke: #fff; stroke-width: 4px; paint-order: stroke; }
 .ws-color .ws-figure-svg .fig-match-ex-line,
-.ws-color .ws-figure-svg .fig-match-dot { stroke: #036b78; }
-.ws-color .ws-figure-svg .fig-match-dot { fill: #036b78; }
-.ws-color .ws-figure-svg .fig-match-ex-tag { fill: #036b78; }
-.ws-color .ws-figure-svg .fig-match-ex { fill: #e7f6f8; }
+.ws-color .ws-figure-svg .fig-match-dot { stroke: #08606f; }
+.ws-color .ws-figure-svg .fig-match-dot { fill: #08606f; }
+.ws-color .ws-figure-svg .fig-match-ex-tag { fill: #08606f; }
+.ws-color .ws-figure-svg .fig-match-ex { fill: #e6f3f5; }
 
 /* Bearbeiten-Dialog für Grafiken */
 .fig-field-row {
