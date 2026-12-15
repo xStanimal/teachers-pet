@@ -3013,3 +3013,81 @@ body.has-storage-warning .toast { bottom: 110px; }
   .sch-grid { grid-template-columns: 1fr; }
   .fs-card { flex-direction: column; }
 }
+
+/* ==================== Rückblick pro Klasse (review.js) ==================== */
+#reviewModal { z-index: 55; }
+.modal-review { max-width: 1000px; position: relative; }
+.rv-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-bottom: 12px; }
+.rv-controls label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; font-weight: 700; color: var(--muted); }
+.rv-controls .form-control { padding: 5px 9px; font-size: 13px; min-width: 150px; }
+.rv-range-text { font-size: 13px; color: #334155; padding-bottom: 7px; }
+.rv-sheet { color: #191919; font-size: 13.5px; }
+.rv-head { display: flex; justify-content: space-between; gap: 16px; border-bottom: 3px solid #0c7f92; padding-bottom: 8px; margin-bottom: 12px; }
+.rv-head h2 { margin: 2px 0 3px; font-size: 22px; }
+.rv-kicker { font-size: 11.5px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #0c7f92; }
+.rv-sub { font-size: 12.5px; color: #666666; }
+.rv-made { font-size: 11px; color: #666666; text-align: right; white-space: nowrap; }
+.rv-back { margin: -4px 0 8px; font-size: 13px; }
+.rv-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
+.rv-tile { border: 1px solid rgba(11, 11, 11, 0.10); border-radius: 10px; padding: 8px 11px; background: #fff; }
+.rv-tile span { display: block; font-size: 12px; color: #666666; }
+.rv-tile strong { display: block; font-size: 22px; font-weight: 600; margin: 2px 0; }
+.rv-tile small { font-size: 11.5px; color: #666666; }
+.rv-tile-risk { border-color: #dc3c3d; }
+.rv-alert { border-left: 4px solid #dc3c3d; background: #fdf0f0; padding: 7px 10px; border-radius: 6px; margin-bottom: 10px; font-size: 13px; }
+.rv-flag { font-size: 11.5px; color: #b42324; font-weight: 700; white-space: nowrap; }
+.rv-charts { display: grid; grid-template-columns: 2fr 1fr; gap: 14px; }
+.rv-sheet h3 { font-size: 14.5px; margin: 14px 0 6px; color: #08606f; }
+.rv-chart { position: relative; }
+.rv-svg { width: 100%; height: auto; display: block; overflow: visible; }
+.rv-tick { font-size: 11px; fill: #666666; font-variant-numeric: tabular-nums; }
+.rv-val { font-size: 12px; font-weight: 700; fill: #191919; }
+.rv-hit { cursor: default; outline: none; }
+.rv-hit:hover path, .rv-hit:focus path { opacity: 0.8; }
+.rv-hit:focus circle:last-of-type { stroke: #191919; }
+.rv-legend { display: flex; gap: 14px; font-size: 12px; color: #666666; margin-bottom: 4px; }
+.rv-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.rv-legend i { display: inline-block; width: 14px; height: 2px; border-radius: 2px; }
+.rv-tip {
+  display: none; position: absolute; transform: translate(-50%, -100%); pointer-events: none; z-index: 5;
+  background: #fff; border: 1px solid rgba(11, 11, 11, 0.12); border-radius: 8px; padding: 5px 9px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12); font-size: 12px; white-space: nowrap;
+}
+.rv-tip strong { display: block; font-size: 14px; color: #191919; }
+.rv-tip span { color: #666666; }
+.rv-table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-bottom: 4px; }
+.rv-table th { text-align: left; font-size: 11.5px; color: #666666; font-weight: 700; border-bottom: 1px solid #c2c2c2; padding: 4px 6px; white-space: normal; }
+.rv-table td { border-bottom: 1px solid #e7e7e7; padding: 4px 6px; white-space: normal; text-align: left; font-variant-numeric: tabular-nums; vertical-align: top; }
+.rv-table .rv-dist { color: #666666; font-size: 11.5px; }
+.rv-table tr.rv-risk td { background: #fdf6f6; }
+.rv-table tr.rv-missing td { color: #9a3412; }
+.rv-name { color: inherit; font-weight: 600; text-decoration: none; border-bottom: 1px dotted #94a3b8; }
+.rv-unit { margin-bottom: 8px; break-inside: avoid; }
+.rv-unit-head { display: flex; justify-content: space-between; gap: 10px; border-bottom: 1px solid #e7e7e7; padding-bottom: 2px; }
+.rv-unit-head span { font-size: 12px; color: #666666; }
+.rv-topics { list-style: none; margin: 4px 0 0; padding: 0; columns: 2; column-gap: 22px; font-size: 12.5px; }
+.rv-topics li { break-inside: avoid; margin-bottom: 2px; }
+.rv-date { display: inline-block; min-width: 44px; color: #666666; font-variant-numeric: tabular-nums; }
+.rv-tags { color: #666666; font-size: 11.5px; }
+.rv-note { font-size: 11.5px; color: #666666; margin: 4px 0 0; }
+.rv-empty { color: #666666; font-size: 12.5px; }
+.rv-support { margin-top: 10px; background: #fff7ed; border: 1px solid #fed7aa; border-radius: 8px; padding: 7px 10px; font-size: 12.5px; }
+@media (max-width: 760px) {
+  .rv-tiles { grid-template-columns: repeat(2, 1fr); }
+  .rv-charts { grid-template-columns: 1fr; }
+  .rv-topics { columns: 1; }
+}
+@media print {
+  body.rv-print > #reviewModal {
+    display: block !important; position: static !important; inset: auto !important; background: none !important; padding: 0 !important;
+  }
+  body.rv-print > #aiAssistantModal { display: none !important; }
+  body.rv-print #reviewModal .modal {
+    max-width: none !important; width: 100% !important; max-height: none !important; overflow: visible !important;
+    box-shadow: none !important; border-radius: 0 !important; padding: 0 !important;
+  }
+  body.rv-print .rv-sheet { padding: 12mm; -webkit-box-decoration-break: clone; box-decoration-break: clone; font-size: 10.5pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body.rv-print .rv-tile { break-inside: avoid; }
+  body.rv-print .rv-charts, body.rv-print .rv-table tr { break-inside: avoid; }
+  body.rv-print .rv-sheet h3 { break-after: avoid; }
+}

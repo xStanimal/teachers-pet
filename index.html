@@ -59,6 +59,7 @@
       <button class="btn btn-primary btn-sm" onclick="openCourseModal(false)">+ Neuer Kurs</button>
       <button class="btn btn-sm" onclick="openCourseModal(true, state.activeCourseId)">⚙️ Kurs &amp; Profil</button>
       <button class="btn btn-sm" onclick="openCurriculumModal(state.activeCourseId)">📚 Lehrplan &amp; Stoff</button>
+      <button class="btn btn-sm" onclick="openReviewModal(state.activeCourseId)" title="Was wurde behandelt, welche Noten gab es: für Elterngespräche und Zeugnisse">📈 Rückblick</button>
       <button class="btn btn-sm" onclick="openSchoolModal()" title="Schulname, Logo und gemeinsame Vorlagen der Fachschaft">🏫 Schule &amp; Fachschaft</button>
       <button class="btn btn-sm" onclick="openEpochalCalcModal()">🙋 Epochalnote aus Stunden berechnen</button>
     </div>
@@ -791,6 +792,20 @@ grant select, insert, update, delete on table public.notenmanager_data to authen
   </div>
 </div>
 
+<div class="modal-backdrop" id="reviewModal">
+  <div class="modal modal-review">
+    <div class="modal-header no-print"><h2>📈 Rückblick</h2><button class="icon-btn" onclick="closeModal('reviewModal')">✕</button></div>
+    <div id="rvControls" class="rv-controls no-print"></div>
+    <div id="rvSheet" class="rv-sheet"></div>
+    <div id="rvTip" class="rv-tip no-print" role="tooltip"></div>
+    <div class="modal-footer no-print">
+      <span class="hint" style="margin-right:auto;">Wird nur hier auf dem Gerät berechnet, nichts davon geht an die KI.</span>
+      <button class="btn" onclick="printReview()">🖨️ Drucken</button>
+      <button class="btn btn-primary" onclick="closeModal('reviewModal')">Fertig</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-backdrop" id="schoolModal">
   <div class="modal modal-school">
     <div class="modal-header"><h2>🏫 Schule &amp; Fachschaft</h2><button class="icon-btn" onclick="closeSchoolModal()">✕</button></div>
@@ -879,6 +894,7 @@ grant select, insert, update, delete on table public.notenmanager_data to authen
 <script src="support.js"></script>
 <script src="schoolcal.js"></script>
 <script src="school.js"></script>
+<script src="review.js"></script>
 <script src="app.js"></script>
 <script src="lessonplan.js"></script>
 <script src="quicktest.js"></script>

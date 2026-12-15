@@ -19,6 +19,7 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - `schoolcal.js` – Schuljahr, Ferien und Feiertage je Bundesland, Dialog „Schuljahr & Ferien“, Schulwochen. Wird vor `app.js` geladen.
 - `school.js` – Schule (Name, Logo im Blattkopf) und Fachschaftsvorlagen (Notenschlüssel, Klassenarbeiten je Jahrgang, Absprachen),
   Teilen per Datei. Wird vor `app.js` geladen.
+- `review.js` – Rückblick pro Klasse bzw. pro Schüler (Stunden, Themen, Leistungsnachweise, Notenverlauf, Druck). Wird vor `app.js` geladen.
 - `figures.js` – Grafik-Kern im Arbeitsblatt (Diagramm, Klima, Zeitstrahl, Schaubild,
   Koordinatensystem, Zahlenstrahl, Verbinden), Bearbeiten-Dialog. Wird vor `app.js` geladen.
 - `figures-subjects.js` – Fachgrafiken: Karte, Strukturformel, Schaltplan, Skizzenbibliothek
@@ -141,6 +142,18 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - Absprachen gehen über `fsPromptLine` ins KLASSENPROFIL (Nutzertext, wird gefiltert).
 - Teilen: Datei `{ kind: 'teachers-pet-fachschaftsvorlage', v: 1, school, template }` ohne lokale `id`, nie Kurse oder Namen.
   Import mit gleicher `shareId` aktualisiert die Vorlage samt verknüpften Kursen; Schule wird nur übernommen, wenn noch keine eingetragen ist.
+
+## Rückblick (review.js)
+
+- Dialog `#reviewModal` (Knopf „📈 Rückblick“ im Notenrechner), Zustand `rvState { courseId, range: term|year|all|custom, from, to, view }`,
+  `view` = `class` oder eine Schüler-ID. Zeitraum über `rvRange` (Halbjahr aus `cuGuessTermRange`, Schuljahr aus schoolcal.js).
+- `rvData(course)` rechnet alles lokal: gehaltene/ausgefallene Stunden (nur Vergangenheit), Leistungsnachweise im Zeitraum (ohne Datum zählen mit),
+  Gesamtnoten per `computeStudentResults` auf einer Kurskopie nur mit diesen Leistungen, Tendenz (erste gegen zweite Hälfte), Mitarbeit,
+  Einheiten aus der Stoffverteilung. Nichts davon geht an die KI; Förderhinweise stehen nur in der Schüleransicht und nie im Druck (`.no-print`).
+- Diagramme als SVG (`rvSvg`, nur `createElementNS`/`textContent`), Breite = echte Breite des Kastens (deshalb erst `openModal`, dann rendern).
+  Farben: eine Reihe `RV_COLOR_MAIN`, Vergleich Klassenschnitt `RV_COLOR_CLASS`; Werte per Tooltip (`rvBindTip`) und immer auch als Tabelle.
+- Drucken: `printReview` → `rvPrintLayout(true)` zeichnet die Diagramme in Satzbreite 186 mm neu und setzt `body.rv-print`
+  (nur `#reviewModal` sichtbar), nach `afterprint` zurück. Blickschutz kürzt Namen wie im Notenrechner (`formatDisplayName`).
 
 ## KI (Claude und Gemini)
 
