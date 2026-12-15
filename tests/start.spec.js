@@ -1,0 +1,43 @@
+// Startet die App fehlerfrei? Öffnet sich jeder Dialog? Lädt sie ohne fremde Server?
+const { test, expect } = require('@playwright/test');
+const { serveApp, seedStorage, openApp, sampleState, KEYS } = require('./support/app');
+
+test('erster Start: Beispieldaten, keine Fehler, keine fremden Server', async ({ context, page }) => {
+  const external = [];
+  context.on('request', r => { if (!r.url().startsWith('https://app.test/')) external.push(r.url()); });
+  await serveApp(context);
+  const errors = await openApp(page);
+  expect(errors).toEqual([]);
+  expect(external).toEqual([]);
+  const st = await page.evaluate(() => ({ n: state.courses.length, v: state.schemaVersion }));
+  expect(st.n).toBe(1);
+  expect(st.v).toBe(1);
+  await expect(page.locator('#syncStatusPill')).toContainText('Cloud nicht eingerichtet');
+});
+
+test('jeder Dialog lässt sich öffnen und schließen', async ({ context, page }) => {
+  await serveApp(context);
+  await seedStorage(context, { [KEYS.state]: sampleState() });
+  const errors = await openApp(page);
+  const ids = await page.$$eval('.modal-backdrop', els => els.map(e => e.id));
+  expect(ids.length).toBeGreaterThan(20);
+  for (const id of ids) {
+    await page.evaluate(i => openModal(i), id);
+    await expect(page.locator('#' + id)).toBeVisible();
+    await page.evaluate(i => closeModal(i), id);
+    await expect(page.locator('#' + id)).toBeHidden();
+  }
+  expect(errors).toEqual([]);
+});
+
+test('beide Hauptbereiche zeichnen sich ohne Fehler', async ({ context, page }) => {
+  await serveApp(context);
+  await seedStorage(context, { [KEYS.state]: sampleState() });
+  const errors = await openApp(page);
+  await expect(page.getByText('Zebrowski, Quirinus').first()).toBeVisible();
+  await page.click('#tabBtnPlanner');
+  await expect(page.locator('#tabBtnPlanner')).toHaveClass(/active/);
+  await page.click('#tabBtnGrades');
+  await expect(page.locator('#tabBtnGrades')).toHaveClass(/active/);
+  expect(errors).toEqual([]);
+});

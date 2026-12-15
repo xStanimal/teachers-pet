@@ -1,5 +1,19 @@
-if (window.pdfjsLib) {
-  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+/* PDF- und Word-Leser liegen in vendor/ und werden erst geladen, wenn jemand eine Datei einliest */
+const PDFJS_SRC = 'vendor/pdf-3.11.174.min.js';
+const PDFJS_WORKER_SRC = 'vendor/pdf-3.11.174.worker.min.js';
+const MAMMOTH_SRC = 'vendor/mammoth-1.6.0.browser.min.js';
+
+async function ensurePdfJs() {
+  if (!window.pdfjsLib) await figLoadScript(PDFJS_SRC);
+  if (!window.pdfjsLib) throw new Error('Der PDF-Leser konnte nicht geladen werden. Bitte die Seite neu laden.');
+  pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_SRC;
+  return pdfjsLib;
+}
+
+async function ensureMammoth() {
+  if (!window.mammoth) await figLoadScript(MAMMOTH_SRC);
+  if (!window.mammoth) throw new Error('Der Word-Leser konnte nicht geladen werden. Bitte die Seite neu laden.');
+  return mammoth;
 }
 
 const STORAGE_KEY = 'notenmanager_pro_v2';
@@ -8,6 +22,7 @@ const SNAPSHOTS_KEY = 'notenmanager_pro_snapshots_v2';
 const SB_CONFIG_KEY = 'notenmanager_sb_config_v2';
 const AI_CONFIG_KEY = 'notenmanager_ai_config_v1';
 const TABLE_NAME = 'notenmanager_data';
+const LOCAL_RESCUE_KEY = 'notenmanager_pro_v2_unlesbar';   // Kopie eines unlesbaren Stands, wird nie überschrieben
 
 const CAT_COLORS = ['#2563eb', '#16a34a', '#d97706', '#9333ea', '#0891b2', '#e11d48'];
 const SUBCLASS_STYLES = [
@@ -36,6 +51,12 @@ let pendingEncryptedPayload = null;
 let pushTimer = null;
 let isSyncing = false;
 let lastSnapshotTime = 0;
+let localSaveLock = '';      // '' | 'broken' (unlesbarer Stand ohne Kopie) | 'newer' (Stand einer neueren App-Fassung)
+let localLoadProblem = '';   // '' | 'rescued' | 'broken': Hinweis nach dem Start
+const LOCAL_LOCK_TEXT = {
+  broken: 'Die gespeicherten Daten in diesem Browser ließen sich nicht lesen und werden nicht überschrieben. Bitte eine Sicherung (.json) importieren oder den Stand aus der Cloud laden.',
+  newer: 'Die gespeicherten Daten stammen aus einer neueren Fassung der App. Bitte die Seite neu laden.'
+};
 
 let editingAssessmentId = null;
 let editingStudentId = null;
@@ -242,6 +263,7 @@ function createDefaultData() {
   const a1 = uid('ass'), a2 = uid('ass'), a3 = uid('ass');
   const todayIso = toISODate(new Date());
   return {
+    schemaVersion: STATE_SCHEMA_VERSION,
     activeCourseId: c1Id,
     privacyMode: false,
     subClassFilter: 'ALL',
@@ -303,27 +325,64 @@ function ensureStateCollections() {
   if (!Array.isArray(state.courses)) state.courses = [];
 }
 
+function createEmptyData() {
+  return {
+    schemaVersion: STATE_SCHEMA_VERSION,
+    activeCourseId: null,
+    privacyMode: false,
+    subClassFilter: 'ALL',
+    sortMode: 'name',
+    updatedAt: 0,
+    courses: [],
+    timetable: [],
+    lessons: [],
+    drafts: []
+  };
+}
+
+/* Lädt den Stand aus dem Browser. Beispieldaten nur beim allerersten Start (nichts gespeichert).
+   Ein unlesbarer Stand wird nie überschrieben: Kopie unter LOCAL_RESCUE_KEY, sonst Speichern gesperrt. */
 function loadLocalState() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed && Array.isArray(parsed.courses) && parsed.courses.length > 0) {
-        state = { ...state, ...parsed };
-        ensureStateCollections();
-        if (!state.updatedAt) state.updatedAt = Date.now();
-        return;
-      }
-    }
-  } catch (e) {}
-  state = createDefaultData();
-  saveLocalOnly();
+  let raw = null;
+  try { raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_KEY); } catch (e) {}
+  if (!raw) {
+    state = createDefaultData();
+    saveLocalOnly();
+    return;
+  }
+  let parsed = null;
+  try { parsed = JSON.parse(raw); } catch (e) {}
+  if (parsed && stateIsFromNewerApp(parsed)) {
+    // Neuere App-Fassung (z. B. in einem anderen Tab schon aktualisiert): anzeigen, aber nie mit altem Format überschreiben
+    state = { ...state, ...parsed };
+    ensureStateCollections();
+    localSaveLock = 'newer';
+    return;
+  }
+  const migrated = migrateState(parsed);
+  if (migrated && Array.isArray(migrated.courses)) {
+    state = { ...state, ...migrated };
+    ensureStateCollections();
+    if (!state.updatedAt) state.updatedAt = Date.now();
+    return;
+  }
+  // Nicht lesbar: erst eine Kopie sichern, dann leer starten (keine Beispieldaten über echte Daten)
+  let rescued = false;
+  try { localStorage.setItem(LOCAL_RESCUE_KEY, raw); rescued = true; } catch (e) {}
+  state = createEmptyData();
+  if (!rescued) localSaveLock = 'broken';
+  localLoadProblem = rescued ? 'rescued' : 'broken';
 }
 
 /* Speichert den Zustand im Browser. Gibt true zurück, wenn es geklappt hat.
    Ist der Speicher voll, werden zuerst alte Wiederherstellungspunkte geopfert
    (sie sind nur Kopien); reicht das nicht, erscheint eine deutliche Warnung. */
 function saveLocalOnly() {
+  if (localSaveLock) {
+    reportLocalSaveFailure({ lockText: LOCAL_LOCK_TEXT[localSaveLock] });
+    return false;
+  }
+  if (!state.schemaVersion) state.schemaVersion = STATE_SCHEMA_VERSION;
   let json;
   try {
     json = JSON.stringify(state);
@@ -353,19 +412,38 @@ function saveLocalOnly() {
   return false;
 }
 
+/* Änderungen werden kurz gebündelt (LOCAL_SAVE_DELAY_MS), damit nicht jeder Tastendruck den ganzen Stand schreibt.
+   Beim Verlassen oder Verstecken der Seite wird sofort gespeichert (flushLocalSave). */
+const LOCAL_SAVE_DELAY_MS = 300;
+let localSaveTimer = null;
+let localSaveDirty = false;
+
 function commitChange(immediatePush = false) {
   state.updatedAt = Date.now();
+  localSaveDirty = true;
+  clearTimeout(localSaveTimer);
+  if (immediatePush) flushLocalSave(true);
+  else if (document.visibilityState === 'hidden') flushLocalSave(false);   // Seite im Hintergrund: nicht warten
+  else localSaveTimer = setTimeout(() => flushLocalSave(false), LOCAL_SAVE_DELAY_MS);
+}
+
+function flushLocalSave(immediatePush = false) {
+  clearTimeout(localSaveTimer);
+  localSaveTimer = null;
+  if (!localSaveDirty) return;
+  localSaveDirty = false;
   const savedLocally = saveLocalOnly();
   if (savedLocally) createSnapshotIfDue();
 
   if (!supabaseClient || !currentUser) {
-    setSyncPill(savedLocally ? 'warn' : 'error', savedLocally ? 'Nur lokal gespeichert' : 'Nicht gespeichert – Speicher voll');
+    setSyncPill(savedLocally ? 'warn' : 'error', savedLocally ? 'Nur lokal gespeichert' : 'Nicht gespeichert');
     return;
   }
   if (!masterKey) {
     setSyncPill('warn', 'Master-Key fehlt (klicken)');
     return;
   }
+  if (syncBlockedNewer) return;
 
   setSyncPill('syncing', 'Verschlüssele & speichere...');
   clearTimeout(pushTimer);
@@ -375,6 +453,12 @@ function commitChange(immediatePush = false) {
     pushTimer = setTimeout(() => pushStateToCloud(), 800);
   }
 }
+
+window.addEventListener('pagehide', () => flushLocalSave(false));
+window.addEventListener('beforeunload', () => flushLocalSave(false));
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') flushLocalSave(false);
+});
 
 function setSyncPill(mode, text) {
   const pill = document.getElementById('syncStatusPill');
@@ -428,115 +512,204 @@ async function initSupabase() {
   }
 }
 
+/* ---------- Cloud-Abgleich ----------
+   Die Cloud hält genau einen verschlüsselten Stand. Jedes Gerät merkt sich (lokal, datastore.js) den Stand, mit dem es
+   zuletzt gleich war (Basis). Hat sich die Cloud seitdem geändert, werden Cloud, dieses Gerät und Basis zusammengeführt
+   (syncMerge3), statt den älteren Stand zu überschreiben. Vor jedem Hochladen wird kurz nachgesehen, ob die Cloud
+   noch dem bekannten Stand entspricht. */
+let syncPushQueued = false;      // Änderung während eines laufenden Abgleichs: danach noch einmal hochladen
+let syncBlockedNewer = false;    // Cloud-Stand stammt aus einer neueren App-Fassung: nichts mehr hochladen
+
+function syncRowTs(row) {
+  const env = row && row.data;
+  return (row && Date.parse(row.updated_at)) || (env && env.updatedAt) || 0;
+}
+
+/* Liest den Cloud-Stand. Ergebnis: { exists, ts, state } oder { locked: true } (Master-Key fehlt/falsch, Dialog offen) */
+async function syncFetchRemote() {
+  const { data, error } = await supabaseClient
+    .from(TABLE_NAME)
+    .select('data, updated_at')
+    .eq('user_id', currentUser.id)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data || !data.data) return { exists: false };
+  const env = data.data;
+  const ts = syncRowTs(data);
+  let remoteState = null;
+  if (env.e2e === true) {
+    if (!masterKey) {
+      pendingEncryptedPayload = env;
+      setSyncPill('warn', 'Daten gesperrt (Master-Key)');
+      openModal('unlockModal');
+      return { locked: true };
+    }
+    try {
+      remoteState = await decryptStateObject(env, masterKey);
+    } catch (decErr) {
+      pendingEncryptedPayload = env;
+      setSyncPill('error', 'Falscher Master-Key!');
+      document.getElementById('unlockErrorMsg').style.display = 'block';
+      document.getElementById('unlockErrorMsg').textContent = 'Das Daten-Passwort passt nicht zu den Cloud-Daten.';
+      openModal('unlockModal');
+      return { locked: true };
+    }
+  } else {
+    remoteState = env;   // sehr alte, unverschlüsselte Daten: nur lesen, hochgeladen wird immer verschlüsselt
+  }
+  if (stateIsFromNewerApp(remoteState)) return { exists: true, ts, newer: true };
+  return { exists: true, ts, state: migrateState(remoteState) };
+}
+
+function syncBlockNewer() {
+  syncBlockedNewer = true;
+  clearTimeout(pushTimer);
+  setSyncPill('error', 'Neue App-Fassung: bitte neu laden');
+  showCloudError('In der Cloud liegt ein Stand aus einer neueren Fassung der App. Bitte die Seite neu laden, damit nichts überschrieben wird.');
+}
+
+/* Übernimmt einen Stand aus der Cloud oder der Zusammenführung in die App (Entwürfe und Ansicht inklusive) */
+function syncApplyState(next, ts) {
+  state = { ...state, ...next, updatedAt: ts };
+  ensureStateCollections();
+  if (localSaveLock === 'broken') localSaveLock = '';   // Cloud hat den unlesbaren Stand ersetzt
+  localSaveDirty = false;
+  clearTimeout(localSaveTimer);
+  saveLocalOnly();
+  renderAll();
+}
+
+function syncLocalIsPristine() {
+  // Unveränderte Beispieldaten (createDefaultData setzt updatedAt 1000) oder ganz leer: nichts zum Zusammenführen
+  return (state.updatedAt || 0) <= 1000 || (!state.courses.length && !state.lessons.length && !state.timetable.length);
+}
+
 async function syncOnStartupOrResume() {
-  if (!supabaseClient || !currentUser || isSyncing) return;
+  if (!supabaseClient || !currentUser) return;
+  if (isSyncing) { syncPushQueued = true; return; }
+  if (syncBlockedNewer) return syncBlockNewer();
   isSyncing = true;
   setSyncPill('syncing', 'Gleiche Cloud ab...');
-
   try {
-    const { data, error } = await supabaseClient
-      .from(TABLE_NAME)
-      .select('data, updated_at')
-      .eq('user_id', currentUser.id)
-      .maybeSingle();
-
-    if (error) throw error;
-
-    if (!data) {
-      isSyncing = false;
-      if (!masterKey) {
-        setSyncPill('warn', 'Master-Key festlegen');
-        openSyncModal();
-        return;
-      }
-      await pushStateToCloud(true);
-      return;
-    }
-
-    const remoteEnvelope = data.data;
-    let remoteState = null;
-    let remoteTs = remoteEnvelope?.updatedAt || new Date(data.updated_at).getTime() || 0;
-
-    if (remoteEnvelope && remoteEnvelope.e2e === true) {
-      if (!masterKey) {
-        pendingEncryptedPayload = remoteEnvelope;
-        isSyncing = false;
-        setSyncPill('warn', 'Daten gesperrt (Master-Key)');
-        openModal('unlockModal');
-        return;
-      }
-      try {
-        remoteState = await decryptStateObject(remoteEnvelope, masterKey);
-        remoteTs = remoteState.updatedAt || remoteTs;
-      } catch (decErr) {
-        pendingEncryptedPayload = remoteEnvelope;
-        isSyncing = false;
-        setSyncPill('error', 'Falscher Master-Key!');
-        document.getElementById('unlockErrorMsg').style.display = 'block';
-        document.getElementById('unlockErrorMsg').textContent = 'Das Daten-Passwort passt nicht zu den Cloud-Daten.';
-        openModal('unlockModal');
-        return;
-      }
-    } else {
-      remoteState = remoteEnvelope;
-    }
-
-    const localTs = state.updatedAt || 0;
-
-    if (remoteState && Array.isArray(remoteState.courses) && remoteState.courses.length > 0 && remoteTs > localTs) {
-      state = { ...state, ...remoteState, updatedAt: remoteTs };
-      ensureStateCollections();
-      saveLocalOnly();
-      renderAll();
-      const t = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-      setSyncPill('synced', `🔐 E2E-aktuell (${t})`);
-      showToast('Verschlüsselter Stand geladen.');
-    } else if (localTs > remoteTs && state.courses.length > 0) {
-      isSyncing = false;
-      await pushStateToCloud(true);
-      return;
-    } else {
-      const t = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-      setSyncPill('synced', `🔐 E2E-synchron (${t})`);
-    }
-    showCloudError('');
+    await syncRun();
   } catch (err) {
     setSyncPill('error', 'Sync-Fehler (klicken)');
-    showCloudError('Fehler beim Abruf: ' + (err.message || JSON.stringify(err)));
+    showCloudError('Fehler beim Abgleich: ' + (err.message || JSON.stringify(err)));
   } finally {
     isSyncing = false;
   }
+  syncRunQueued();
 }
 
+function syncRunQueued() {
+  if (!syncPushQueued || syncBlockedNewer) return;
+  syncPushQueued = false;
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(() => pushStateToCloud(), 300);
+}
+
+/* Ein vollständiger Abgleich. Läuft nur unter isSyncing. */
+async function syncRun() {
+  flushLocalSave(false);
+  const remote = await syncFetchRemote();
+  if (remote.locked) return;
+  if (!remote.exists) {
+    if (!masterKey) {
+      setSyncPill('warn', 'Master-Key festlegen');
+      openSyncModal();
+      return;
+    }
+    await syncUpload(true);
+    return;
+  }
+  if (remote.newer) return syncBlockNewer();
+
+  const base = await syncBaseLoad(currentUser.id);
+  const localTs = state.updatedAt || 0;
+  const localChanged = !base || localTs !== ((base.state && base.state.updatedAt) || 0);
+  const remoteChanged = !base || remote.ts !== base.ts;
+  const remoteUsable = remote.state && Array.isArray(remote.state.courses);
+
+  if (!remoteChanged && !localChanged) {
+    const t = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+    setSyncPill('synced', `🔐 E2E-synchron (${t})`);
+    showCloudError('');
+    return;
+  }
+  if (!remoteChanged || !remoteUsable) {
+    await syncUpload(true);
+    return;
+  }
+  if (!localChanged || (!base && syncLocalIsPristine())) {
+    // Nur die Cloud hat sich geändert: übernehmen
+    syncApplyState(remote.state, remote.ts);
+    await syncBaseSave(currentUser.id, remote.ts, state);
+    const t = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+    setSyncPill('synced', `🔐 E2E-aktuell (${t})`);
+    showCloudError('');
+    showToast('Verschlüsselter Stand geladen.');
+    return;
+  }
+  // Beide Seiten haben sich geändert: zusammenführen und das Ergebnis hochladen
+  const merged = syncMerge3(base ? base.state : null, state, remote.state, localTs >= remote.ts);
+  syncApplyState(merged, Math.max(Date.now(), remote.ts + 1, localTs + 1));
+  await syncUpload(true);
+  showToast('Änderungen von einem anderen Gerät wurden zusammengeführt.');
+}
+
+/* Hochladen nach einer Änderung: vorher prüfen, ob die Cloud noch dem bekannten Stand entspricht,
+   sonst erst zusammenführen (syncRun). Läuft schon ein Abgleich, wird danach noch einmal hochgeladen. */
 async function pushStateToCloud(silent = false) {
-  if (!supabaseClient || !currentUser || !masterKey || isSyncing) return;
+  if (!supabaseClient || !currentUser || !masterKey) return;
+  if (syncBlockedNewer) return syncBlockNewer();
+  if (isSyncing) { syncPushQueued = true; return; }
   isSyncing = true;
   setSyncPill('syncing', 'Verschlüssele...');
-
   try {
-    const encryptedEnvelope = await encryptStateObject(state, masterKey);
-    const payload = {
-      user_id: currentUser.id,
-      data: encryptedEnvelope,
-      updated_at: new Date(state.updatedAt || Date.now()).toISOString()
-    };
-
-    const { error } = await supabaseClient
+    flushLocalSave(false);
+    const base = await syncBaseLoad(currentUser.id);
+    const { data, error } = await supabaseClient
       .from(TABLE_NAME)
-      .upsert(payload, { onConflict: 'user_id' });
-
+      .select('updated_at')
+      .eq('user_id', currentUser.id)
+      .maybeSingle();
     if (error) throw error;
-
-    const t = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-    setSyncPill('synced', `🔐 Gesichert (${t})`);
-    showCloudError('');
-    if (!silent) showToast('AES-256 verschlüsselt gespeichert.');
+    const remoteTs = data ? (Date.parse(data.updated_at) || 0) : 0;
+    if (data && (!base || remoteTs !== base.ts)) await syncRun();   // Cloud hat sich geändert: zusammenführen
+    else await syncUpload(silent);
   } catch (err) {
     setSyncPill('error', 'Speicherfehler!');
     showCloudError('Speichern fehlgeschlagen: ' + (err.message || JSON.stringify(err)));
   } finally {
     isSyncing = false;
   }
+  syncRunQueued();
+}
+
+/* Verschlüsselt den aktuellen Stand und schreibt ihn in die Cloud, merkt ihn als neue Basis. Nur unter isSyncing. */
+async function syncUpload(silent = true) {
+  if (syncBlockedNewer) return;
+  if (localSaveLock === 'newer') return;
+  if (!state.schemaVersion) state.schemaVersion = STATE_SCHEMA_VERSION;
+  const snapshot = JSON.parse(JSON.stringify(state));
+  if (!snapshot.updatedAt) snapshot.updatedAt = Date.now();
+  const encryptedEnvelope = await encryptStateObject(snapshot, masterKey);
+  const payload = {
+    user_id: currentUser.id,
+    data: encryptedEnvelope,
+    updated_at: new Date(snapshot.updatedAt).toISOString()
+  };
+  const { error } = await supabaseClient
+    .from(TABLE_NAME)
+    .upsert(payload, { onConflict: 'user_id' });
+  if (error) throw error;
+  await syncBaseSave(currentUser.id, snapshot.updatedAt, snapshot);
+  if ((state.updatedAt || 0) !== snapshot.updatedAt) syncPushQueued = true;   // während des Hochladens geändert
+
+  const t = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  setSyncPill('synced', `🔐 Gesichert (${t})`);
+  showCloudError('');
+  if (!silent) showToast('AES-256 verschlüsselt gespeichert.');
 }
 
 async function submitUnlockKey() {
@@ -544,28 +717,23 @@ async function submitUnlockKey() {
   const errEl = document.getElementById('unlockErrorMsg');
   if (!keyAttempt || !pendingEncryptedPayload) return;
   try {
-    const decrypted = await decryptStateObject(pendingEncryptedPayload, keyAttempt);
-    masterKey = keyAttempt;
-    let cfg = {};
-    try { cfg = JSON.parse(localStorage.getItem(SB_CONFIG_KEY) || '{}'); } catch (e) {}
-    saveSbConfig(cfg.url || '', cfg.key || '', cfg.email || '', masterKey);
-    document.getElementById('e2ePassConnectedInput').value = masterKey;
-
-    state = { ...state, ...decrypted };
-    ensureStateCollections();
-    saveLocalOnly();
-    renderAll();
-    errEl.style.display = 'none';
-    pendingEncryptedPayload = null;
-    closeModal('unlockModal');
-    updateCloudModalUI();
-    const t = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-    setSyncPill('synced', `🔐 E2E-aktuell (${t})`);
-    showToast('Erfolgreich entschlüsselt!');
+    await decryptStateObject(pendingEncryptedPayload, keyAttempt);   // nur prüfen, der Abgleich danach führt zusammen
   } catch (e) {
     errEl.style.display = 'block';
     errEl.textContent = 'Falsches Daten-Passwort.';
+    return;
   }
+  masterKey = keyAttempt;
+  let cfg = {};
+  try { cfg = JSON.parse(localStorage.getItem(SB_CONFIG_KEY) || '{}'); } catch (e) {}
+  saveSbConfig(cfg.url || '', cfg.key || '', cfg.email || '', masterKey);
+  document.getElementById('e2ePassConnectedInput').value = masterKey;
+  errEl.style.display = 'none';
+  pendingEncryptedPayload = null;
+  closeModal('unlockModal');
+  updateCloudModalUI();
+  showToast('Erfolgreich entschlüsselt!');
+  await syncOnStartupOrResume();
 }
 
 async function updateMasterKeyAndSync() {
@@ -585,15 +753,52 @@ async function manualSyncNow() {
   await syncOnStartupOrResume();
 }
 
+/* „Hochladen“: Cloud bewusst mit dem Stand dieses Geräts überschreiben (ohne Zusammenführen) */
 async function forcePushToCloud() {
+  if (!supabaseClient || !currentUser || !masterKey) return openSyncModal();
+  if (syncBlockedNewer) return syncBlockNewer();
+  if (isSyncing) return showToast('Ein Abgleich läuft gerade. Bitte gleich noch einmal versuchen.');
   state.updatedAt = Date.now();
+  localSaveDirty = false;
+  clearTimeout(localSaveTimer);
   saveLocalOnly();
-  await pushStateToCloud(false);
+  isSyncing = true;
+  try {
+    await syncUpload(false);
+  } catch (err) {
+    setSyncPill('error', 'Speicherfehler!');
+    showCloudError('Speichern fehlgeschlagen: ' + (err.message || JSON.stringify(err)));
+  } finally {
+    isSyncing = false;
+  }
+  syncRunQueued();
 }
 
+/* „Laden“: Stand dieses Geräts bewusst durch den Cloud-Stand ersetzen (ohne Zusammenführen) */
 async function forcePullFromCloud() {
-  state.updatedAt = 0;
-  await syncOnStartupOrResume();
+  if (!supabaseClient || !currentUser) return openSyncModal();
+  if (isSyncing) return showToast('Ein Abgleich läuft gerade. Bitte gleich noch einmal versuchen.');
+  isSyncing = true;
+  try {
+    const remote = await syncFetchRemote();
+    if (remote.locked) return;
+    if (!remote.exists || !remote.state) {
+      if (remote.newer) syncBlockNewer();
+      else showToast('In der Cloud liegt noch kein Stand.');
+      return;
+    }
+    syncApplyState(remote.state, remote.ts);
+    await syncBaseSave(currentUser.id, remote.ts, state);
+    const t = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+    setSyncPill('synced', `🔐 E2E-aktuell (${t})`);
+    showCloudError('');
+    showToast('Stand aus der Cloud geladen.');
+  } catch (err) {
+    setSyncPill('error', 'Sync-Fehler (klicken)');
+    showCloudError('Fehler beim Laden: ' + (err.message || JSON.stringify(err)));
+  } finally {
+    isSyncing = false;
+  }
 }
 
 document.addEventListener('visibilitychange', () => {
@@ -753,7 +958,7 @@ function dropOldestSnapshot() {
 function reportLocalSaveFailure(err) {
   const wasFailed = localSaveFailed;
   localSaveFailed = true;
-  localSaveErrorText = isQuotaError(err)
+  localSaveErrorText = err && err.lockText ? err.lockText : isQuotaError(err)
     ? 'Der Speicher dieses Browsers ist voll.'
     : 'Der Browser verweigert das Speichern' + (err && err.message ? ` (${err.message})` : '') + '.';
   console.error('Lokales Speichern fehlgeschlagen:', err);
@@ -1946,7 +2151,7 @@ async function handleMaterialUpload(event) {
 }
 
 async function extractTextFromPDF(file) {
-  if (!window.pdfjsLib) throw new Error('PDF-Reader noch nicht geladen.');
+  await ensurePdfJs();
   const arrayBuffer = await file.arrayBuffer();
   const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
   let fullText = '';
@@ -1960,7 +2165,7 @@ async function extractTextFromPDF(file) {
 }
 
 async function extractTextFromDocx(file) {
-  if (!window.mammoth) throw new Error('Word-Reader noch nicht geladen.');
+  await ensureMammoth();
   const arrayBuffer = await file.arrayBuffer();
   const res = await mammoth.extractRawText({ arrayBuffer });
   return res.value || '';
@@ -4153,6 +4358,14 @@ function downloadWorksheetDoc(title, content, withPoints, withSolutions, extraCs
 /* =========================================================
    SYNC MODAL, BACKUPS & HELPERS
    ========================================================= */
+/* Hinweis nach dem Start, wenn der gespeicherte Stand nicht lesbar war (loadLocalState) */
+function showLocalLoadProblem() {
+  if (localSaveLock) reportLocalSaveFailure({ lockText: LOCAL_LOCK_TEXT[localSaveLock] });
+  else if (localLoadProblem === 'rescued') {
+    showToast('⚠️ Die gespeicherten Daten ließen sich nicht lesen. Eine Kopie bleibt im Browser erhalten. Bitte eine Sicherung importieren oder aus der Cloud laden.');
+  }
+}
+
 function openSyncModal() {
   updateCloudModalUI();
   renderSnapshotsList();
@@ -4178,13 +4391,16 @@ function importJSONBackup(event) {
   const reader = new FileReader();
   reader.onload = (e) => {
     try {
-      const imported = JSON.parse(e.target.result);
+      const parsed = JSON.parse(e.target.result);
+      if (stateIsFromNewerApp(parsed)) return showToast('Diese Sicherung stammt aus einer neueren Fassung der App. Bitte die Seite neu laden und noch einmal importieren.');
+      const imported = migrateState(parsed);
       if (!imported || !Array.isArray(imported.courses)) throw new Error();
       // Förderhinweise nie in den state (sonst gingen sie in den Cloud-Sync), sondern in den lokalen Speicher
       const support = imported.supportLocal;
       delete imported.supportLocal;
       state = { ...state, ...imported };
       ensureStateCollections();
+      if (localSaveLock === 'broken') localSaveLock = '';   // Sicherung ersetzt den unlesbaren Stand
       const nSupport = restoreSupportFromBackup(support);
       commitChange(true);
       renderAll();
@@ -4220,8 +4436,11 @@ function restoreSnapshot(index) {
     const snaps = JSON.parse(localStorage.getItem(SNAPSHOTS_KEY) || '[]');
     if (snaps[index]) {
       const drafts = state.drafts;   // Entwürfe stehen nicht in den Punkten (drafts.js), die aktuellen bleiben
-      state = JSON.parse(snaps[index].data);
-      if (!Array.isArray(state.drafts)) state.drafts = drafts;
+      const restored = migrateState(JSON.parse(snaps[index].data));
+      if (!restored) throw new Error('Punkt unlesbar');
+      state = restored;
+      if (!Array.isArray(state.drafts) || !state.drafts.length) state.drafts = drafts;
+      if (localSaveLock === 'broken') localSaveLock = '';
       ensureStateCollections();
       commitChange(true);
       renderAll();
@@ -4289,4 +4508,5 @@ function escapeHtml(str) {
 
 loadLocalState();
 renderAll();
+showLocalLoadProblem();
 initSupabase();

@@ -520,7 +520,7 @@ function cuParsePages(text, max) {
 }
 
 async function cuPdfText(file, pagesText) {
-  if (!window.pdfjsLib) throw new Error('Der PDF-Leser ist noch nicht geladen. Bitte kurz warten oder die Seite neu laden.');
+  await ensurePdfJs();
   const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
   let pages = cuParsePages(pagesText, pdf.numPages);
   if (!pages.length) pages = Array.from({ length: pdf.numPages }, (_, i) => i + 1);
