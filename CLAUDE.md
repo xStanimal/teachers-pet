@@ -29,7 +29,7 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   Wird nach `app.js` geladen.
 - `quicktest.js` – Kurztests (HÜ, Vokabel-/Grammatiktest): Buchseiten-Foto, Kontrollliste, Prüfungslayout, Varianten.
   Wird nach `lessonplan.js` geladen.
-- `exam.js` – Klassenarbeiten (Typ `exam`): Optionen, Prompt, AFB, Erwartungshorizont, Prüfliste, Begleitblatt, Korrektur je Aufgabe.
+- `exam.js` – Klassenarbeiten (Typ `exam`): Optionen, Prompt, AFB, Erwartungshorizont, Prüfliste, Begleitblatt, Notenspalte mit Aufgaben.
   Wird nach `quicktest.js` geladen.
 - `vendor/` – lokal statt CDN, nachgeladen bei Bedarf: `mapdata.js` (Natural Earth, gemeinfrei,
   vereinfacht), `smiles-drawer.min.js` (MIT, Lizenz daneben).
