@@ -650,7 +650,7 @@
     <div class="modal-footer no-print">
       <button class="btn btn-sm" onclick="saveWorksheetToLesson()">💾 An Stunde speichern</button>
       <button class="btn btn-sm mat-hide" onclick="createAssessmentFromWorksheet()">📊 Als Notenspalte übernehmen</button>
-      <button class="btn btn-sm" onclick="exportWorksheetDoc()">📝 Word (.doc)</button>
+      <button class="btn btn-sm" onclick="exportWorksheetDoc()" title="Word-Datei im Drucklayout: Fachfarbe, Kästen, Fuchs bzw. Schullogo, Grafiken als Bilder, Lücken und Linien bearbeitbar">📝 Word (.docx)</button>
       <button class="btn btn-primary" onclick="printCurrentAiView()">🖨️ Als A4-PDF drucken</button>
     </div>
   </div>
@@ -1008,5 +1008,6 @@ grant select, insert, update, delete on table public.notenmanager_data to authen
 <script src="exam.js"></script>
 <script src="materials.js"></script>
 <script src="versions.js"></script>
+<script src="docx.js"></script>
 </body>
 </html>
