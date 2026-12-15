@@ -181,7 +181,7 @@ function renderGrades() {
   if (state.subClassFilter !== 'ALL') {
     const subTotals = visibleStudents.map(s => computeStudentResults(course, s).total).filter(v => v !== null);
     const subAvg = subTotals.length ? (subTotals.reduce((a, b) => a + b, 0) / subTotals.length) : null;
-    statsHtml += `<div class="stat-pill" style="background:var(--primary-s); border-color:#bfdbfe;">Schnitt ${escapeHtml(state.subClassFilter)}: <strong>${formatGrade(subAvg, course.scale)}</strong></div>`;
+    statsHtml += `<div class="stat-pill" style="background:var(--primary-s); border-color:var(--blue-200);">Schnitt ${escapeHtml(state.subClassFilter)}: <strong>${formatGrade(subAvg, course.scale)}</strong></div>`;
   }
   document.getElementById('courseStats').innerHTML = statsHtml;
 

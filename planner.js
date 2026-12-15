@@ -114,8 +114,8 @@ function renderLessonCard(les) {
       <div style="display:flex; flex-wrap:wrap; gap:4px;">
         ${attCount > 0 ? `<span class="att-chip" onclick="openLessonModal('${les.id}')">📎 ${attCount} Material(ien)</span>` : ''}
         ${aiCount > 0 ? `<span class="att-chip ai-mat" onclick="openLessonModal('${les.id}')">✨ ${aiCount} KI-Blatt</span>` : ''}
-        ${totalChecks > 0 ? `<span class="att-chip" style="background:#f1f5f9; color:#334155; border-color:#cbd5e1;" onclick="openLessonModal('${les.id}')">☑️ ${totalChecks - openChecks}/${totalChecks}</span>` : ''}
-        ${partCount > 0 ? `<span class="att-chip" style="background:#dcfce7; color:#166534; border-color:#86efac;" onclick="openLessonModal('${les.id}')">🙋 ${partCount}</span>` : ''}
+        ${totalChecks > 0 ? `<span class="att-chip" style="background:var(--slate-100); color:var(--slate-700); border-color:var(--slate-300);" onclick="openLessonModal('${les.id}')">☑️ ${totalChecks - openChecks}/${totalChecks}</span>` : ''}
+        ${partCount > 0 ? `<span class="att-chip" style="background:var(--green-100); color:var(--green-800); border-color:var(--green-300);" onclick="openLessonModal('${les.id}')">🙋 ${partCount}</span>` : ''}
       </div>
 
       <div style="display:flex; gap:5px; margin-top:2px;">
@@ -490,7 +490,7 @@ function renderLessonAttachments() {
   `).join('');
 
   html += aiMats.map((m, idx) => `
-    <div class="snapshot-item" style="background:var(--purple-s); border-color:#d8b4fe; margin:0;">
+    <div class="snapshot-item" style="background:var(--purple-s); border-color:var(--purple-300); margin:0;">
       <span>${MAT_KIND_ICONS[m.kind] || '✨'} <strong>${escapeHtml(m.title)}</strong> <span style="color:var(--purple);">(${m.kind === 'lessonplan' ? `Verlaufsplan mit ${(m.plan?.materials || []).length} Material` : (m.kind === 'quicktest' || m.kind === 'exam' ? `${m.kind === 'exam' ? 'Klassenarbeit' : 'Kurztest'}${(m.variants || []).length > 1 ? `, ${m.variants.length} Versionen` : ''}` : (MAT_KIND_NAMES[m.kind] || 'Gespeichertes KI-Material'))}${(m.versions || []).length ? `, ${m.versions.length + 1} Fassungen` : ''})</span></span>
       <div style="display:flex; gap:5px;">
         <button type="button" class="btn btn-xs btn-purple" onclick="loadSavedMaterialIntoEditor(${idx})">Im Editor öffnen</button>
