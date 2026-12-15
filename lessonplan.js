@@ -215,6 +215,7 @@ async function runLessonPlanGeneration() {
   const setStatus = (msg) => { status.textContent = msg; };
   if (activeLessonPlan && !activeLessonPlan.savedTo &&
       !confirm('Der geöffnete Verlaufsplan ist noch nicht an einer Stunde gespeichert und wird ersetzt. Trotzdem neu planen?')) return;
+  draftNewSession();   // drafts.js
 
   btn.disabled = true;
   status.style.display = 'block';
@@ -720,6 +721,24 @@ function lessonPlanSummary(plan) {
   return `Verlaufsplan „${plan.title}“. Ziel: ${plan.goal}. ${phases}${plan.homework ? ' | HA: ' + plan.homework : ''}`.slice(0, 900);
 }
 
+/* Eintrag für generatedMaterials aus dem offenen Verlaufsplan (auch für Entwürfe, drafts.js) */
+function buildLessonPlanEntry(id) {
+  const plan = activeLessonPlan;
+  storeCurrentPlanMaterial();
+  return {
+    id: id || uid('mat'),
+    kind: 'lessonplan',
+    title: `${plan.visit ? 'Unterrichtsentwurf' : 'Verlaufsplan'}: ${plan.title}`,
+    createdAt: toISODate(new Date()),
+    summary: lessonPlanSummary(plan),
+    html: document.getElementById('planArea').innerHTML,   // fürs Herunterladen aus der Speicherübersicht
+    plan: Object.assign({}, plan, {
+      savedTo: null, reflections: [],
+      materials: plan.materials.map(m => ({ id: m.id, title: m.title, brief: m.brief, minutes: m.minutes, html: compactWorksheetHtml(m.html || '') }))
+    })
+  };
+}
+
 function saveLessonPlanToLesson() {
   const plan = activeLessonPlan;
   storeCurrentPlanMaterial();
@@ -731,18 +750,7 @@ function saveLessonPlanToLesson() {
     target.content = plan.phases.map(p => `${p.phase} (${p.minutes}′): ${p.teacher}`).join('\n');
   }
   if (!target.generatedMaterials) target.generatedMaterials = [];
-  const stored = {
-    id: plan.savedTo && plan.savedTo.lessonId === target.id ? plan.savedTo.matId : uid('mat'),
-    kind: 'lessonplan',
-    title: `${plan.visit ? 'Unterrichtsentwurf' : 'Verlaufsplan'}: ${plan.title}`,
-    createdAt: toISODate(new Date()),
-    summary: lessonPlanSummary(plan),
-    html: document.getElementById('planArea').innerHTML,   // fürs Herunterladen aus der Speicherübersicht
-    plan: Object.assign({}, plan, {
-      savedTo: null, reflections: [],
-      materials: plan.materials.map(m => ({ id: m.id, title: m.title, brief: m.brief, minutes: m.minutes, html: compactWorksheetHtml(m.html || '') }))
-    })
-  };
+  const stored = buildLessonPlanEntry(plan.savedTo && plan.savedTo.lessonId === target.id ? plan.savedTo.matId : null);
   const idx = target.generatedMaterials.findIndex(m => m.id === stored.id);
   if (idx >= 0) target.generatedMaterials[idx] = stored;
   else target.generatedMaterials.push(stored);
@@ -750,6 +758,7 @@ function saveLessonPlanToLesson() {
 
   commitChange(true);
   renderPlanner();
+  draftOnSaved();   // drafts.js
   showToast(`„${plan.title}“ mit ${plan.materials.filter(m => m.html).length} Material(ien) an der Stunde (${formatGermanDate(target.date)}) gespeichert.`);
 }
 

@@ -243,6 +243,7 @@ async function runMaterialGeneration(type) {
   const model = resolveAiModel(aiCfg);
   if (!ensureAiKey(aiCfg, model)) return;
   const effort = currentAiThinking(aiCfg, model);
+  draftNewSession();   // drafts.js
 
   const btn = document.getElementById('aiGenerateBtn');
   const status = document.getElementById('aiStatusBanner');
@@ -348,6 +349,13 @@ function matBeforeSave() {
   if (mode === 'cards') return 'cards';
   if (document.querySelector('#printArea .ws-vocab-block')) return 'vocab';
   return null;
+}
+
+/* Art des Materials ohne Eingriff in den Editor (für Entwürfe, drafts.js) */
+function matDraftKind() {
+  const mode = matDetectMode();
+  if (mode) return mode;
+  return document.querySelector('#printArea .ws-vocab-block') ? 'vocab' : null;
 }
 
 /* Word-Export für Merkkarten und Tafelbild (Arbeitsblätter und Vokabellisten laufen über den normalen Export) */

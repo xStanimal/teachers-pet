@@ -605,6 +605,7 @@ async function runQuickTestGeneration() {
   const setStatus = (msg) => { status.textContent = msg; };
   btn.disabled = true;
   status.style.display = 'block';
+  draftNewSession();   // drafts.js
   const mode = qtMode();
   setStatus(`⏳ ${aiModelLabel(model)} erstellt ${mode === EX_TYPE ? 'die Klassenarbeit (das dauert ein paar Minuten)' : 'den Kurztest'}…`);
 
@@ -1013,19 +1014,17 @@ function closeQuickTest(force) {
 
 /* ---------- Speichern und Laden ---------- */
 
-function saveQuickTestToLesson() {
+/* Eintrag für generatedMaterials aus dem offenen Kurztest bzw. der Klassenarbeit (auch für Entwürfe, drafts.js) */
+function buildQuickTestEntry(id) {
   storeCurrentQuickTestVariant();
-  const courseId = document.getElementById('aiCourseSelect').value;
   const a = quickTestVariant('A');
   const holder = document.createElement('div');
   holder.innerHTML = a.html;
   const title = (holder.querySelector('#wsHeaderTitle')?.textContent || '').trim() || qtModeName();
   const summary = (holder.querySelector('#wsBlocksContainer')?.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 600);
-  const les = findOrCreateAiTargetLesson(courseId, title);
   const list = qtCleanList(qtList);
-  if (!les.generatedMaterials) les.generatedMaterials = [];
   const entry = {
-    id: activeQuickTest.savedTo?.matId || uid('mat'),
+    id: id || uid('mat'),
     kind: activeQuickTest.type === EX_TYPE ? 'exam' : 'quicktest',
     title,
     createdAt: toISODate(new Date()),
@@ -1035,14 +1034,24 @@ function saveQuickTestToLesson() {
     listId: list && (list.pairs.length || list.rules.length) ? list.id : null,
     ...(activeQuickTest.type === EX_TYPE ? { afbOn: !!activeQuickTest.afbOn } : {})
   };
+  return { entry, list: entry.listId ? list : null };
+}
+
+function saveQuickTestToLesson() {
+  const courseId = document.getElementById('aiCourseSelect').value;
+  const { entry, list } = buildQuickTestEntry(activeQuickTest.savedTo?.matId);
+  const title = entry.title;
+  const les = findOrCreateAiTargetLesson(courseId, title);
+  if (!les.generatedMaterials) les.generatedMaterials = [];
   const idx = les.generatedMaterials.findIndex(m => m.id === entry.id);
   if (idx > -1) les.generatedMaterials[idx] = entry;
   else les.generatedMaterials.push(entry);
-  if (entry.listId) storeQuickTestListAt(les, list);
+  if (list) storeQuickTestListAt(les, list);
   activeQuickTest.savedTo = { lessonId: les.id, matId: entry.id };
   commitChange(true);
   renderPlanner();
   renderQuickTestSavedLists();
+  draftOnSaved();   // drafts.js
   const n = entry.variants.length;
   showToast(`„${title}“${n > 1 ? ` mit ${n} Versionen` : ''}${entry.listId ? ' und Inhaltsliste' : ''} an der Stunde vom ${formatGermanDate(les.date)} gespeichert.`);
 }
