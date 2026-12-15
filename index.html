@@ -12,9 +12,8 @@
   <meta name="application-name" content="Teacher’s Pet" />
   <meta name="theme-color" content="#0c7f92" />
   <link rel="stylesheet" href="style.css" />
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+  <!-- Fremdbibliotheken liegen fest im Repo (vendor/), keine Anfrage an fremde Server; PDF- und Word-Leser werden erst bei Bedarf geladen -->
+  <script src="vendor/supabase-2.120.1.min.js"></script>
 </head>
 <body>
 
@@ -1012,6 +1011,7 @@ grant select, insert, update, delete on table public.notenmanager_data to authen
 
 <script src="figures.js"></script>
 <script src="figures-subjects.js"></script>
+<script src="datastore.js"></script>
 <script src="privacy.js"></script>
 <script src="classprofile.js"></script>
 <script src="curriculum.js"></script>

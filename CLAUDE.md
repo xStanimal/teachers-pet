@@ -7,11 +7,15 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 ## Aufbau
 
 - `index.html` – Grundgerüst mit zwei Haupt-Tabs (📊 Notenrechner, 📅 Wochen- & KI-Planer)
-  und allen Modals (`.modal-backdrop`). Lädt per CDN: supabase-js, pdf.js, mammoth.
+  und allen Modals (`.modal-backdrop`). Kein CDN mehr: supabase-js liegt in `vendor/` und wird beim Start geladen,
+  pdf.js und mammoth erst bei Bedarf (`ensurePdfJs`, `ensureMammoth` in app.js). Neue Version = Datei aus dem npm-Paket
+  nach `vendor/` kopieren, Versionsnummer im Dateinamen, Lizenz daneben.
   Handler laufen über `onclick="…"`, Funktionen in `app.js` müssen also global bleiben.
 - `style.css` – Layout, Notentabelle, Planer, A4-Editor (`.a4-sheet`, `.ws-block`),
   Druckregeln (`@page`, `@media print`), `.print-measure` zur Seitenschätzung.
 - `app.js` – gesamte Logik in `/* ==== */`-Abschnitten.
+- `datastore.js` – Datenformat (`STATE_SCHEMA_VERSION`, `migrateState`) und Zusammenführen beim Sync (`syncMerge3`,
+  Sync-Basis in IndexedDB). Wird vor `privacy.js` geladen.
 - `privacy.js` – Datenschutz: Schülernamen vor jedem KI-Aufruf durch Kürzel ersetzen, Hinweis-Dialog. Wird vor `app.js` geladen.
 - `classprofile.js` – Klassenprofil pro Kurs (Kurs-Dialog `openCourseModal`/`saveCourse`, Prompt-Text, Hinweise). Wird vor `app.js` geladen.
 - `curriculum.js` – Lehrplan & Stoff pro Kurs (Behandelt, Lehrplan-Kompetenzen, Inhaltsverzeichnis, Stoffverteilung). Wird vor `app.js` geladen.
@@ -37,16 +41,22 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   Wird nach `materials.js` geladen.
 - `docx.js` – Word-Export als echte .docx im Drucklayout (eigenes Zip/OOXML, keine Bibliothek). Wird nach `versions.js` geladen.
 - `drafts.js` – Entwürfe: ungespeichertes KI-Material automatisch sichern, „🕓 Zuletzt erstellt“. Wird als letztes geladen.
-- `vendor/` – lokal statt CDN, nachgeladen bei Bedarf: `mapdata.js` (Natural Earth, gemeinfrei,
-  vereinfacht), `smiles-drawer.min.js` (MIT, Lizenz daneben).
+- `vendor/` – lokal statt CDN: `supabase-2.120.1.min.js` (MIT), nachgeladen bei Bedarf `pdf-3.11.174.min.js` + Worker (Apache-2.0),
+  `mammoth-1.6.0.browser.min.js` (BSD-2), `mapdata.js` (Natural Earth, gemeinfrei, vereinfacht), `smiles-drawer.min.js` (MIT). Lizenzen daneben.
+- `tests/` – automatische Tests (Playwright, `npm test`, auf GitHub bei jedem PR über `.github/workflows/tests.yml`).
+  Die App wird ohne Server aus den Dateien geladen (`tests/support/app.js`, Adresse `https://app.test`), KI und Cloud sind
+  simuliert (`support/ai.js`, `support/cloud.js`), alles andere im Netz ist gesperrt. `package.json` gibt es nur für die Tests,
+  die App selbst hat weiter keinen Build-Schritt.
 
 ## Wichtige Funktionen in app.js
 
 - Zustand: globales `state` (courses, timetable, lessons); `loadLocalState`,
-  `saveLocalOnly`, `commitChange` (speichert lokal + plant Cloud-Push), `renderAll`.
+  `saveLocalOnly`, `commitChange` (bündelt 300 ms, dann `flushLocalSave`: lokal speichern + Cloud-Push planen; beim Verlassen
+  der Seite sofort), `renderAll`. Beispieldaten (`createDefaultData`) nur, wenn noch gar nichts gespeichert ist. Ein unlesbarer Stand
+  wird nie überschrieben: Kopie unter `LOCAL_RESCUE_KEY`, sonst `localSaveLock` (Speichern gesperrt, Warnbalken).
 - Krypto: `deriveAesKey`, `encryptStateObject`, `decryptStateObject`.
-- Sync: `initSupabase`, `syncOnStartupOrResume`, `pushStateToCloud`, `submitUnlockKey`,
-  `forcePushToCloud`/`forcePullFromCloud`, `cloudLogin`/`cloudSignUp`/`cloudLogout`.
+- Sync: `initSupabase`, `syncOnStartupOrResume` → `syncRun`, `pushStateToCloud` (prüft vorher `updated_at`), `syncUpload`,
+  `submitUnlockKey`, `forcePushToCloud`/`forcePullFromCloud` (bewusst überschreiben, ohne Zusammenführen), `cloudLogin`/`cloudSignUp`/`cloudLogout`.
 - Noten: `parseGradeValue`, `computeStudentResults`, `renderGrades`, `handleGradeInput`,
   Kurs-/Kategorie-/Leistungs-/Schüler-Modals (`saveCourse`, `saveAssessment`, …).
 - Planer: `renderPlanner`, `applyTimetableToWeek`, `openLessonModal`, `saveLesson`,
@@ -66,6 +76,15 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   `{ e2e: true, v: 1, updatedAt, salt, iv, ciphertext }`.
 - AES-256-GCM, Schlüssel per PBKDF2 (SHA-256, 150 000 Iterationen) aus dem Master-Key;
   pro Push zufälliges Salt (16 B) und IV (12 B).
+- Zusammenführen (datastore.js): Jedes Gerät merkt sich lokal in IndexedDB den Stand, mit dem es zuletzt mit der Cloud gleich war
+  (Basis, nie in der Cloud). Hat sich die Cloud seitdem geändert (`updated_at` ≠ Basis), führt `syncMerge3(Basis, Gerät, Cloud)`
+  zusammen: Objekte je Schlüssel, Listen mit `id` je Eintrag (neu = übernehmen, gelöscht und anderswo unverändert = löschen,
+  gelöscht gegen geändert = Änderung bleibt), sonst gilt die Seite, die geändert hat, bei beiden der neuere Gesamtstand.
+  Ohne Basis (erster Abgleich eines Geräts) wird vereinigt, unberührte Beispieldaten übernehmen einfach die Cloud.
+  Neue Listen in `state` brauchen eindeutige `id`s an den Einträgen, sonst werden sie nur als Ganzes verglichen.
+- Datenformat: `state.schemaVersion` (`STATE_SCHEMA_VERSION`). Formatänderung = Zahl hochzählen und in `migrateState` einen Schritt
+  ergänzen; `migrateState` läuft beim Laden, Import, Wiederherstellen und Abholen aus der Cloud. Ein Stand aus einer neueren
+  App-Fassung wird nie überschrieben (`stateIsFromNewerApp`, lokal `localSaveLock = 'newer'`, Cloud `syncBlockNewer`).
 - Der Master-Key verlässt nie den Browser. Niemals Klartext-Schülerdaten an Supabase
   senden, Verschlüsselung abschwächen (Iterationen, Algorithmus, IV-Wiederverwendung)
   oder umgehen. Formatänderungen nur mit neuer Version `v`, alte bleiben entschlüsselbar.
