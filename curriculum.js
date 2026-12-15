@@ -138,8 +138,10 @@ function cuMutate(fn, rerender = true) {
   renderPlannerStoffBar();
 }
 
-/* Halbjahr aus „2026/27 – 1. Hj.“ raten (Ferien kommen später je Bundesland dazu) */
+/* Halbjahr aus „2026/27 – 1. Hj.“: mit Bundesland aus dem Schulkalender (schoolcal.js), sonst geraten */
 function cuGuessTermRange(course) {
+  const sc = scTermRange(course);
+  if (sc) return sc;
   const term = String(course && course.term || '');
   const m = term.match(/(20\d{2})\s*\/\s*(\d{2,4})/);
   const second = /2\.\s*H/i.test(term);
@@ -255,9 +257,11 @@ function renderPlannerStoffBar() {
     cuPlanItemsInRange(cur, monday, friday).forEach(it => {
       let extra = '';
       if (it.kind === 'unit') {
-        const total = cuWeeksBetween(it.from, it.to) + 1;
-        const nr = cuWeeksBetween(it.from, monday) + 1;
-        if (total > 1) extra = ` · Woche ${Math.min(Math.max(nr, 1), total)} von ${total}`;
+        // nur Schulwochen zählen (Ferienwochen fallen raus, schoolcal.js)
+        const weeks = cuWeeks(it.from, it.to || it.from, course);
+        const nr = weeks.indexOf(monday) + 1;
+        if (!nr && scState(course) && weeks.length) extra = ' · Ferienwoche';
+        else if (weeks.length > 1 && nr) extra = ` · Woche ${nr} von ${weeks.length}`;
       }
       chips.push(`<button type="button" class="cu-stoff-chip cu-k-${it.kind}" style="border-left-color:${getCourseColor(course.id)}" onclick="openCurriculumModal('${course.id}', 'plan')">` +
         `<strong>${escapeHtml(course.name)}</strong> ${CU_KINDS[it.kind].split(' ')[0]} ${escapeHtml(it.title)}${extra}</button>`);
@@ -386,7 +390,10 @@ function renderCuPlan(course, cur) {
   document.getElementById('cuPlanInfo').textContent =
     `${weekly ? `${weekly} Termin${weekly > 1 ? 'e' : ''} pro Woche laut Stundenplan-Vorlage` : 'Keine Termine in der Stundenplan-Vorlage'} · ` +
     `${p.exams.perTerm ? `${p.exams.perTerm} Klassenarbeit${p.exams.perTerm > 1 ? 'en' : ''} pro Halbjahr laut Profil` : 'Anzahl Klassenarbeiten im Profil nicht angegeben'} · ` +
-    `${cur.toc.items.length} Einheiten im Inhaltsverzeichnis. Ferien und Feiertage berücksichtigt die App erst in einer späteren Ausbaustufe, bitte selbst prüfen.`;
+    `${cur.toc.items.length} Einheiten im Inhaltsverzeichnis. ` +
+    (scState(course)
+      ? `${cuWeeks(r.from, r.to, course).length} Schulwochen im Zeitraum, Ferien und Feiertage (${cpStateName(scState(course))}) sind abgezogen.`
+      : 'Ferien kennt die App erst, wenn im Klassenprofil das Bundesland steht.');
   const box = document.getElementById('cuPlanList');
   if (!cur.plan.items.length) {
     box.innerHTML = '<div class="cu-empty">Noch keine Stoffverteilung. „Gleichmäßig verteilen“ verteilt die Units aus dem Inhaltsverzeichnis auf die Wochen, „✨ KI-Vorschlag“ gewichtet sie nach Umfang und plant Klassenarbeiten ein.</div>';
@@ -688,8 +695,9 @@ function cuWeeksBetween(aIso, bIso) {
   return Math.round((b - a) / 6048e5);
 }
 
-/* Montage zwischen from und to (erste Woche: erster Montag ab from) */
-function cuWeeks(fromIso, toIso) {
+/* Montage zwischen from und to (erste Woche: erster Montag ab from). Mit Bundesland nur Schulwochen. */
+function cuWeeks(fromIso, toIso, course) {
+  if (course !== undefined && scState(course)) return scSchoolWeeks(fromIso, toIso, course);
   const out = [];
   let d = getMondayISO(parseISODate(fromIso));
   if (d < fromIso) d = addDaysISO(d, 7);
@@ -705,7 +713,7 @@ function cuDistributeEvenly() {
   const r = cuPlanRange(course, courseCurriculum(course));
   const units = cur.toc.items.filter(x => x.unit || x.title);
   if (!units.length) return showToast('Bitte zuerst das Inhaltsverzeichnis im Reiter „📖 Lehrwerk“ anlegen.');
-  const weeks = cuWeeks(r.from, r.to);
+  const weeks = cuWeeks(r.from, r.to, course);
   if (weeks.length < units.length) return showToast(`Im Zeitraum sind nur ${weeks.length} Wochen für ${units.length} Einheiten. Bitte den Zeitraum prüfen oder Einheiten löschen.`);
   if (cur.plan.items.length && !confirm('Die bisherige Stoffverteilung wird ersetzt. Weiter?')) return;
   const exams = Math.min(courseProfile(course).exams.perTerm || 0, units.length);
@@ -715,10 +723,14 @@ function cuDistributeEvenly() {
   let w = 0;
   const blockSize = exams ? Math.ceil(units.length / exams) : 0;
   let examNr = 0;
+  // mit Bundesland: erster bzw. letzter Unterrichtstag der Woche (Schulstart am Mittwoch, Ferienbeginn am Mittwoch …)
+  const sc = !!scState(course);
+  const weekStart = (m) => (sc && scSchoolDaysInWeek(m, course, r.from, r.to)[0]) || m;
+  const weekEnd = (m) => (sc && scSchoolDaysInWeek(m, course, r.from, r.to).slice(-1)[0]) || addDaysISO(m, 4);
   units.forEach((u, i) => {
     const len = per + (extra-- > 0 ? 1 : 0);
-    const from = weeks[w];
-    const to = addDaysISO(weeks[Math.min(w + len - 1, weeks.length - 1)], 4);
+    const from = weekStart(weeks[w]);
+    const to = weekEnd(weeks[Math.min(w + len - 1, weeks.length - 1)]);
     items.push({ id: uid('stf'), kind: 'unit', title: [u.unit, u.title].filter(Boolean).join(': '), from, to });
     w += len;
     const endOfBlock = blockSize && ((i + 1) % blockSize === 0 || i === units.length - 1) && examNr < exams;
@@ -727,11 +739,12 @@ function cuDistributeEvenly() {
       const first = units[Math.max(0, i + 1 - blockSize)];
       const range = first === u ? (u.unit || u.title) : `${first.unit || first.title}–${u.unit || u.title}`;
       const examWeek = getMondayISO(parseISODate(to));
-      items.push({ id: uid('stf'), kind: 'exam', title: `Klassenarbeit ${examNr} (${range})`, from: examWeek, to: addDaysISO(examWeek, 4) });
+      items.push({ id: uid('stf'), kind: 'exam', title: `Klassenarbeit ${examNr} (${range})`, from: weekStart(examWeek), to: weekEnd(examWeek) });
     }
   });
   cuMutate(c => { c.plan.items = items; });
-  cuStatus('plan', `✅ ${units.length} Einheiten auf ${weeks.length} Wochen verteilt${exams ? `, ${exams} Klassenarbeit${exams > 1 ? 'en' : ''} eingeplant` : ''}. Ferien bitte selbst berücksichtigen.`);
+  cuStatus('plan', `✅ ${units.length} Einheiten auf ${weeks.length} ${scState(course) ? 'Schulwochen' : 'Wochen'} verteilt${exams ? `, ${exams} Klassenarbeit${exams > 1 ? 'en' : ''} eingeplant` : ''}. ` +
+    (scState(course) ? 'Ferienwochen sind übersprungen, eine Einheit läuft über die Ferien weiter.' : 'Ferien bitte selbst berücksichtigen (Bundesland im Klassenprofil fehlt).'));
 }
 
 async function cuSuggestPlan() {
@@ -753,7 +766,10 @@ async function cuSuggestPlan() {
   btns.forEach(b => { b.disabled = true; });
   try {
     let userText = `Kurs: ${course.name} (${cuProfileLine(course)}).\n`;
-    userText += `Zeitraum: ${r.from} bis ${r.to} (${cuWeeks(r.from, r.to).length} Wochen, Montage: ${cuWeeks(r.from, r.to).join(', ')}).\n`;
+    const weeks = cuWeeks(r.from, r.to, course);
+    userText += `Zeitraum: ${r.from} bis ${r.to} (${weeks.length} ${scState(course) ? 'Schulwochen' : 'Wochen'}, Montage: ${weeks.join(', ')}).\n`;
+    const free = scState(course) ? scFreeRanges(r.from, r.to, course) : [];
+    if (free.length) userText += `Ferien und unterrichtsfreie Tage (${cpStateName(scState(course))}): ${free.map(f => `${f.name} ${f.from === f.to ? f.from : f.from + ' bis ' + f.to}`).join('; ')}.\n`;
     if (weekly) userText += `Termine pro Woche: ${weekly}.\n`;
     userText += `Klassenarbeiten in diesem Zeitraum: ${p.exams.perTerm || 'keine Angabe, plane 2'}${p.exams.minutes ? `, je ${p.exams.minutes} Minuten` : ''}.\n`;
     userText += `Heute: ${toISODate(new Date())}.\n\nEINHEITEN AUS DEM INHALTSVERZEICHNIS:\n`;
@@ -763,7 +779,7 @@ async function cuSuggestPlan() {
     if (comps.length) userText += `\n\nLEHRPLAN-KOMPETENZEN:\n${comps.map(x => `- ${x.text}`).join('\n')}`;
     const { text } = await aiGenerate({
       cfg: aiCfg, model, schema: CU_PLAN_SCHEMA, effort: 'medium',
-      system: 'Du planst die Stoffverteilung für ein Schulhalbjahr. Verteile die Einheiten in der Reihenfolge des Lehrwerks lückenlos auf die Wochen des Zeitraums, umfangreichere Einheiten bekommen mehr Wochen. Was laut den gehaltenen Stunden schon begonnen wurde, beginnt in der Vergangenheit. Plane die Klassenarbeiten jeweils am Ende eines Blocks von Einheiten ein (kind "exam", eine Woche, Titel mit dem geprüften Stoff), mit etwas Abstand zueinander und nicht in der ersten oder letzten Woche. Plane 1–2 Wochen Puffer für Wiederholung und Unvorhergesehenes ein. Ferien kennst du nicht, sie werden später berücksichtigt. Alle Daten im Format YYYY-MM-DD, "from" ist ein Montag, "to" ein Freitag. Nimm keine Einheit auf, die nicht im Inhaltsverzeichnis steht, und lass Einheiten weg, die im Zeitraum nicht mehr realistisch sind (nenne sie in "notes").',
+      system: 'Du planst die Stoffverteilung für ein Schulhalbjahr. Verteile die Einheiten in der Reihenfolge des Lehrwerks lückenlos auf die Wochen des Zeitraums, umfangreichere Einheiten bekommen mehr Wochen. Was laut den gehaltenen Stunden schon begonnen wurde, beginnt in der Vergangenheit. Plane die Klassenarbeiten jeweils am Ende eines Blocks von Einheiten ein (kind "exam", eine Woche, Titel mit dem geprüften Stoff), mit etwas Abstand zueinander und nicht in der ersten oder letzten Woche. Plane 1–2 Wochen Puffer für Wiederholung und Unvorhergesehenes ein. Plane nur in den angegebenen Schulwochen; Ferienwochen bleiben frei, eine Einheit darf über Ferien hinweg weiterlaufen, eine Klassenarbeit nie in Ferien oder direkt am ersten Tag danach. Alle Daten im Format YYYY-MM-DD, "from" ist ein Montag, "to" ein Freitag. Nimm keine Einheit auf, die nicht im Inhaltsverzeichnis steht, und lass Einheiten weg, die im Zeitraum nicht mehr realistisch sind (nenne sie in "notes").',
       userText, timeoutMs: aiProvider(model) === 'anthropic' ? 400000 : 240000,
       onStatus: (m) => cuStatus('plan', m), onProgress: (m) => cuStatus('plan', m)
     });
@@ -773,7 +789,7 @@ async function cuSuggestPlan() {
     }));
     if (!items.length) throw new Error('Die KI hat keinen verwertbaren Plan geliefert. Bitte erneut versuchen oder „Gleichmäßig verteilen“ nutzen.');
     cuMutate(c => { c.plan.items = items; });
-    cuStatus('plan', `✅ Vorschlag mit ${items.filter(x => x.kind === 'unit').length} Einheiten und ${items.filter(x => x.kind !== 'unit').length} Prüfungsterminen. Ferien bitte selbst berücksichtigen, alles ist änderbar.` + (parsed.notes ? ` Hinweis der KI: ${parsed.notes}` : ''));
+    cuStatus('plan', `✅ Vorschlag mit ${items.filter(x => x.kind === 'unit').length} Einheiten und ${items.filter(x => x.kind !== 'unit').length} Prüfungsterminen. ${scState(course) ? 'Ferien sind berücksichtigt' : 'Ferien bitte selbst berücksichtigen'}, alles ist änderbar.` + (parsed.notes ? ` Hinweis der KI: ${parsed.notes}` : ''));
   } catch (err) {
     cuStatus('plan', '❌ Fehler: ' + (err.message || err));
   } finally {

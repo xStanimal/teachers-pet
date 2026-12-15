@@ -16,6 +16,7 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - `classprofile.js` – Klassenprofil pro Kurs (Kurs-Dialog `openCourseModal`/`saveCourse`, Prompt-Text, Hinweise). Wird vor `app.js` geladen.
 - `curriculum.js` – Lehrplan & Stoff pro Kurs (Behandelt, Lehrplan-Kompetenzen, Inhaltsverzeichnis, Stoffverteilung). Wird vor `app.js` geladen.
 - `support.js` – Förderhinweise pro Schüler (nur lokal), Übersicht, Gruppen für Testfassungen. Wird vor `app.js` geladen.
+- `schoolcal.js` – Schuljahr, Ferien und Feiertage je Bundesland, Dialog „Schuljahr & Ferien“, Schulwochen. Wird vor `app.js` geladen.
 - `figures.js` – Grafik-Kern im Arbeitsblatt (Diagramm, Klima, Zeitstrahl, Schaubild,
   Koordinatensystem, Zahlenstrahl, Verbinden), Bearbeiten-Dialog. Wird vor `app.js` geladen.
 - `figures-subjects.js` – Fachgrafiken: Karte, Strukturformel, Schaltplan, Skizzenbibliothek
@@ -104,9 +105,25 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - Auslesen per Foto (bis 4, nur im Speicher) oder PDF-Text (Seitenbereich, max. 40 Seiten) mit `CU_COMP_SCHEMA`/`CU_TOC_SCHEMA`;
   Ergebnisse werden angehängt, Doppeltes fällt weg. KI-Vorschlag ohne Vorlage bleibt `origin: 'ai'` und wird im Prompt als ungeprüft markiert.
 - Stoffverteilung: „Gleichmäßig verteilen“ (ohne KI) oder KI-Vorschlag (`CU_PLAN_SCHEMA`); Leiste `#plannerStoffBar` im Wochenplaner.
-  Ferien/Feiertage fehlen noch (spätere Etappe), Halbjahr wird aus `course.term` geraten (1. Hj. ab 1.9., 2. Hj. ab 1.2.).
+  Wochen zählen über `cuWeeks(from, to, course)` = Schulwochen aus schoolcal.js (ohne Bundesland: Kalenderwochen). Halbjahr aus
+  `course.term` über `scTermRange` (echte Grenzen des Landes), sonst geraten (1. Hj. ab 1.9., 2. Hj. ab 1.2.).
 - `curriculumPromptText(course, type, { examSince })` steht vor „BISHERIGE STUNDEN“. Klassenarbeit: „Stoff seit“ aus `#aiExamSince`
   (Vorschlag: Tag nach der letzten Notenspalte in der Kategorie schriftlich, `cuDefaultExamSince`).
+
+## Schuljahr, Ferien, Feiertage (schoolcal.js)
+
+- Daten fest im Code: `SC_HOLIDAYS[Startjahr][Land]` (Ferien aus den KMK-ICS-Dateien, Daten inklusive, DTEND der ICS ist exklusiv!),
+  `SC_SUMMER` (Sommerferien laut KMK-Regelung), Quelle in `SC_SOURCE`. Neues Schuljahr = Ferien von kmk.org nachtragen
+  (curl ist dort gesperrt, WebFetch geht). Fehlen die Ferien eines Jahres, zeigt der Dialog einen Hinweis, Feiertage gehen trotzdem.
+- Feiertage berechnet `scPublicHolidays(land, jahr)` (Ostern per `scEaster`), nur landesweite. Bewegliche Ferientage legt die Schule fest
+  (`SC_MOVABLE_DAYS`), die trägt die Lehrkraft als eigene freie Tage ein.
+- Einstellungen in `state.schoolCalendar` (`state` fest gewähltes Land oder leer = aus den Klassenprofilen, `extra[{ id, name, from, to }]`,
+  `split{ Startjahr: Datum }` = eigener Halbjahreswechsel), lesen über `scConfig`, schreiben über `scSetConfig` (leert den Cache).
+- Land eines Kurses: `scState(course)` = fest gewähltes Land, sonst Profil des Kurses, sonst häufigstes Land der Profile.
+- `scDayInfo(iso, course)` → `{ kind: ferien|feiertag|eigen, name }` oder null (nur Mo–Fr). Wochenplaner markiert freie Tage
+  (`.day-free`), „Woche füllen“ und `findNextCourseDate` überspringen sie.
+- `scSchoolWeeks(from, to, course)` = Montage der Wochen mit mindestens 2 Unterrichtstagen im Zeitraum; Grundlage für Stoffverteilung,
+  Leiste „Woche n von m“ und den KI-Vorschlag (bekommt Schulwochen + Ferienliste, Klassenarbeit nie in Ferien).
 
 ## KI (Claude und Gemini)
 

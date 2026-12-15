@@ -1560,8 +1560,12 @@ function renderPlanner() {
   const monDate = parseISODate(currentMondayStr);
   const friStr = addDaysISO(currentMondayStr, 4);
   const kw = getISOWeekNumber(monDate);
+  // Ferien und Feiertage (schoolcal.js), bei gefiltertem Kurs nach dessen Bundesland
+  const calCourse = courseFilter !== 'ALL' ? state.courses.find(c => c.id === courseFilter) : undefined;
+  const freeDays = [0, 1, 2, 3, 4].map(i => scDayInfo(addDaysISO(currentMondayStr, i), calCourse));
+  const freeNames = [...new Set(freeDays.filter(Boolean).map(f => `${SC_ICONS[f.kind]} ${f.name}`))];
   document.getElementById('weekTitleBadge').textContent =
-    `KW ${kw} (${formatGermanDate(currentMondayStr).slice(0, 5)} – ${formatGermanDate(friStr)})`;
+    `KW ${kw} (${formatGermanDate(currentMondayStr).slice(0, 5)} – ${formatGermanDate(friStr)})` + (freeNames.length ? ` · ${freeNames.join(', ')}` : '');
 
   const todayStr = toISODate(new Date());
   const dayNames = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag'];
@@ -1570,6 +1574,7 @@ function renderPlanner() {
   grid.innerHTML = dayNames.map((dayName, idx) => {
     const dateStr = addDaysISO(currentMondayStr, idx);
     const isToday = dateStr === todayStr;
+    const free = freeDays[idx];
 
     let dayLessons = state.lessons.filter(l => l.date === dateStr);
     if (courseFilter !== 'ALL') dayLessons = dayLessons.filter(l => l.courseId === courseFilter);
@@ -1582,16 +1587,19 @@ function renderPlanner() {
     dayLessons.sort((a, b) => (a.slot || '').localeCompare(b.slot || '', 'de'));
 
     return `
-      <div class="day-col ${isToday ? 'today' : ''}">
+      <div class="day-col ${isToday ? 'today' : ''} ${free ? `day-free day-free-${free.kind}` : ''}">
         <div class="day-header">
           <div>
             <strong style="font-size:13.5px;">${dayName}</strong>
             <span style="font-size:12px; color:var(--muted); margin-left:4px;">${formatGermanDate(dateStr).slice(0, 5)}</span>
+            ${free ? `<div class="day-free-label">${SC_ICONS[free.kind]} ${escapeHtml(free.name)}</div>` : ''}
           </div>
           <button class="btn btn-xs btn-primary" onclick="openLessonModal(null, '${dateStr}')">+ Stunde</button>
         </div>
         <div class="day-lessons">
-          ${dayLessons.length === 0 ? `<div style="text-align:center; color:var(--muted); font-size:12px; padding:24px 8px;">Keine Stunden geplant</div>` : dayLessons.map(les => renderLessonCard(les)).join('')}
+          ${dayLessons.length === 0
+            ? (free ? `<div class="day-free-empty">${SC_ICONS[free.kind]}<br>${escapeHtml(free.name)}<br><small>unterrichtsfrei</small></div>` : `<div style="text-align:center; color:var(--muted); font-size:12px; padding:24px 8px;">Keine Stunden geplant</div>`)
+            : dayLessons.map(les => renderLessonCard(les)).join('')}
         </div>
       </div>
     `;
@@ -1710,8 +1718,12 @@ function applyTimetableToWeek() {
     return showToast('Bitte erst deinen festen Wochenstundenplan anlegen.');
   }
   let added = 0;
+  const skipped = [];
   state.timetable.forEach(tt => {
     const targetDate = addDaysISO(currentMondayStr, tt.dayOfWeek - 1);
+    // keine Stunden in Ferien, an Feiertagen und eigenen freien Tagen (schoolcal.js)
+    const free = scDayInfo(targetDate, state.courses.find(c => c.id === tt.courseId));
+    if (free) { skipped.push(free.name); return; }
     const exists = state.lessons.some(l => l.date === targetDate && l.courseId === tt.courseId && (l.slot || '') === (tt.slot || ''));
     if (!exists) {
       state.lessons.push({
@@ -1738,19 +1750,24 @@ function applyTimetableToWeek() {
   });
   commitChange(true);
   renderPlanner();
-  showToast(added > 0 ? `${added} Stunden aus deiner Vorlage eingefügt.` : 'Alle Stunden dieser Woche waren bereits angelegt.');
+  const skipNote = skipped.length ? ` ${skipped.length} ${skipped.length === 1 ? 'Stunde fällt' : 'Stunden fallen'} weg (${[...new Set(skipped)].join(', ')}).` : '';
+  showToast((added > 0 ? `${added} ${added === 1 ? 'Stunde' : 'Stunden'} aus deiner Vorlage eingefügt.` : (skipped.length ? 'Keine Stunden eingefügt.' : 'Alle Stunden dieser Woche waren bereits angelegt.')) + skipNote);
 }
 
 function findNextCourseDate(courseId, afterDateIso) {
   const courseSlots = state.timetable.filter(t => t.courseId === courseId);
+  const course = state.courses.find(c => c.id === courseId);
   if (courseSlots.length > 0) {
-    for (let i = 1; i <= 21; i++) {
+    // nächster Termin laut Vorlage, Ferien und Feiertage überspringen (bis über die Sommerferien)
+    for (let i = 1; i <= 70; i++) {
       const candIso = addDaysISO(afterDateIso, i);
       const dow = parseISODate(candIso).getDay();
-      if (courseSlots.some(s => s.dayOfWeek === dow)) return candIso;
+      if (courseSlots.some(s => s.dayOfWeek === dow) && !scDayInfo(candIso, course)) return candIso;
     }
   }
-  return addDaysISO(afterDateIso, 7);
+  let next = addDaysISO(afterDateIso, 7);
+  for (let i = 0; i < 10 && scDayInfo(next, course); i++) next = addDaysISO(next, 7);
+  return next;
 }
 
 function quickShiftLesson(lessonId) {
