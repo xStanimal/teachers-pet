@@ -29,6 +29,14 @@ function figNum(n, digits = 2) {
   return String(r).replace('-', '−').replace('.', ',');
 }
 
+/* Nachkommastellen für Beschriftungen aus der Schrittweite: 0,25 → 2, 0,5 → 1, 2 → 0 (höchstens 3) */
+function figStepDecimals(step) {
+  if (!(step > 0)) return 0;
+  const s = String(+step.toPrecision(12));
+  if (/e-/i.test(s)) return 3;
+  return Math.min(3, (s.split('.')[1] || '').length);
+}
+
 /* Grobe Textbreite (Arial/Helvetica, gemischter Text) */
 function figTextWidth(text, size = FIG_FONT) {
   let w = 0;
@@ -309,7 +317,7 @@ function renderChartFigure(spec, ctx) {
   const step = figNiceStep(vMax - vMin, 6);
   vMin = Math.floor(vMin / step + 1e-9) * step;
   vMax = Math.ceil(vMax / step - 1e-9) * step;
-  const decimals = step < 1 ? Math.min(3, Math.ceil(-Math.log10(step))) : 0;
+  const decimals = figStepDecimals(step);
   const tickLabel = (v) => figNum(v, decimals) + (unit && unit.length <= 3 ? ' ' + unit : '');
 
   // Kategorienbeschriftungen: Platz abschätzen
@@ -374,7 +382,7 @@ function renderChartFigure(spec, ctx) {
   cats.forEach((c, i) => {
     const cx = left + slot * (i + 0.5);
     if (rotateCats) {
-      const t = svgText(svg, cx + 4, bottom + 10, c.length > 28 ? c.slice(0, 27) + '…' : c, { anchor: 'end', size: 11, rotate: -40 });
+      svgText(svg, cx + 4, bottom + 10, c.length > 28 ? c.slice(0, 27) + '…' : c, { anchor: 'end', size: 11, rotate: -40 });
       catBottom = Math.max(catBottom, bottom + 14 + Math.min(figTextWidth(c, 11), 190) * 0.65);
     } else {
       const t = svgText(svg, cx, bottom + 15, c, { anchor: 'middle', size: 12, maxWidth: slot - 4 });
@@ -969,12 +977,12 @@ function renderCoordinatesFigure(spec, ctx) {
   for (let x = Math.ceil(xMin / xStep) * xStep; x <= xMax + 1e-9; x += xStep, k++) {
     if (Math.abs(x) < 1e-9) continue;
     svgEl('line', { x1: X(x), y1: Y(ax) - 3, x2: X(x), y2: Y(ax) + 3, class: 'fig-axis' }, svg);
-    if (Math.round(x / xStep) % xEvery === 0) svgText(svg, X(x), Y(ax) + 15, figNum(x), { anchor: 'middle', size: 11 });
+    if (Math.round(x / xStep) % xEvery === 0) svgText(svg, X(x), Y(ax) + 15, figNum(x, figStepDecimals(xStep)), { anchor: 'middle', size: 11 });
   }
   for (let y = Math.ceil(yMin / yStep) * yStep; y <= yMax + 1e-9; y += yStep) {
     if (Math.abs(y) < 1e-9) continue;
     svgEl('line', { x1: X(ay) - 3, y1: Y(y), x2: X(ay) + 3, y2: Y(y), class: 'fig-axis' }, svg);
-    if (Math.round(y / yStep) % yEvery === 0) svgText(svg, X(ay) - 6, Y(y) + 4, figNum(y), { anchor: 'end', size: 11 });
+    if (Math.round(y / yStep) % yEvery === 0) svgText(svg, X(ay) - 6, Y(y) + 4, figNum(y, figStepDecimals(yStep)), { anchor: 'end', size: 11 });
   }
   if (xMin <= 0 && xMax >= 0 && yMin <= 0 && yMax >= 0) svgText(svg, X(0) - 5, Y(0) + 14, '0', { anchor: 'end', size: 11 });
 
@@ -1069,7 +1077,7 @@ function renderNumberLineFigure(spec, ctx) {
   if (sub) {
     for (let v = min; v <= max + 1e-9; v += sub) svgEl('line', { x1: X(v), y1: axisY - 4, x2: X(v), y2: axisY + 4, class: 'fig-axis' }, svg);
   }
-  const decimals = step < 1 ? Math.min(3, Math.ceil(-Math.log10(step) - 1e-9)) : 0;
+  const decimals = figStepDecimals(step);
   const labelEvery = Math.max(1, Math.ceil((figTextWidth(figNum(max, decimals), 11) + 8) / (X(min + step) - X(min))));
   let k = 0;
   for (let v = min; v <= max + 1e-9; v += step, k++) {
@@ -1533,15 +1541,4 @@ function saveFigureEditor() {
   refreshFigureWarnings(editingFigureEl.parentElement);
   closeModal('figureEditModal');
   editingFigureEl = null;
-}
-
-/* ---------- Farbe / Graustufen ---------- */
-
-/* Farbe an/aus; die eigentliche Fachfarbe setzt applyWorksheetTheme in app.js */
-function setWorksheetColor(on) {
-  setWorksheetColorMode(on ? 'subject' : 'bw');
-}
-
-function toggleWorksheetColor() {
-  setWorksheetColorMode(getWorksheetColorMode() === 'bw' ? 'subject' : 'bw');
 }

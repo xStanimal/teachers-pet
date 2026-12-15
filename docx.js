@@ -973,12 +973,17 @@ function wdSheetCopy(html, o) {
   return sheet;
 }
 
-function wdDocumentXml(body, landscape) {
+/* Seitenformat eines Abschnitts (A4 hoch oder quer, Rand 12 mm wie im Druck) */
+function wdSectPr(landscape) {
   const pg = landscape
     ? '<w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/>'
     : '<w:pgSz w:w="11906" w:h="16838"/>';
+  return `<w:sectPr>${pg}<w:pgMar w:top="680" w:right="680" w:bottom="680" w:left="680" w:header="0" w:footer="0" w:gutter="0"/><w:cols w:space="708"/></w:sectPr>`;
+}
+
+function wdDocumentXml(body, landscape) {
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="${WD_A}" xmlns:pic="${WD_PIC}"><w:body>${body}<w:sectPr>${pg}<w:pgMar w:top="680" w:right="680" w:bottom="680" w:left="680" w:header="0" w:footer="0" w:gutter="0"/><w:cols w:space="708"/></w:sectPr></w:body></w:document>`;
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="${WD_A}" xmlns:pic="${WD_PIC}"><w:body>${body}${wdSectPr(landscape)}</w:body></w:document>`;
 }
 
 function wdStylesXml(basePx) {
@@ -1010,10 +1015,21 @@ function wdPackage(body, doc, title, basePx) {
   return wdZip(files);
 }
 
-/* sheets: HTML der Blätter (je eins pro Seite bzw. Fassung). opts wie wdSheetCopy. */
+/* Fertiges Element (Verlaufsplan, Begleitblatt) als unsichtbare Druckkopie vorbereiten; quer = Satzbreite 273 mm */
+function wdPrepareCopy(el, landscape) {
+  el.classList.add('print-measure', 'wd-sheet');
+  if (landscape) {
+    el.dataset.wdLandscape = '1';
+    el.style.setProperty('width', '273mm', 'important');
+  }
+  return el;
+}
+
+/* sheets: HTML der Blätter (je eins pro Seite bzw. Fassung, opts wie wdSheetCopy) oder fertige Elemente
+   aus wdPrepareCopy. Wechselt Hoch-/Querformat, beginnt in Word ein neuer Abschnitt. */
 async function wdBuildDocx(sheets, opts = {}) {
   const doc = { media: [], pic: 1, cache: new Map(), landscape: false };
-  const copies = sheets.map(html => wdSheetCopy(html, opts));
+  const copies = sheets.map(x => (typeof x === 'string' ? wdSheetCopy(x, opts) : x));
   copies.forEach(s => document.body.appendChild(s));
   try {
     copies.forEach(s => {
@@ -1022,12 +1038,22 @@ async function wdBuildDocx(sheets, opts = {}) {
     await Promise.all(copies.flatMap(s => Array.from(s.querySelectorAll('img')).map(img => img.decode().catch(() => {}))));
     const basePx = parseFloat(getComputedStyle(copies[0]).fontSize) || 15;
     let body = '';
-    for (const [i, s] of copies.entries()) {
+    let prevLandscape = null;
+    for (const s of copies) {
       const r = s.getBoundingClientRect();
       const ctx = { doc, basePx, leftPx: r.left, widthPx: r.width, keep: false };
-      if (i > 0) body += '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
-      body += await wdBlocks(s, ctx);
+      doc.landscape = false;
+      const xml = await wdBlocks(s, ctx);
+      const landscape = doc.landscape || s.dataset.wdLandscape === '1';   // Tafelbild setzt doc.landscape selbst
+      if (prevLandscape !== null) {
+        body += landscape === prevLandscape
+          ? '<w:p><w:r><w:br w:type="page"/></w:r></w:p>'
+          : `<w:p><w:pPr>${wdSectPr(prevLandscape)}</w:pPr></w:p>`;
+      }
+      body += xml;
+      prevLandscape = landscape;
     }
+    doc.landscape = !!prevLandscape;
     return wdPackage(body, doc, opts.title || 'Arbeitsblatt', basePx);
   } finally {
     copies.forEach(s => s.remove());
@@ -1035,14 +1061,7 @@ async function wdBuildDocx(sheets, opts = {}) {
 }
 
 function wdDownload(blob, title) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `${(title || 'Arbeitsblatt').replace(/[^a-z0-9äöüß_-]/gi, '_')}.docx`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  downloadBlob(blob, `${safeFileName(title || 'Arbeitsblatt')}.docx`);
 }
 
 /* ---------- Einstieg aus dem Editor und aus der Speicherübersicht ---------- */
@@ -1085,4 +1104,72 @@ async function exportStoredWorksheetDocx(mat) {
     title, className: 'a4-sheet ws-fs-m', solutions: true, points: true, selfCheck: true, theme: true, detectTest: true
   });
   wdDownload(blob, title);
+}
+
+/* ---------- Verlaufsplan (lessonplan.js) und Begleitblatt (exam.js) ---------- */
+
+async function wdExportWithFallback(build, title, fallback) {
+  if (wdBusy) return;
+  wdBusy = true;
+  showToast('Word-Datei wird erstellt …');
+  try {
+    wdDownload(await build(), title);
+    showToast('Word-Datei (.docx) erstellt.');
+  } catch (err) {
+    console.warn('docx-Export', err);
+    showToast('Die .docx-Datei ließ sich nicht erstellen. Du bekommst das einfache Word-Format.');
+    fallback();
+  } finally {
+    wdBusy = false;
+  }
+}
+
+/* Plan (quer beim Unterrichtsbesuch), dann jedes Material, auf Wunsch mit Lösungsblatt – wie das Druckpaket */
+function exportLessonPlanDocx() {
+  const plan = activeLessonPlan;
+  if (!plan) return;
+  storeCurrentPlanMaterial();
+  renderLessonPlanSheet();
+  const area = document.getElementById('planArea');
+  const ws = document.getElementById('printArea');
+  const build = () => {
+    const sheets = [wdPrepareCopy(lpSheetCopy(area.innerHTML, area.className, area.getAttribute('style')), plan.landscape)];
+    plan.materials.filter(m => m.html).forEach(m => {
+      [false, ...(plan.bundleSolutions ? [true] : [])].forEach(withSol => {
+        const cls = ws.className.replace(/\bhide-solutions\b/g, '') + (withSol ? '' : ' hide-solutions');
+        const sheet = lpSheetCopy(m.html, cls, ws.getAttribute('style'));
+        if (withSol) sheet.querySelector('.ws-h-title')?.insertAdjacentText('beforeend', ' – Lösung');
+        sheets.push(wdPrepareCopy(sheet, false));
+      });
+    });
+    return wdBuildDocx(sheets, { title: plan.title });
+  };
+  return wdExportWithFallback(build, plan.title, exportLessonPlanDocLegacy);
+}
+
+/* CSS des Begleitblatts (für den Druck im eigenen Fenster geschrieben) auf .wd-companion begrenzen */
+function wdScopedCss(css, scope) {
+  return css.replace(/@page\s*\{[^}]*\}/g, '').replace(/([^{}]+)\{/g, (m, sel) =>
+    sel.split(',').map(x => {
+      x = x.trim();
+      return x === 'body' ? scope : `${scope} ${x}`;
+    }).join(', ') + '{');
+}
+
+function exportExamCompanionDocx() {
+  const doc = examCompanionHtml();
+  if (!doc) return showToast('Bitte zuerst eine Klassenarbeit erstellen oder öffnen.');
+  if (!document.getElementById('wdCompanionCss')) {
+    const st = document.createElement('style');
+    st.id = 'wdCompanionCss';
+    st.textContent = wdScopedCss(EX_COMPANION_CSS, '.wd-companion');
+    document.head.appendChild(st);
+  }
+  const build = () => {
+    const el = document.createElement('div');
+    el.className = 'wd-companion';
+    el.innerHTML = doc.body;
+    return wdBuildDocx([wdPrepareCopy(el, false)], { title: doc.title });
+  };
+  return wdExportWithFallback(build, doc.title, exportExamCompanionDocLegacy);
 }

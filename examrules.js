@@ -258,14 +258,7 @@ function erRenderPhotos(key) {
 }
 
 async function erAddPhotos(key, input) {
-  const files = Array.from(input.files || []).filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name));
-  input.value = '';
-  const list = erPhotos[key] = erPhotos[key] || [];
-  for (const file of files.slice(0, Math.max(0, ER_MAX_PHOTOS - list.length))) {
-    try { list.push({ b64: await resizeImageToBase64(file, 2000, 0.85), name: file.name || 'Foto' }); }
-    catch (e) { showToast(`„${file.name}“ ließ sich nicht öffnen. Bitte als JPG oder PNG versuchen.`); }
-  }
-  if (files.length > list.length) showToast(`Höchstens ${ER_MAX_PHOTOS} Fotos auf einmal.`);
+  await photoAddFiles(erPhotos[key] = erPhotos[key] || [], input, ER_MAX_PHOTOS);
   erRenderPhotos(key);
 }
 
@@ -314,9 +307,9 @@ REGELN
 async function erRunRead(key, { pdfText, label } = {}) {
   const photos = erPhotos[key] || [];
   if (!pdfText && !photos.length) return showToast('Bitte zuerst Fotos aufnehmen oder ein PDF wählen.');
-  const aiCfg = getAiConfig();
-  const model = resolveAiModel(aiCfg);
-  if (!ensureAiKey(aiCfg, model)) return;
+  const ai = aiPrepare();
+  if (!ai) return;
+  const { aiCfg, model } = ai;
   const ctx = erReadContext(key);
   erStatus(key, `⏳ ${aiModelLabel(model)} liest die Vorgaben aus${label ? ` (${label})` : ''}…`);
   const root = erFormRoot(key);
@@ -329,17 +322,17 @@ async function erRunRead(key, { pdfText, label } = {}) {
     const { text, usedFallback } = await aiGenerate({
       cfg: aiCfg, model, system: erReadInstruction(), userText,
       images: pdfText ? [] : photos.map(p => p.b64), schema: ER_READ_SCHEMA, effort: 'medium',
-      timeoutMs: aiProvider(model) === 'anthropic' ? 400000 : 240000, onStatus: (m) => erStatus(key, m), onProgress: (m) => erStatus(key, m)
+      timeoutMs: aiTimeoutMs(model, 'read'), onStatus: (m) => erStatus(key, m), onProgress: (m) => erStatus(key, m)
     });
     const parsed = parseAiJson(text);
     erPhotos[key] = [];
     const filled = erApplyRead(key, parsed);
-    erStatus(key, (usedFallback ? `⚠️ Mit dem einfacheren Modell ${aiModelLabel(AI_FALLBACK_MODEL)} ausgelesen, bitte besonders genau prüfen. ` : '') +
+    erStatus(key, aiFallbackNote(usedFallback, true) +
       (!parsed.found || !filled ? '⚠️ Im Dokument stehen keine passenden Vorgaben. Du kannst sie auch selbst eintragen.'
         : `✅ ${filled} ${filled === 1 ? 'Angabe' : 'Angaben'} übernommen. Bitte prüfen und dann speichern.`) +
       (parsed.notes ? ` Hinweis der KI: ${parsed.notes}` : ''));
   } catch (err) {
-    erStatus(key, '❌ Fehler beim Auslesen: ' + (err.name === 'AbortError' ? 'Zeitüberschreitung, bitte erneut versuchen.' : (err.message || err)));
+    erStatus(key, '❌ Fehler beim Auslesen: ' + aiErrorText(err));
   } finally {
     btns.forEach(b => { b.disabled = false; });
     erRenderPhotos(key);

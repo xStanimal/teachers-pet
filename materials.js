@@ -14,7 +14,6 @@
 
 const MAT_TYPES = ['vocab_list', 'rule_card', 'board'];
 const MAT_PHOTO_TYPES = ['vocab_list', 'rule_card'];   // Buchseiten-Foto und Kontrollliste wie beim Kurztest
-const MAT_KIND_OF_TYPE = { vocab_list: 'vocab', rule_card: 'cards', board: 'board' };
 const MAT_LANG_SUBJECTS = { englisch: 'Englisch', franzoesisch: 'Französisch', spanisch: 'Spanisch', latein: 'Latein' };
 
 const MAT_KIND_ICONS = { lessonplan: '📋', quicktest: '📝', exam: '🎓', vocab: '📒', cards: '🗂️', board: '🖍️' };
@@ -239,9 +238,9 @@ function escapeLabel(s) {
 async function runMaterialGeneration(type) {
   if (activeLessonPlan && !closeLessonPlan()) return;
   if (!closeQuickTest() || !closeWsVersions()) return;
-  const aiCfg = getAiConfig();
-  const model = resolveAiModel(aiCfg);
-  if (!ensureAiKey(aiCfg, model)) return;
+  const ai = aiPrepare();
+  if (!ai) return;
+  const { aiCfg, model } = ai;
   const effort = currentAiThinking(aiCfg, model);
   draftNewSession();   // drafts.js
 
@@ -257,7 +256,7 @@ async function runMaterialGeneration(type) {
   try {
     const { text, usedFallback } = await aiGenerate({
       cfg: aiCfg, model, system: systemInstruction, userText: contextText, schema: matSchema(type),
-      effort, timeoutMs: aiProvider(model) === 'anthropic' ? 600000 : 300000, onStatus: setStatus, onProgress: setStatus
+      effort, timeoutMs: aiTimeoutMs(model, 'material'), onStatus: setStatus, onProgress: setStatus
     });
     const parsed = parseAiJson(text);
     let info;
@@ -274,9 +273,9 @@ async function runMaterialGeneration(type) {
       renderBoardSheet(board, course);
       info = '✅ Tafelbild fertig. Kästen lassen sich am Griff ⠿ verschieben, Text direkt anklicken. „🖥️ Präsentieren“ zeigt es als Folie im Vollbild.';
     }
-    setStatus((usedFallback ? `⚠️ Notlösung mit ${aiModelLabel(AI_FALLBACK_MODEL)}, bitte genau prüfen. ` : '') + info + (parsed.notes ? ` Hinweis der KI: ${parsed.notes}` : ''));
+    setStatus(aiFallbackNote(usedFallback) + info + (parsed.notes ? ` Hinweis der KI: ${parsed.notes}` : ''));
   } catch (err) {
-    setStatus('❌ Fehler: ' + (err.name === 'AbortError' ? 'Zeitüberschreitung, bitte erneut versuchen.' : (err.message || err)));
+    setStatus('❌ Fehler: ' + aiErrorText(err));
   } finally {
     btn.disabled = false;
   }
@@ -391,14 +390,7 @@ function matPrintSheets(sheets) {
   const bundle = document.getElementById('lpBundle');
   bundle.innerHTML = '';
   sheets.forEach(s => bundle.appendChild(s));
-  document.body.classList.add('lp-print-bundle');
-  const done = () => {
-    document.body.classList.remove('lp-print-bundle');
-    bundle.innerHTML = '';
-    window.removeEventListener('afterprint', done);
-  };
-  window.addEventListener('afterprint', done);
-  window.print();
+  printBundle();
 }
 
 function matSheetShell(extraClass) {
@@ -644,9 +636,9 @@ async function vocabAiComplete(btn) {
   const todo = rows.filter(r => vocabText(r.word) && (!vocabText(r.phon) || !vocabText(r.example)));
   if (!rows.length) return showToast('Die Liste ist leer.');
   if (!todo.length) return showToast('Lautschrift und Beispielsätze sind schon vollständig.');
-  const aiCfg = getAiConfig();
-  const model = resolveAiModel(aiCfg);
-  if (!ensureAiKey(aiCfg, model)) return;
+  const ai = aiPrepare();
+  if (!ai) return;
+  const { aiCfg, model } = ai;
   const course = state.courses.find(c => c.id === document.getElementById('aiCourseSelect').value);
   const kind = block.dataset.kind === 'terms' ? 'terms' : 'vocab';
   const status = document.getElementById('aiStatusBanner');
@@ -661,7 +653,7 @@ async function vocabAiComplete(btn) {
   try {
     const { text } = await aiGenerate({
       cfg: aiCfg, model, system: materialSystemInstruction('vocab_list'), userText, schema: AI_VOCAB_SCHEMA,
-      effort: currentAiThinking(aiCfg, model), timeoutMs: aiProvider(model) === 'anthropic' ? 300000 : 180000, onStatus: setStatus, onProgress: setStatus
+      effort: currentAiThinking(aiCfg, model), timeoutMs: aiTimeoutMs(model, 'quick'), onStatus: setStatus, onProgress: setStatus
     });
     const data = vocabNormalize(parseAiJson(text));
     const fresh = vocabRead(block);    // falls während des Wartens getippt wurde
@@ -681,7 +673,7 @@ async function vocabAiComplete(btn) {
     vocabRender(block, fresh);
     setStatus(`✅ ${filled} Felder ergänzt. Bitte die Lautschrift kurz prüfen, was schon drinstand, ist unverändert.`);
   } catch (err) {
-    setStatus('❌ Fehler: ' + (err.name === 'AbortError' ? 'Zeitüberschreitung, bitte erneut versuchen.' : (err.message || err)));
+    setStatus('❌ Fehler: ' + aiErrorText(err));
   } finally {
     btn.disabled = false;
   }
@@ -878,9 +870,6 @@ function mkPrint() {
 /* =========================================================
    TAFELBILD
    ========================================================= */
-
-const TB_W_MM = 273, TB_H_MM = 153.5;          // 16:9, passt genau in A4 quer mit 12 mm Rand
-const TB_MM = 96 / 25.4;
 
 function boardNormalize(raw) {
   raw = raw || {};

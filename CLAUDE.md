@@ -10,10 +10,18 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   und allen Modals (`.modal-backdrop`). Kein CDN mehr: supabase-js liegt in `vendor/` und wird beim Start geladen,
   pdf.js und mammoth erst bei Bedarf (`ensurePdfJs`, `ensureMammoth` in app.js). Neue Version = Datei aus dem npm-Paket
   nach `vendor/` kopieren, Versionsnummer im Dateinamen, Lizenz daneben.
-  Handler laufen über `onclick="…"`, Funktionen in `app.js` müssen also global bleiben.
-- `style.css` – Layout, Notentabelle, Planer, A4-Editor (`.a4-sheet`, `.ws-block`),
+  Handler laufen über `onclick="…"`, Funktionen müssen also global bleiben (klassische Skripte, kein `type="module"`).
+- `style.css` – oben die Farbpalette der App-Oberfläche (`--slate-*`, `--petrol-*`, `--blue-*` …, darauf `--bg`, `--primary` usw.):
+  neue Oberflächen-Farben nur als Variable, nie als festen Wert; Arbeitsblätter, Grafiken und Druck haben eigene Farben (`--ws-*`).
+  Layout, Notentabelle, Planer, A4-Editor (`.a4-sheet`, `.ws-block`),
   Druckregeln (`@page`, `@media print`), `.print-measure` zur Seitenschätzung.
-- `app.js` – gesamte Logik in `/* ==== */`-Abschnitten.
+- Die frühere große `app.js` ist auf sechs Dateien verteilt, geladen direkt nacheinander in dieser Reihenfolge:
+  `app.js` (Datum, Verschlüsselung, Zustand, Speichern, Sync, Speicherplatz, Reiter) → `grades.js` (Notenrechner) →
+  `planner.js` (Wochenplaner, Stunden-Dialog, Material-Upload, Mitarbeit) → `ai.js` (KI-Einstellungen, Assistent, Prompt,
+  Claude/Gemini, `aiGenerate`, Grafik-Reparatur, `sanitizeAiHtml`) → `editor.js` (Arbeitsblatt-Editor, Gestaltung, Speichern an der Stunde) →
+  `main.js` (Sync-Dialog, Sicherungen, Helfer wie `openModal`/`downloadBlob`, und **ganz am Ende der Start**: `loadLocalState(); renderAll(); …`).
+  Funktionen dürfen sich gegenseitig aufrufen; Code, der schon beim Laden läuft (z. B. `const X = f()`), darf nur Funktionen aus
+  derselben oder einer früher geladenen Datei nutzen. Was „vor app.js“ geladen wird, nutzt deren Funktionen erst zur Laufzeit.
 - `datastore.js` – Datenformat (`STATE_SCHEMA_VERSION`, `migrateState`) und Zusammenführen beim Sync (`syncMerge3`,
   Sync-Basis in IndexedDB). Wird vor `privacy.js` geladen.
 - `privacy.js` – Datenschutz: Schülernamen vor jedem KI-Aufruf durch Kürzel ersetzen, Hinweis-Dialog. Wird vor `app.js` geladen.
@@ -30,7 +38,7 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - `figures-subjects.js` – Fachgrafiken: Karte, Strukturformel, Schaltplan, Skizzenbibliothek
   (`FIG_SKETCHES`), freie KI-Skizze. Wird nach `figures.js` geladen.
 - `lessonplan.js` – Lehreransicht für „Komplette Stunde“/„Stundenphase“ (Verlaufsplan, Material, Druckpaket).
-  Wird nach `app.js` geladen.
+  Wird nach `main.js` geladen.
 - `quicktest.js` – Kurztests (HÜ, Vokabel-/Grammatiktest): Buchseiten-Foto, Kontrollliste, Prüfungslayout, Varianten.
   Wird nach `lessonplan.js` geladen.
 - `exam.js` – Klassenarbeiten (Typ `exam`): Optionen, Prompt, AFB, Erwartungshorizont, Prüfliste, Begleitblatt, Korrektur je Aufgabe mit Auswertung und Rückmeldebogen.
@@ -48,7 +56,7 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   simuliert (`support/ai.js`, `support/cloud.js`), alles andere im Netz ist gesperrt. `package.json` gibt es nur für die Tests,
   die App selbst hat weiter keinen Build-Schritt.
 
-## Wichtige Funktionen in app.js
+## Wichtige Funktionen (app.js bis main.js)
 
 - Zustand: globales `state` (courses, timetable, lessons); `loadLocalState`,
   `saveLocalOnly`, `commitChange` (bündelt 300 ms, dann `flushLocalSave`: lokal speichern + Cloud-Push planen; beim Verlassen
@@ -68,6 +76,11 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - Arbeitsblatt-Editor: `addWorksheetBlock`, `toggleSolutionsView`, `setPointsVisible`,
   `recalcWorksheetPoints`, `saveWorksheetToLesson`, `exportWorksheetDoc`.
 - Backup: `exportJSONBackup`, `importJSONBackup`, Snapshots, `exportCourseCSV`.
+- Gemeinsame Bausteine (bitte nutzen statt neu schreiben): KI-Aufträge `aiPrepare()` (Schlüssel + Modell + Denktiefe),
+  `aiTimeoutMs(model, kind)` (`AI_TIMEOUTS`), `aiErrorText(err)`, `aiFallbackNote(usedFallback)`; Fotos `photoAddFiles(list, input, max)` +
+  `photoThumbsHtml(list, removeCall)`; Druckpaket `printBundle()` (lessonplan.js), Druck im eigenen Fenster `exPrintFrame` (exam.js);
+  Download `downloadBlob(blob, name)` + `safeFileName(text)`.
+- Grafik-Achsen: Nachkommastellen immer über `figStepDecimals(step)` (figures.js), nie aus `log10` raten.
 
 ## Supabase-Sync mit E2E-Verschlüsselung (nie brechen!)
 
@@ -227,7 +240,7 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   `box-decoration-break: clone` (wiederholt sich auf jeder Seite). Im Druck nur `#aiAssistantModal` sichtbar,
   `.no-print` ausgeblendet.
 - Kastenrahmen (`.ws-block`) nur im Editor (gestrichelt), im Druck, in `.print-measure` und im Word-Export ohne Rahmen.
-- Gestaltung: Logo + „Teacher’s Pet“ im Kopf (`.ws-brand`, bei Tests ggf. Schullogo, siehe school.js), Fachsymbol (`subjectIconSvg`, `ensureWorksheetDecor`),
+- Gestaltung: Logo + „Teacher’s Pet“ im Kopf (`.ws-brand`, bei Tests ggf. Schullogo, siehe school.js), Fachgrafik im Kopf (`ensureWorksheetDecor`),
   Aufgabenkopf mit Nummernkreis, Typ-Symbol (`WS_TYPE_ICONS`) und Niveau-Sternen (`level`), Fuchs-Tipps und
   Lob-Fuchs (`.ws-fox`, Posen `icons/fox-*.png` aus Stans Grafik, `WS_FOX_POSES`, im Editor ✕ löschen, 🔄 Pose wechseln),
   Selbstcheck (`.ws-selfcheck`, an/aus wie Punkte), Schriftgröße `ws-fs-s|m|l|xl` (lokal gemerkt).
@@ -293,7 +306,7 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   Hilfsmittel `.ex-aids`, Stoffliste `.ex-meta` (hidden).
 - Prüfliste `examCheckItems`/`refreshExamCheck`: Zeit (Ziel 80–100 % der Arbeitszeit), Aufgabenzahl, AFB nach Punkten (±10 ok, ±15 gelb; bei Richtwert nie rot),
   Pflichtteile (`data-part` oder Wort im Aufgabenkopf), Stoffbezug, Teilpunkte = Aufgabenpunkte. `examPrintOk` fragt beim Schülerdruck mit roten Punkten nach.
-- Begleitblatt `examCompanionHtml` (Druck per iframe, Word per Blob): Stoff, Aufgabenübersicht mit AFB/Zeit/Kompetenz, Prüfung, Erwartungshorizont, Notenschlüssel.
+- Begleitblatt `examCompanionHtml` (Druck per iframe `exPrintFrame`, Word als .docx über docx.js): Stoff, Aufgabenübersicht mit AFB/Zeit/Kompetenz, Prüfung, Erwartungshorizont, Notenschlüssel.
 - „Als Notenspalte übernehmen“ ruft bei Klassenarbeiten `createExamAssessment`: Spalte in der Kategorie schriftlich, Gewicht 1, `tasks[{ n, title, max, afb }]`,
   `gradeKey`, `examMatId` (Verbindung zum gespeicherten Material).
 - Korrektur `#examCorrectionModal` (`openExamCorrection(courseId, assId)`, ✍️ im Spaltenkopf bei Spalten mit `tasks`): Punkte je Aufgabe in
@@ -339,9 +352,14 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 
 ## Word-Export (docx.js)
 
-- „📝 Word (.docx)“ im Editor → `exportWorksheetDoc` → `exportWorksheetDocx` (Verlaufsplan weiter `exportLessonPlanDoc`); Speicherübersicht
+- „📝 Word (.docx)“ im Editor → `exportWorksheetDoc` → `exportWorksheetDocx` ; Speicherübersicht
   „⬇️ Word“ → `exportStoredWorksheet` → `exportStoredWorksheetDocx` (alle Varianten bzw. Fassungen, mit Lösungen und Punkten).
-  Bei einem Fehler fällt beides auf das alte HTML-.doc zurück (`exportWorksheetDocLegacy`, `exportStoredWorksheetLegacy`).
+  Verlaufsplan `exportLessonPlanDoc` → `exportLessonPlanDocx` (Plan, beim Unterrichtsbesuch quer, dann Material wie im Druckpaket),
+  Begleitblatt `exportExamCompanionDoc` → `exportExamCompanionDocx` (CSS `EX_COMPANION_CSS` per `wdScopedCss` auf `.wd-companion` begrenzt).
+  Bei einem Fehler fällt alles auf das alte HTML-.doc zurück (`exportWorksheetDocLegacy`, `exportStoredWorksheetLegacy`,
+  `exportLessonPlanDocLegacy`, `exportExamCompanionDocLegacy`).
+- `wdBuildDocx` nimmt HTML (über `wdSheetCopy`) oder fertige Elemente (`wdPrepareCopy(el, quer)`); wechselt Hoch-/Querformat, beginnt ein
+  neuer Word-Abschnitt (`wdSectPr`).
 - Ablauf: `wdBuildDocx(sheets, opts)` baut je Blatt eine unsichtbare Druckkopie (`wdSheetCopy`: Klasse `print-measure`, 186 mm bzw. 273 mm beim
   Tafelbild, Lösungen/Punkte/Selbstcheck wie im Editor, `wdApplyTheme` für gespeicherte Blätter) und überträgt sie per `wdBlock`/`wdBlocks`
   nach WordprocessingML. Maße, Farben, Rahmen und Schrift kommen aus `getComputedStyle`/`getBoundingClientRect`, also aus dem Druck-CSS:

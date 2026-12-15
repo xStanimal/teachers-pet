@@ -578,31 +578,20 @@ ul.cols{columns:2;font-size:9.5pt} .small{font-size:8.5pt;color:#475569} .key ta
 function printExamCompanion() {
   const doc = examCompanionHtml();
   if (!doc) return showToast('Bitte zuerst eine Klassenarbeit erstellen oder öffnen.');
-  const frame = document.createElement('iframe');
-  frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
-  document.body.appendChild(frame);
-  const w = frame.contentWindow;
-  w.document.open();
-  w.document.write(`<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>${escapeHtml(doc.title)}</title><style>${EX_COMPANION_CSS}</style></head><body>${doc.body}</body></html>`);
-  w.document.close();
-  setTimeout(() => {
-    w.focus();
-    w.print();
-    setTimeout(() => frame.remove(), 1000);
-  }, 200);
+  exPrintFrame(doc.title, doc.body, EX_COMPANION_CSS);
 }
 
+/* Word: echte .docx über docx.js; das einfache HTML-.doc bleibt als Rückfall */
 function exportExamCompanionDoc() {
+  return exportExamCompanionDocx();
+}
+
+function exportExamCompanionDocLegacy() {
   const doc = examCompanionHtml();
   if (!doc) return showToast('Bitte zuerst eine Klassenarbeit erstellen oder öffnen.');
   const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>${escapeHtml(doc.title)}</title><style>${EX_COMPANION_CSS}</style></head><body>${doc.body}</body></html>`;
   const blob = new Blob(['﻿', html], { type: 'application/msword' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `${doc.title.replace(/[^a-z0-9äöüß_-]/gi, '_')}.doc`;
-  a.click();
-  URL.revokeObjectURL(url);
+  downloadBlob(blob, `${safeFileName(doc.title)}.doc`);
 }
 
 /* ---------- Notenspalte mit Aufgaben ---------- */

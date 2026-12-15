@@ -8,8 +8,6 @@
 const RV_RANGES = { term: 'Dieses Halbjahr', year: 'Ganzes Schuljahr', all: 'Alles', custom: 'Eigener Zeitraum' };
 const RV_COLOR_MAIN = '#257de0';     // Datenfarbe (Klasse bzw. Schüler/in)
 const RV_COLOR_CLASS = '#f47230';    // Vergleich: Klassenschnitt in der Schüleransicht
-const RV_INK = '#191919';
-const RV_INK_2 = '#666666';
 const RV_GRID = '#e7e7e7';
 const RV_AXIS = '#c2c2c2';
 

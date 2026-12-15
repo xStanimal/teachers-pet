@@ -1,0 +1,545 @@
+/* Notenrechner: Noten lesen und berechnen, Tabelle, Kurse, Kategorien, Leistungen, Schüler, Epochalnoten.
+   Teil der früheren app.js, wird direkt nach app.js geladen. */
+
+/* =========================================================
+   NOTENRECHNER LOGIK
+   ========================================================= */
+function parseGradeValue(raw, scale, assessment) {
+  if (raw === undefined || raw === null) return null;
+  const str = String(raw).trim().replace(',', '.');
+  if (str === '') return null;
+
+  if (assessment && assessment.mode === 'points' && assessment.maxPoints > 0) {
+    const pts = parseFloat(str);
+    if (isNaN(pts) || pts < 0) return null;
+    // Notenschlüssel aus dem Kurztest: feste Grenzen statt linearer Umrechnung
+    const key = assessment.gradeKey;
+    if (key && Array.isArray(key.thresholds) && key.thresholds.length) {
+      const idx = key.thresholds.findIndex(p => pts >= gradeKeyMinPoints(p, assessment.maxPoints));
+      if (scale === '1-6' && key.thresholds.length === 5) return idx === -1 ? 6 : idx + 1;
+      if (scale !== '1-6' && key.thresholds.length === 15) return idx === -1 ? 0 : 15 - idx;
+    }
+    const ratio = Math.min(1, pts / assessment.maxPoints);
+    return scale === '1-6'
+      ? Math.max(1, Math.min(6, 6 - 5 * ratio))
+      : Math.max(0, Math.min(15, ratio * 15));
+  }
+
+  if (scale === '1-6') {
+    const match = str.match(/^([1-6])([+-])?$/);
+    if (match) {
+      let val = parseFloat(match[1]);
+      if (match[2] === '+') val -= 0.33;
+      if (match[2] === '-') val += 0.33;
+      return Math.max(1, Math.min(6, val));
+    }
+    const num = parseFloat(str);
+    if (!isNaN(num) && num >= 1 && num <= 6) return num;
+    return null;
+  } else {
+    const num = parseFloat(str);
+    if (!isNaN(num) && num >= 0 && num <= 15) return num;
+    return null;
+  }
+}
+
+/* Mindestpunkte für eine Notengrenze in Prozent, auf halbe Punkte aufgerundet (wie im Notenschlüssel am Test) */
+function gradeKeyMinPoints(percent, maxPoints) {
+  return Math.ceil((percent / 100) * maxPoints * 2 - 1e-9) / 2;
+}
+
+function formatGrade(val, scale) {
+  if (val === null || val === undefined || isNaN(val)) return '–';
+  return val.toFixed(2).replace('.', ',');
+}
+
+function gradeColorClass(val, scale) {
+  if (val === null || isNaN(val)) return '';
+  if (scale === '1-6') return val <= 2.4 ? 'grade-good' : (val <= 4.0 ? 'grade-mid' : 'grade-bad');
+  return val >= 10 ? 'grade-good' : (val >= 5 ? 'grade-mid' : 'grade-bad');
+}
+
+function computeStudentResults(course, student) {
+  const catAverages = {};
+  let weightedSum = 0;
+  let activeWeightSum = 0;
+
+  course.categories.forEach(cat => {
+    const catAss = course.assessments.filter(a => a.categoryId === cat.id);
+    let sum = 0, wSum = 0;
+    catAss.forEach(ass => {
+      const val = parseGradeValue(student.grades[ass.id], course.scale, ass);
+      if (val !== null) {
+        const w = Number(ass.weight) || 1;
+        sum += val * w;
+        wSum += w;
+      }
+    });
+    if (wSum > 0) {
+      const avg = sum / wSum;
+      catAverages[cat.id] = avg;
+      const catW = Number(cat.weight) || 0;
+      if (catW > 0) {
+        weightedSum += avg * catW;
+        activeWeightSum += catW;
+      }
+    } else {
+      catAverages[cat.id] = null;
+    }
+  });
+
+  const total = activeWeightSum > 0 ? weightedSum / activeWeightSum : null;
+  return { catAverages, total };
+}
+
+function getUniqueSubClasses(course) {
+  const set = new Set();
+  course.students.forEach(s => { if (s.subClass && s.subClass.trim()) set.add(s.subClass.trim()); });
+  return Array.from(set).sort();
+}
+
+function getSubClassBadgeStyle(subClass, uniqueList) {
+  const idx = Math.max(0, uniqueList.indexOf(subClass)) % SUBCLASS_STYLES.length;
+  return SUBCLASS_STYLES[idx];
+}
+
+function setSubClassFilter(val) { state.subClassFilter = val; renderGrades(); }
+function changeSortMode(val) { state.sortMode = val; saveLocalOnly(); renderGrades(); }
+
+function renderGrades() {
+  const course = getActiveCourse();
+  if (!course) return;
+  renderCourseProfileBanner(course);
+
+  const privBtn = document.getElementById('privacyToggleBtn');
+  privBtn.textContent = state.privacyMode ? '🙈 Blickschutz: An' : '👁️ Blickschutz: Aus';
+  privBtn.className = state.privacyMode ? 'btn btn-sm btn-active-privacy' : 'btn btn-sm';
+
+  const select = document.getElementById('courseSelect');
+  select.innerHTML = state.courses.map(c =>
+    `<option value="${c.id}" ${c.id === course.id ? 'selected' : ''}>${escapeHtml(c.name)} (${escapeHtml(c.term || '')})</option>`
+  ).join('');
+
+  const subClasses = getUniqueSubClasses(course);
+  const subBar = document.getElementById('subClassBar');
+  if (subClasses.length > 0) {
+    subBar.style.display = 'flex';
+    if (state.subClassFilter !== 'ALL' && !subClasses.includes(state.subClassFilter)) state.subClassFilter = 'ALL';
+    document.getElementById('subClassPills').innerHTML = [
+      `<button class="filter-pill ${state.subClassFilter === 'ALL' ? 'active' : ''}" onclick="setSubClassFilter('ALL')">Alle (${course.students.length})</button>`,
+      ...subClasses.map(sc => {
+        const count = course.students.filter(s => (s.subClass || '').trim() === sc).length;
+        return `<button class="filter-pill ${state.subClassFilter === sc ? 'active' : ''}" onclick="setSubClassFilter('${escapeHtml(sc)}')">Klasse ${escapeHtml(sc)} (${count})</button>`;
+      })
+    ].join('');
+    document.getElementById('sortSelect').value = state.sortMode;
+  } else {
+    subBar.style.display = 'none';
+    state.subClassFilter = 'ALL';
+  }
+
+  const totalWeight = course.categories.reduce((acc, c) => acc + (Number(c.weight) || 0), 0);
+  const wBadge = document.getElementById('weightBadge');
+  wBadge.textContent = `Summe: ${totalWeight} %`;
+  wBadge.className = 'weight-badge ' + (Math.abs(totalWeight - 100) < 0.01 ? 'weight-ok' : 'weight-warn');
+
+  document.getElementById('categoryList').innerHTML = course.categories.map(cat => {
+    const catAss = course.assessments.filter(a => a.categoryId === cat.id);
+    const subSummary = catAss.length
+      ? catAss.map(a => `${escapeHtml(a.title)} (${String(a.weight).replace('.', ',')}x)`).join(', ')
+      : 'noch keine Noten';
+    return `
+      <div class="cat-chip">
+        <span class="cat-dot" style="background:${cat.color};"></span>
+        <span><strong>${escapeHtml(cat.name)}</strong> <span style="color:var(--muted); font-size:12px;">[${subSummary}]</span></span>
+        <strong>${cat.weight} %</strong>
+      </div>
+    `;
+  }).join('');
+
+  let visibleStudents = [...course.students];
+  if (state.subClassFilter !== 'ALL') {
+    visibleStudents = visibleStudents.filter(s => (s.subClass || '').trim() === state.subClassFilter);
+  }
+  visibleStudents.sort((a, b) => {
+    if (state.sortMode === 'subClass') {
+      const scA = (a.subClass || 'zzz').toLowerCase();
+      const scB = (b.subClass || 'zzz').toLowerCase();
+      if (scA !== scB) return scA.localeCompare(scB, 'de');
+    }
+    return a.name.localeCompare(b.name, 'de');
+  });
+
+  const allTotals = course.students.map(s => computeStudentResults(course, s).total).filter(v => v !== null);
+  const courseAvg = allTotals.length ? (allTotals.reduce((a, b) => a + b, 0) / allTotals.length) : null;
+
+  let statsHtml = `
+    <div class="stat-pill">Schüler: <strong>${course.students.length}</strong></div>
+    <div class="stat-pill">System: <strong>${course.scale === '1-6' ? 'Noten 1–6' : 'Punkte 0–15'}</strong></div>
+    <div class="stat-pill">Kursschnitt: <strong>${formatGrade(courseAvg, course.scale)}</strong></div>
+  `;
+  if (state.subClassFilter !== 'ALL') {
+    const subTotals = visibleStudents.map(s => computeStudentResults(course, s).total).filter(v => v !== null);
+    const subAvg = subTotals.length ? (subTotals.reduce((a, b) => a + b, 0) / subTotals.length) : null;
+    statsHtml += `<div class="stat-pill" style="background:var(--primary-s); border-color:var(--blue-200);">Schnitt ${escapeHtml(state.subClassFilter)}: <strong>${formatGrade(subAvg, course.scale)}</strong></div>`;
+  }
+  document.getElementById('courseStats').innerHTML = statsHtml;
+
+  const orderedAssessments = [];
+  course.categories.forEach(cat => {
+    const inCat = course.assessments.filter(a => a.categoryId === cat.id);
+    const catWeightTotal = inCat.reduce((sum, a) => sum + (Number(a.weight) || 1), 0);
+    inCat.forEach(a => {
+      const pct = catWeightTotal > 0 ? Math.round(((Number(a.weight) || 1) / catWeightTotal) * 100) : 100;
+      orderedAssessments.push({ ...a, category: cat, intraPct: pct });
+    });
+  });
+
+  document.getElementById('gradeTableHead').innerHTML = `
+    <tr>
+      <th class="sticky-col">Name ${subClasses.length ? '(Stammklasse)' : ''}</th>
+      ${orderedAssessments.map(ass => `
+        <th>
+          <span class="th-cat-badge" style="background:${ass.category.color};">${escapeHtml(ass.category.name)}</span>
+          <div style="font-weight:700;">${escapeHtml(ass.title)}</div>
+          <div style="font-size:11px; color:var(--muted);">${ass.mode === 'points' ? `max. ${ass.maxPoints} Pkt.${ass.gradeKey ? ' · Schlüssel' : ''}` : 'Direkt'}</div>
+          <span class="th-weight-pill">Gew. ${String(ass.weight).replace('.', ',')}x (~${ass.intraPct} %)</span>
+          <div>
+            <button class="icon-btn" title="Bearbeiten" onclick="openAssessmentModal('${ass.id}')">✏️</button>
+            ${Array.isArray(ass.tasks) && ass.tasks.length ? `<button class="icon-btn" title="Korrektur je Aufgabe, Auswertung und Rückmeldebögen" onclick="openExamCorrection('${course.id}', '${ass.id}')">✍️</button>` : ''}
+          </div>
+        </th>
+      `).join('')}
+      ${course.categories.map(cat => `
+        <th class="cat-avg-col">
+          <div>Ø ${escapeHtml(cat.name)}</div>
+          <small style="color:var(--muted);">${cat.weight} %</small>
+        </th>
+      `).join('')}
+      <th class="total-avg-col">Gesamt</th>
+    </tr>
+  `;
+
+  const tbody = document.getElementById('gradeTableBody');
+  if (visibleStudents.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="${orderedAssessments.length + course.categories.length + 2}" style="padding:24px; color:var(--muted);">Keine Einträge vorhanden.</td></tr>`;
+  } else {
+    tbody.innerHTML = visibleStudents.map(stu => {
+      const res = computeStudentResults(course, stu);
+      const sc = (stu.subClass || '').trim();
+      const scStyle = sc ? getSubClassBadgeStyle(sc, subClasses) : null;
+
+      return `
+        <tr>
+          <td class="sticky-col">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; cursor:pointer;" onclick="openEditStudentModal('${stu.id}')">
+              <strong>${escapeHtml(formatDisplayName(stu.name))}${studentSupportBadge(stu)}</strong>
+              ${sc ? `<span style="font-size:10.5px; font-weight:700; padding:1px 6px; border-radius:999px; background:${scStyle.bg}; color:${scStyle.fg};">${escapeHtml(sc)}</span>` : ''}
+            </div>
+          </td>
+          ${orderedAssessments.map(ass => {
+            const rawVal = stu.grades[ass.id] ?? '';
+            const parsed = parseGradeValue(rawVal, course.scale, ass);
+            const computedHint = (ass.mode === 'points' && parsed !== null)
+              ? `<span class="computed-grade">Note: ${formatGrade(parsed, course.scale)}</span>` : '';
+            return `
+              <td>
+                <input type="text" class="grade-input" value="${escapeHtml(rawVal)}" placeholder="${ass.mode === 'points' ? 'Pkt' : '–'}"
+                  oninput="handleGradeInput('${stu.id}', '${ass.id}', this.value)" onchange="renderGrades()" />
+                <span id="hint_${stu.id}_${ass.id}">${computedHint}</span>
+              </td>
+            `;
+          }).join('')}
+          ${course.categories.map(cat => {
+            const avg = res.catAverages[cat.id];
+            return `<td id="cat_${stu.id}_${cat.id}" class="cat-avg-col ${gradeColorClass(avg, course.scale)}">${formatGrade(avg, course.scale)}</td>`;
+          }).join('')}
+          <td id="tot_${stu.id}" class="total-avg-col ${gradeColorClass(res.total, course.scale)}">${formatGrade(res.total, course.scale)}</td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  document.getElementById('gradeTableFoot').innerHTML = `
+    <tr>
+      <td class="sticky-col">Durchschnitt (${state.subClassFilter === 'ALL' ? 'Gesamt' : 'Klasse ' + escapeHtml(state.subClassFilter)})</td>
+      ${orderedAssessments.map(ass => {
+        const vals = visibleStudents.map(s => parseGradeValue(s.grades[ass.id], course.scale, ass)).filter(v => v !== null);
+        const avg = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+        return `<td>${formatGrade(avg, course.scale)}</td>`;
+      }).join('')}
+      ${course.categories.map(cat => {
+        const vals = visibleStudents.map(s => computeStudentResults(course, s).catAverages[cat.id]).filter(v => v !== null);
+        const avg = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+        return `<td>${formatGrade(avg, course.scale)}</td>`;
+      }).join('')}
+      <td class="total-avg-col">${(() => {
+        const vals = visibleStudents.map(s => computeStudentResults(course, s).total).filter(v => v !== null);
+        const avg = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+        return formatGrade(avg, course.scale);
+      })()}</td>
+    </tr>
+  `;
+}
+
+function handleGradeInput(studentId, assId, value) {
+  const course = getActiveCourse();
+  const stu = course.students.find(s => s.id === studentId);
+  if (!stu) return;
+  const trimmed = value.trim();
+  if (trimmed === '') delete stu.grades[assId];
+  else stu.grades[assId] = trimmed;
+
+  const ass = course.assessments.find(a => a.id === assId);
+  const hintEl = document.getElementById(`hint_${studentId}_${assId}`);
+  if (hintEl && ass) {
+    const parsed = parseGradeValue(trimmed, course.scale, ass);
+    hintEl.innerHTML = (ass.mode === 'points' && parsed !== null)
+      ? `<span class="computed-grade">Note: ${formatGrade(parsed, course.scale)}</span>` : '';
+  }
+  const res = computeStudentResults(course, stu);
+  course.categories.forEach(cat => {
+    const cEl = document.getElementById(`cat_${studentId}_${cat.id}`);
+    if (cEl) {
+      const avg = res.catAverages[cat.id];
+      cEl.className = `cat-avg-col ${gradeColorClass(avg, course.scale)}`;
+      cEl.textContent = formatGrade(avg, course.scale);
+    }
+  });
+  const tEl = document.getElementById(`tot_${studentId}`);
+  if (tEl) {
+    tEl.className = `total-avg-col ${gradeColorClass(res.total, course.scale)}`;
+    tEl.textContent = formatGrade(res.total, course.scale);
+  }
+  commitChange(false);
+}
+
+function switchCourse(courseId) {
+  state.activeCourseId = courseId;
+  state.subClassFilter = 'ALL';
+  saveLocalOnly();
+  renderGrades();
+}
+
+/* Kurs anlegen/bearbeiten mit Klassenprofil: openCourseModal, saveCourse in classprofile.js */
+
+function deleteCurrentCourse() {
+  if (state.courses.length <= 1 || !confirm('Diesen Kurs wirklich löschen?')) return;
+  const delId = editingCourseId || state.activeCourseId;   // im Dialog bearbeiteter Kurs (classprofile.js)
+  const delCourse = state.courses.find(c => c.id === delId);
+  if (delCourse) removeStudentSupport(delCourse.students.map(s => s.id));
+  state.courses = state.courses.filter(c => c.id !== delId);
+  if (!state.courses.some(c => c.id === state.activeCourseId)) state.activeCourseId = state.courses[0].id;
+  closeModal('courseModal');
+  commitChange(true);
+  renderAll();
+}
+
+function openCategoriesModal() {
+  const course = getActiveCourse();
+  document.getElementById('categoriesEditorList').innerHTML =
+    course.categories.map((cat, idx) => renderCategoryEditorRow(cat, idx)).join('');
+  openModal('categoriesModal');
+}
+
+function renderCategoryEditorRow(cat, idx) {
+  return `
+    <div class="cat-edit-row" data-cat-id="${cat.id || ''}">
+      <input type="color" value="${cat.color || CAT_COLORS[idx % CAT_COLORS.length]}" style="width:28px; height:32px; border:none; background:none; cursor:pointer;" />
+      <input type="text" class="form-control" value="${escapeHtml(cat.name)}" placeholder="Kategoriename" />
+      <input type="number" class="form-control" value="${cat.weight}" min="0" max="100" step="5" />
+      <button class="btn btn-danger btn-sm" onclick="this.parentElement.remove()">✕</button>
+    </div>
+  `;
+}
+
+function addCategoryRow() {
+  const list = document.getElementById('categoriesEditorList');
+  const idx = list.children.length;
+  list.insertAdjacentHTML('beforeend', renderCategoryEditorRow({ id: uid('cat'), name: '', weight: 20, color: CAT_COLORS[idx % CAT_COLORS.length] }, idx));
+}
+
+function saveCategories() {
+  const course = getActiveCourse();
+  const rows = Array.from(document.querySelectorAll('#categoriesEditorList .cat-edit-row'));
+  const nextCats = [];
+  rows.forEach(row => {
+    const inputs = row.querySelectorAll('input');
+    const name = inputs[1].value.trim();
+    if (name) {
+      nextCats.push({ id: row.dataset.catId || uid('cat'), name, weight: parseFloat(inputs[2].value) || 0, color: inputs[0].value });
+    }
+  });
+  if (nextCats.length === 0) return showToast('Mindestens eine Kategorie erforderlich.');
+  course.categories = nextCats;
+  closeModal('categoriesModal');
+  commitChange(true);
+  renderGrades();
+}
+
+function openAssessmentModal(assId) {
+  const course = getActiveCourse();
+  editingAssessmentId = assId;
+  const catSelect = document.getElementById('assCatInput');
+  catSelect.innerHTML = course.categories.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
+
+  if (assId) {
+    const ass = course.assessments.find(a => a.id === assId);
+    document.getElementById('assessmentModalTitle').textContent = 'Leistungsnachweis / Gewichtung bearbeiten';
+    document.getElementById('assTitleInput').value = ass.title;
+    catSelect.value = ass.categoryId;
+    document.getElementById('assWeightInput').value = ass.weight;
+    document.getElementById('assDateInput').value = ass.date || '';
+    document.getElementById('assModeInput').value = ass.mode || 'direct';
+    document.getElementById('assMaxPointsInput').value = ass.maxPoints || 20;
+    document.getElementById('deleteAssBtn').style.display = 'inline-flex';
+  } else {
+    document.getElementById('assessmentModalTitle').textContent = 'Neuer Leistungsnachweis / Vokabeltest';
+    document.getElementById('assTitleInput').value = '';
+    if (course.categories.length > 1) catSelect.value = course.categories[1].id;
+    document.getElementById('assWeightInput').value = '0.25';
+    document.getElementById('assDateInput').value = toISODate(new Date());
+    document.getElementById('assModeInput').value = 'direct';
+    document.getElementById('assMaxPointsInput').value = '20';
+    document.getElementById('deleteAssBtn').style.display = 'none';
+  }
+  toggleMaxPointsField();
+  updateIntraWeightPreview();
+  openModal('assessmentModal');
+}
+
+function setAssWeight(val) {
+  document.getElementById('assWeightInput').value = val;
+  updateIntraWeightPreview();
+}
+
+function updateIntraWeightPreview() {
+  const course = getActiveCourse();
+  const catId = document.getElementById('assCatInput').value;
+  const cat = course.categories.find(c => c.id === catId);
+  const w = parseFloat(document.getElementById('assWeightInput').value) || 0;
+  const previewEl = document.getElementById('intraWeightPreview');
+  if (!cat || !previewEl) return;
+
+  const others = course.assessments.filter(a => a.categoryId === catId && a.id !== editingAssessmentId);
+  const sumOthers = others.reduce((acc, a) => acc + (Number(a.weight) || 1), 0);
+  const totalInCat = sumOthers + w;
+  const sharePct = totalInCat > 0 ? Math.round((w / totalInCat) * 100) : 100;
+  const overallPct = Math.round((sharePct / 100) * (Number(cat.weight) || 0) * 10) / 10;
+
+  previewEl.innerHTML = `<strong>Vorschau in „${escapeHtml(cat.name)}“:</strong> Bei Gewichtung <strong>${String(w).replace('.', ',')}x</strong> macht diese Note aktuell ca. <strong>${sharePct} %</strong> dieser Kategorie aus (~<strong>${String(overallPct).replace('.', ',')} %</strong> der Gesamtnote).`;
+}
+
+function toggleMaxPointsField() {
+  document.getElementById('maxPointsGroup').style.display =
+    document.getElementById('assModeInput').value === 'points' ? 'block' : 'none';
+}
+
+function saveAssessment() {
+  const course = getActiveCourse();
+  const title = document.getElementById('assTitleInput').value.trim();
+  if (!title) return showToast('Bitte eine Bezeichnung eingeben.');
+  const payload = {
+    id: editingAssessmentId || uid('ass'),
+    title,
+    categoryId: document.getElementById('assCatInput').value,
+    weight: parseFloat(document.getElementById('assWeightInput').value) || 1,
+    date: document.getElementById('assDateInput').value,
+    mode: document.getElementById('assModeInput').value,
+    maxPoints: parseFloat(document.getElementById('assMaxPointsInput').value) || 20
+  };
+  if (editingAssessmentId) {
+    const idx = course.assessments.findIndex(a => a.id === editingAssessmentId);
+    // weitere Felder (z. B. Notenschlüssel aus dem Kurztest) behalten
+    if (idx > -1) course.assessments[idx] = { ...course.assessments[idx], ...payload };
+  } else {
+    course.assessments.push(payload);
+  }
+  closeModal('assessmentModal');
+  commitChange(true);
+  renderGrades();
+}
+
+function deleteEditingAssessment() {
+  if (!editingAssessmentId || !confirm('Diese Spalte inkl. aller Noten löschen?')) return;
+  const course = getActiveCourse();
+  course.assessments = course.assessments.filter(a => a.id !== editingAssessmentId);
+  course.students.forEach(s => { delete s.grades[editingAssessmentId]; if (s.taskPoints) delete s.taskPoints[editingAssessmentId]; });
+  closeModal('assessmentModal');
+  commitChange(true);
+  renderGrades();
+}
+
+function openAddStudentsModal() {
+  document.getElementById('defaultSubClassInput').value = '';
+  document.getElementById('studentsTextarea').value = '';
+  openModal('addStudentsModal');
+}
+
+function saveAddedStudents() {
+  const course = getActiveCourse();
+  const defaultSc = document.getElementById('defaultSubClassInput').value.trim();
+  const lines = document.getElementById('studentsTextarea').value.split('\n').map(l => l.trim()).filter(Boolean);
+  if (lines.length === 0) return showToast('Bitte mindestens einen Eintrag eingeben.');
+
+  lines.forEach(line => {
+    let name = line;
+    let subClass = defaultSc;
+    const parenMatch = line.match(/^(.+?)\s*\(([^)]+)\)\s*$/);
+    const semiMatch = line.match(/^(.+?)\s*;\s*([^;]+)\s*$/);
+    if (parenMatch) { name = parenMatch[1].trim(); subClass = parenMatch[2].trim(); }
+    else if (semiMatch) { name = semiMatch[1].trim(); subClass = semiMatch[2].trim(); }
+    course.students.push({ id: uid('stu'), name, subClass, grades: {} });
+  });
+
+  closeModal('addStudentsModal');
+  commitChange(true);
+  renderGrades();
+  showToast(`${lines.length} Einträge hinzugefügt.`);
+}
+
+function openEditStudentModal(stuId) {
+  const course = getActiveCourse();
+  const stu = course.students.find(s => s.id === stuId);
+  if (!stu) return;
+  editingStudentId = stuId;
+  document.getElementById('editStudentNameInput').value = stu.name;
+  document.getElementById('editStudentSubClassInput').value = stu.subClass || '';
+  renderStudentSupportForm(stuId);   // Förderhinweise, nur lokal (support.js)
+  const modalBox = document.querySelector('#editStudentModal .modal');
+  if (modalBox) modalBox.scrollTop = 0;
+  openModal('editStudentModal');
+}
+
+function saveEditedStudent() {
+  const course = getActiveCourse();
+  const stu = course.students.find(s => s.id === editingStudentId);
+  if (!stu) return;
+  const name = document.getElementById('editStudentNameInput').value.trim();
+  if (!name) return showToast('Name darf nicht leer sein.');
+  stu.name = name;
+  stu.subClass = document.getElementById('editStudentSubClassInput').value.trim();
+  const support = readStudentSupportForm();
+  if (support) setStudentSupport(stu.id, support);   // eigener lokaler Speicher, nicht im state
+  closeModal('editStudentModal');
+  commitChange(true);
+  renderGrades();
+  refreshSupportViews();
+}
+
+function deleteEditingStudent() {
+  if (!confirm('Diesen Eintrag wirklich entfernen?')) return;
+  const course = getActiveCourse();
+  course.students = course.students.filter(s => s.id !== editingStudentId);
+  removeStudentSupport([editingStudentId]);
+  closeModal('editStudentModal');
+  commitChange(true);
+  renderGrades();
+  refreshSupportViews();
+}
+
+/* Offene Ansichten mit Förderhinweisen nachziehen (Übersicht, Kurztest-Leiste) */
+function refreshSupportViews() {
+  if (document.getElementById('supportModal')?.classList.contains('open')) renderSupportOverview();
+  if (typeof activeQuickTest !== 'undefined' && activeQuickTest) renderQuickTestTabs();   // Tooltips + Leiste (quicktest.js)
+}

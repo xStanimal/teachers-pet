@@ -175,20 +175,7 @@ function qtNeedsHighThinking() {
 /* ---------- Fotos ---------- */
 
 async function addQuickTestPhotos(input) {
-  const files = Array.from(input.files || []).filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name));
-  input.value = '';
-  if (!files.length) return;
-  const room = QT_MAX_PHOTOS - qtPhotos.length;
-  if (room <= 0) return showToast(`Höchstens ${QT_MAX_PHOTOS} Fotos pro Test. Bitte erst eines entfernen.`);
-  if (files.length > room) showToast(`Nur die ersten ${room} Fotos werden genommen (höchstens ${QT_MAX_PHOTOS}).`);
-  for (const file of files.slice(0, room)) {
-    try {
-      const b64 = await resizeImageToBase64(file, QT_PHOTO_MAX_EDGE, 0.85);
-      qtPhotos.push({ b64, name: file.name || 'Foto' });
-    } catch (e) {
-      showToast(`„${file.name}“ ließ sich nicht öffnen. Bitte als JPG oder PNG versuchen.`);
-    }
-  }
+  await photoAddFiles(qtPhotos, input, QT_MAX_PHOTOS, QT_PHOTO_MAX_EDGE);
   renderQuickTestPhotos();
 }
 
@@ -201,10 +188,7 @@ function renderQuickTestPhotos() {
   const box = document.getElementById('qtPhotoThumbs');
   const btn = document.getElementById('qtReadBtn');
   if (!box) return;
-  box.innerHTML = qtPhotos.map((p, i) => `
-    <div class="qt-thumb"><img src="data:image/jpeg;base64,${p.b64}" alt="Foto ${i + 1}" />
-      <button type="button" class="qt-thumb-del" onclick="removeQuickTestPhoto(${i})" title="Foto entfernen">✕</button>
-      <span>Seite ${i + 1}</span></div>`).join('');
+  box.innerHTML = photoThumbsHtml(qtPhotos, i => `removeQuickTestPhoto(${i})`);
   if (btn) {
     btn.style.display = qtPhotos.length ? '' : 'none';
     btn.textContent = qtPhotos.length > 1 ? `🔍 Inhalte aus ${qtPhotos.length} Fotos auslesen` : '🔍 Inhalte aus dem Foto auslesen';
@@ -229,9 +213,9 @@ REGELN
 
 async function readQuickTestPhotos() {
   if (!qtPhotos.length) return showToast('Bitte zuerst eine Buchseite fotografieren oder hochladen.');
-  const aiCfg = getAiConfig();
-  const model = resolveAiModel(aiCfg);
-  if (!ensureAiKey(aiCfg, model)) return;
+  const ai = aiPrepare();
+  if (!ai) return;
+  const { aiCfg, model } = ai;
   const btn = document.getElementById('qtReadBtn');
   const status = document.getElementById('aiStatusBanner');
   const setStatus = (msg) => { status.textContent = msg; };
@@ -244,7 +228,7 @@ async function readQuickTestPhotos() {
       cfg: aiCfg, model, system: qtReadInstruction(),
       userText: `Kurs: ${course ? course.name : 'unbekannt'}. Lies die Lerninhalte aus ${qtPhotos.length > 1 ? `diesen ${qtPhotos.length} Fotos (zusammen auswerten)` : 'diesem Foto'} für ${qtPurposeName(true)} aus.`,
       images: qtPhotos.map(p => p.b64), schema: QT_SOURCE_SCHEMA, effort: 'medium',
-      timeoutMs: aiProvider(model) === 'anthropic' ? 300000 : 180000, onStatus: setStatus, onProgress: setStatus
+      timeoutMs: aiTimeoutMs(model, 'quick'), onStatus: setStatus, onProgress: setStatus
     });
     const parsed = parseAiJson(text);
     qtList = normalizeQuickTestList(parsed);
@@ -254,11 +238,11 @@ async function readQuickTestPhotos() {
     const parts = [];
     if (n) parts.push(`${n} ${qtList.pairKind === 'vocab' ? 'Vokabeln' : 'Begriffe'}`);
     if (r) parts.push(`${r} ${r === 1 ? 'Regel bzw. Merksatz' : 'Regeln bzw. Merksätze'}`);
-    setStatus((usedFallback ? `⚠️ Mit dem einfacheren Modell ${aiModelLabel(AI_FALLBACK_MODEL)} ausgelesen, bitte besonders genau prüfen. ` : '') +
+    setStatus(aiFallbackNote(usedFallback, true) +
       (parts.length ? `✅ Erkannt: ${parts.join(' und ')}. Bitte prüfen, korrigieren und abwählen, was nicht ${qtPurposeName() === qtModeName() ? 'abgefragt werden soll' : 'hinein soll'}. Dann „${qtPurposeName()} erstellen“.` : '⚠️ Auf dem Foto wurden keine Lerninhalte erkannt. Du kannst die Liste auch selbst eintippen.') +
       (parsed.notes ? ` Hinweis der KI: ${parsed.notes}` : ''));
   } catch (err) {
-    setStatus('❌ Fehler beim Auslesen: ' + (err.name === 'AbortError' ? 'Zeitüberschreitung, bitte erneut versuchen.' : (err.message || err)));
+    setStatus('❌ Fehler beim Auslesen: ' + aiErrorText(err));
   } finally {
     btn.disabled = false;
   }
@@ -589,9 +573,9 @@ async function runQuickTestGeneration() {
   if (activeLessonPlan && !closeLessonPlan()) return;
   if (activeQuickTest && !closeQuickTest()) return;
   if (!closeWsVersions()) return;
-  const aiCfg = getAiConfig();
-  const model = resolveAiModel(aiCfg);
-  if (!ensureAiKey(aiCfg, model)) return;
+  const ai = aiPrepare();
+  if (!ai) return;
+  const { aiCfg, model } = ai;
   let effort = currentAiThinking(aiCfg, model);
   let raisedNote = '';
   if (qtNeedsHighThinking() && aiModelOption(model)?.thinking && AI_THINKING_RANK[effort] < AI_THINKING_RANK.high) {
@@ -613,7 +597,7 @@ async function runQuickTestGeneration() {
   try {
     const { text, usedFallback } = await aiGenerate({
       cfg: aiCfg, model, system: systemInstruction, userText: contextText, schema: qtSchema(mode),
-      effort, timeoutMs: aiProvider(model) === 'anthropic' ? 900000 : 300000, onStatus: setStatus, onProgress: setStatus
+      effort, timeoutMs: aiTimeoutMs(model, 'sheet'), onStatus: setStatus, onProgress: setStatus
     });
     const parsed = parseAiJson(text);
     await ensureFigureAssets((parsed.blocks || []).map(b => b && b.figure && b.figure.kind));
@@ -628,9 +612,9 @@ async function runQuickTestGeneration() {
       : '. Mit „👥 + Gruppe B“ entsteht eine Parallelversion, die Lösungen mit Notenschlüssel siehst du über „👁️ Lösungen“.';
     info += createSupportVersions({ auto: true }).note;
     const repairNote = repair.tried ? ` Grafiken nachgebessert: ${repair.fixed} von ${repair.tried}.` : '';
-    setStatus((usedFallback ? `⚠️ Notlösung mit ${aiModelLabel(AI_FALLBACK_MODEL)}, bitte genau prüfen. ` : '') + info + raisedNote + repairNote + (parsed.notes ? ` Hinweis der KI: ${parsed.notes}` : ''));
+    setStatus(aiFallbackNote(usedFallback) + info + raisedNote + repairNote + (parsed.notes ? ` Hinweis der KI: ${parsed.notes}` : ''));
   } catch (err) {
-    setStatus('❌ Fehler: ' + (err.name === 'AbortError' ? 'Zeitüberschreitung, bitte erneut versuchen.' : (err.message || err)));
+    setStatus('❌ Fehler: ' + aiErrorText(err));
   } finally {
     btn.disabled = false;
   }
@@ -916,9 +900,9 @@ async function createQuickTestVariant(kind) {
   if (!activeQuickTest) return showToast('Bitte zuerst einen Kurztest oder eine Klassenarbeit erstellen.');
   const key = kind === 'B' ? 'B' : 'N';
   if (quickTestVariant(key)) return switchQuickTestVariant(key);
-  const aiCfg = getAiConfig();
-  const model = resolveAiModel(aiCfg);
-  if (!ensureAiKey(aiCfg, model)) return;
+  const ai = aiPrepare();
+  if (!ai) return;
+  const { aiCfg, model } = ai;
   storeCurrentQuickTestVariant();
   const base = quickTestVariant('A');
   const effort = qtNeedsHighThinking() && aiModelOption(model)?.thinking
@@ -941,7 +925,7 @@ async function createQuickTestVariant(kind) {
   try {
     const { text, usedFallback } = await aiGenerate({
       cfg: aiCfg, model, system: systemInstruction, userText, schema: qtSchema(mode),
-      effort, timeoutMs: aiProvider(model) === 'anthropic' ? 900000 : 300000, onStatus: setStatus, onProgress: setStatus
+      effort, timeoutMs: aiTimeoutMs(model, 'sheet'), onStatus: setStatus, onProgress: setStatus
     });
     const parsed = parseAiJson(text);
     await ensureFigureAssets((parsed.blocks || []).map(b => b && b.figure && b.figure.kind));
@@ -970,9 +954,9 @@ async function createQuickTestVariant(kind) {
     renderQuickTestTabs();
     const ptsA = qtTotalPoints(holder), ptsNew = qtTotalPoints(sheet);
     const ptsNote = ptsA && ptsNew && ptsA !== ptsNew ? ` ⚠️ Achtung: ${label} hat ${formatPoints(ptsNew)} statt ${formatPoints(ptsA)} Punkte, bitte angleichen.` : '';
-    setStatus((usedFallback ? `⚠️ Notlösung mit ${aiModelLabel(AI_FALLBACK_MODEL)}, bitte genau prüfen. ` : '') + `✅ ${label} fertig. Über die Reiter wechselst du zwischen den Versionen.` + ptsNote);
+    setStatus(aiFallbackNote(usedFallback) + `✅ ${label} fertig. Über die Reiter wechselst du zwischen den Versionen.` + ptsNote);
   } catch (err) {
-    setStatus('❌ Fehler: ' + (err.name === 'AbortError' ? 'Zeitüberschreitung, bitte erneut versuchen.' : (err.message || err)));
+    setStatus('❌ Fehler: ' + aiErrorText(err));
   } finally {
     btns.forEach(b => { b.disabled = false; });
   }
@@ -1207,9 +1191,9 @@ function supportAiTask(m) {
 }
 
 async function createSupportAiVersion(group) {
-  const aiCfg = getAiConfig();
-  const model = resolveAiModel(aiCfg);
-  if (!ensureAiKey(aiCfg, model)) return false;
+  const ai = aiPrepare();
+  if (!ai) return false;
+  const { aiCfg, model } = ai;
   storeCurrentQuickTestVariant();
   const base = quickTestVariant('A');
   const effort = qtNeedsHighThinking() && aiModelOption(model)?.thinking
@@ -1233,7 +1217,7 @@ async function createSupportAiVersion(group) {
   try {
     const { text, usedFallback } = await aiGenerate({
       cfg: aiCfg, model, system, userText, schema: qtSchema(mode),
-      effort, timeoutMs: aiProvider(model) === 'anthropic' ? 900000 : 300000, onStatus: setStatus, onProgress: setStatus
+      effort, timeoutMs: aiTimeoutMs(model, 'sheet'), onStatus: setStatus, onProgress: setStatus
     });
     const parsed = parseAiJson(text);
     await ensureFigureAssets((parsed.blocks || []).map(b => b && b.figure && b.figure.kind));
@@ -1257,10 +1241,10 @@ async function createSupportAiVersion(group) {
     switchQuickTestVariant(key);
     const ptsA = qtTotalPoints(holder), ptsNew = qtTotalPoints(sheet);
     const ptsNote = ptsA && ptsNew && ptsA !== ptsNew ? ` ⚠️ Achtung: Die Fassung hat ${formatPoints(ptsNew)} statt ${formatPoints(ptsA)} Punkte, bitte angleichen.` : '';
-    setStatus((usedFallback ? `⚠️ Notlösung mit ${aiModelLabel(AI_FALLBACK_MODEL)}, bitte genau prüfen. ` : '') + `✅ Fassung „${name}“ fertig. Bitte kurz prüfen.` + ptsNote);
+    setStatus(aiFallbackNote(usedFallback) + `✅ Fassung „${name}“ fertig. Bitte kurz prüfen.` + ptsNote);
     return true;
   } catch (err) {
-    setStatus('❌ Fehler: ' + (err.name === 'AbortError' ? 'Zeitüberschreitung, bitte erneut versuchen.' : (err.message || err)));
+    setStatus('❌ Fehler: ' + aiErrorText(err));
     return false;
   } finally {
     btns.forEach(b => { b.disabled = false; });
