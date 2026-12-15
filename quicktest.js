@@ -135,14 +135,19 @@ function qtSchema(mode) {
 function updateQuickTestOptions() {
   const box = document.getElementById('aiQuickTestOptions');
   if (!box) return;
-  const on = isQuickTestType(document.getElementById('aiPresetType')?.value);
+  const type = document.getElementById('aiPresetType')?.value;
+  const mat = MAT_PHOTO_TYPES.includes(type);   // Vokabelliste und Merkkarten nutzen Foto und Liste mit (materials.js)
+  const on = isQuickTestType(type) || mat;
   box.style.display = on ? '' : 'none';
+  box.classList.toggle('qt-for-mat', mat);
   if (!on) return;
-  const exam = document.getElementById('aiPresetType')?.value === EX_TYPE;
+  const exam = type === EX_TYPE;
   const fmtWrap = document.getElementById('qtFormatsWrap');
-  if (fmtWrap) fmtWrap.style.display = exam ? 'none' : '';
+  if (fmtWrap) fmtWrap.style.display = exam || mat ? 'none' : '';
   const lbl = document.getElementById('qtPhotoLabel');
-  if (lbl) lbl.textContent = exam ? '📷 Inhalte von der Buchseite (optional, z. B. Vokabeln und Grammatik der Unit)' : '📷 Inhalte von der Buchseite (empfohlen)';
+  if (lbl) lbl.textContent = mat
+    ? (type === 'vocab_list' ? '📷 Wörter von der Buchseite (optional): Die KI ergänzt Lautschrift und Beispielsätze genau zu diesen Wörtern' : '📷 Regeln von der Buchseite (optional, z. B. Grammatikkasten)')
+    : (exam ? '📷 Inhalte von der Buchseite (optional, z. B. Vokabeln und Grammatik der Unit)' : '📷 Inhalte von der Buchseite (empfohlen)');
   const fmt = document.getElementById('qtFormats');
   if (fmt && !fmt.children.length) {
     fmt.innerHTML = QT_FORMATS.map(f =>
@@ -237,7 +242,7 @@ async function readQuickTestPhotos() {
   try {
     const { text, usedFallback } = await aiGenerate({
       cfg: aiCfg, model, system: qtReadInstruction(),
-      userText: `Kurs: ${course ? course.name : 'unbekannt'}. Lies die Lerninhalte aus ${qtPhotos.length > 1 ? `diesen ${qtPhotos.length} Fotos (zusammen auswerten)` : 'diesem Foto'} für einen ${qtModeName()} aus.`,
+      userText: `Kurs: ${course ? course.name : 'unbekannt'}. Lies die Lerninhalte aus ${qtPhotos.length > 1 ? `diesen ${qtPhotos.length} Fotos (zusammen auswerten)` : 'diesem Foto'} für ${qtPurposeName(true)} aus.`,
       images: qtPhotos.map(p => p.b64), schema: QT_SOURCE_SCHEMA, effort: 'medium',
       timeoutMs: aiProvider(model) === 'anthropic' ? 300000 : 180000, onStatus: setStatus, onProgress: setStatus
     });
@@ -250,13 +255,21 @@ async function readQuickTestPhotos() {
     if (n) parts.push(`${n} ${qtList.pairKind === 'vocab' ? 'Vokabeln' : 'Begriffe'}`);
     if (r) parts.push(`${r} ${r === 1 ? 'Regel bzw. Merksatz' : 'Regeln bzw. Merksätze'}`);
     setStatus((usedFallback ? `⚠️ Mit dem einfacheren Modell ${aiModelLabel(AI_FALLBACK_MODEL)} ausgelesen, bitte besonders genau prüfen. ` : '') +
-      (parts.length ? `✅ Erkannt: ${parts.join(' und ')}. Bitte prüfen, korrigieren und abwählen, was nicht abgefragt werden soll. Dann „${qtModeName()} erstellen“.` : '⚠️ Auf dem Foto wurden keine Lerninhalte erkannt. Du kannst die Liste auch selbst eintippen.') +
+      (parts.length ? `✅ Erkannt: ${parts.join(' und ')}. Bitte prüfen, korrigieren und abwählen, was nicht ${qtPurposeName() === qtModeName() ? 'abgefragt werden soll' : 'hinein soll'}. Dann „${qtPurposeName()} erstellen“.` : '⚠️ Auf dem Foto wurden keine Lerninhalte erkannt. Du kannst die Liste auch selbst eintippen.') +
       (parsed.notes ? ` Hinweis der KI: ${parsed.notes}` : ''));
   } catch (err) {
     setStatus('❌ Fehler beim Auslesen: ' + (err.name === 'AbortError' ? 'Zeitüberschreitung, bitte erneut versuchen.' : (err.message || err)));
   } finally {
     btn.disabled = false;
   }
+}
+
+/* Wofür die Liste gerade dient: Kurztest/Klassenarbeit oder Vokabelliste/Merkkarten (materials.js) */
+function qtPurposeName(withArticle) {
+  const t = document.getElementById('aiPresetType')?.value;
+  if (t === 'vocab_list') return withArticle ? 'eine Vokabelliste' : 'Vokabelliste';
+  if (t === 'rule_card') return 'Merkkarten';
+  return withArticle ? `einen ${qtModeName()}`.replace('einen Klassenarbeit', 'eine Klassenarbeit') : qtModeName();
 }
 
 function normalizeQuickTestList(raw) {
@@ -344,9 +357,12 @@ function renderQuickTestList() {
           <option value="terms" ${L.pairKind !== 'vocab' ? 'selected' : ''}>Begriffe (Begriff / Erklärung)</option>
         </select>
         <button type="button" class="btn btn-xs btn-success" onclick="saveQuickTestListToLesson()">💾 Liste an Stunde speichern</button>
+        ${L.pairs.length ? '<button type="button" class="btn btn-xs" onclick="vocabFromQuickTestList()" title="Sofort eine Lernliste zum Abschreiben und Abdecken daraus machen, ohne KI">📒 Lernliste daraus</button>' : ''}
         <button type="button" class="btn btn-xs" onclick="clearQuickTestList()">Liste verwerfen</button>
       </div>
-      <div class="hint">Nur angehakte Einträge kommen in den Test. Gespeichert wird nur diese Liste, nicht das Foto. So kannst du später ohne neues Foto einen weiteren Test oder eine Gruppe B erstellen.</div>
+      <div class="hint">${qtPurposeName() === qtModeName()
+        ? 'Nur angehakte Einträge kommen in den Test. Gespeichert wird nur diese Liste, nicht das Foto. So kannst du später ohne neues Foto einen weiteren Test oder eine Gruppe B erstellen.'
+        : `Nur angehakte Einträge kommen in die ${qtPurposeName()}. Gespeichert wird nur diese Liste, nicht das Foto. „📒 Lernliste daraus“ legt die Liste sofort ohne KI an.`}</div>
     </div>`;
   renderQuickTestDirection();
 }

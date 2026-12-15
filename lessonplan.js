@@ -691,6 +691,7 @@ function printLessonPlanBoard() { printLessonPlanParts({ board: true }); }
 /* Druckknopf unten: im Plan nur den Plan, sonst wie bisher das sichtbare Blatt */
 function printCurrentAiView() {
   if (activeLessonPlan && activePlanView === 'plan') printLessonPlanParts({ plan: true });
+  else if (matPrintCurrent()) return;   // Merkkarten und Tafelbild haben eigene Druckbögen (materials.js)
   else if (examPrintOk()) window.print();
 }
 
