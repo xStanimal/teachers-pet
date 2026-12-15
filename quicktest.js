@@ -588,6 +588,7 @@ function qtConfirmedContentLines() {
 async function runQuickTestGeneration() {
   if (activeLessonPlan && !closeLessonPlan()) return;
   if (activeQuickTest && !closeQuickTest()) return;
+  if (!closeWsVersions()) return;
   const aiCfg = getAiConfig();
   const model = resolveAiModel(aiCfg);
   if (!ensureAiKey(aiCfg, model)) return;

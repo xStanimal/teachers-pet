@@ -837,6 +837,7 @@ function compactStoredMaterial(mat) {
   mat.html = compactWorksheetHtml(mat.html);
   (mat.plan?.materials || []).forEach(m => { m.html = compactWorksheetHtml(m.html); });
   (mat.variants || []).forEach(v => { v.html = compactWorksheetHtml(v.html); });
+  (mat.versions || []).forEach(v => { v.html = compactWorksheetHtml(v.html); });
 }
 
 function openStorageModal() {
@@ -900,7 +901,8 @@ function exportStoredWorksheet(lessonId, matId) {
   holder.style.cssText = 'position:absolute; left:-10000px; top:0; width:210mm;';
   // Verlaufsplan: Plan-Blatt und danach alle Materialien in einer Datei
   const pageBreak = "<br clear=all style='page-break-before:always'>";
-  holder.innerHTML = (mat.html || '') + (mat.plan?.materials || []).map(m => pageBreak + (m.html || '')).join('');
+  holder.innerHTML = (mat.html || '') + (mat.plan?.materials || []).map(m => pageBreak + (m.html || '')).join('')
+    + (mat.versions || []).map(v => pageBreak + (v.html || '')).join('');   // Fassungen eines Arbeitsblatts
   document.body.appendChild(holder);
   try {
     if (typeof rerenderAllFigures === 'function') rerenderAllFigures(holder);
@@ -1997,7 +1999,7 @@ function renderLessonAttachments() {
 
   html += aiMats.map((m, idx) => `
     <div class="snapshot-item" style="background:var(--purple-s); border-color:#d8b4fe; margin:0;">
-      <span>${MAT_KIND_ICONS[m.kind] || '✨'} <strong>${escapeHtml(m.title)}</strong> <span style="color:var(--purple);">(${m.kind === 'lessonplan' ? `Verlaufsplan mit ${(m.plan?.materials || []).length} Material` : (m.kind === 'quicktest' || m.kind === 'exam' ? `${m.kind === 'exam' ? 'Klassenarbeit' : 'Kurztest'}${(m.variants || []).length > 1 ? `, ${m.variants.length} Versionen` : ''}` : (MAT_KIND_NAMES[m.kind] || 'Gespeichertes KI-Material'))})</span></span>
+      <span>${MAT_KIND_ICONS[m.kind] || '✨'} <strong>${escapeHtml(m.title)}</strong> <span style="color:var(--purple);">(${m.kind === 'lessonplan' ? `Verlaufsplan mit ${(m.plan?.materials || []).length} Material` : (m.kind === 'quicktest' || m.kind === 'exam' ? `${m.kind === 'exam' ? 'Klassenarbeit' : 'Kurztest'}${(m.variants || []).length > 1 ? `, ${m.variants.length} Versionen` : ''}` : (MAT_KIND_NAMES[m.kind] || 'Gespeichertes KI-Material'))}${(m.versions || []).length ? `, ${m.versions.length + 1} Fassungen` : ''})</span></span>
       <div style="display:flex; gap:5px;">
         <button type="button" class="btn btn-xs btn-purple" onclick="loadSavedMaterialIntoEditor(${idx})">Im Editor öffnen</button>
         <button type="button" class="btn btn-danger btn-xs" onclick="editingLessonDraft.generatedMaterials.splice(${idx},1); renderLessonAttachments();">✕</button>
@@ -2952,7 +2954,7 @@ async function runAiGeneration() {
   // Vokabelliste, Merkkarten, Tafelbild: eigene Darstellung (materials.js)
   if (isMaterialType(document.getElementById('aiPresetType').value)) return runMaterialGeneration(document.getElementById('aiPresetType').value);
   if (activeLessonPlan && !closeLessonPlan()) return;
-  if (!closeQuickTest()) return;
+  if (!closeQuickTest() || !closeWsVersions()) return;
   const aiCfg = getAiConfig();
   const model = resolveAiModel(aiCfg);
   if (!ensureAiKey(aiCfg, model)) return;
@@ -3912,12 +3914,7 @@ function toggleSolutionsView() {
   btn.className = showSolutions ? 'btn btn-xs btn-success' : 'btn btn-xs';
 }
 
-async function differentiateCurrentSheet() {
-  const currentText = document.getElementById('wsBlocksContainer').innerText.slice(0, 3000);
-  document.getElementById('aiCustomPrompt').value =
-    `Erstelle eine sprachlich entlastete, differenzierte Version (Niveau B mit Hilfestellungen/Wortbank) des folgenden Arbeitsblatts:\n${currentText}`;
-  await runAiGeneration();
-}
+/* KI-Differenzierung als weitere Fassung: versions.js (differentiateCurrentSheet) */
 
 /* Ziel-Stunde für KI-Material: die geöffnete Stunde, sonst die letzte des Kurses, sonst eine neue */
 function findOrCreateAiTargetLesson(courseId, title) {
@@ -3954,6 +3951,8 @@ function findOrCreateAiTargetLesson(courseId, title) {
 function saveWorksheetToLesson() {
   if (activeLessonPlan) return saveLessonPlanToLesson();
   if (activeQuickTest) return saveQuickTestToLesson();
+  // Arbeitsblatt mit Fassungen (versions.js): ein Eintrag mit Original und allen Fassungen
+  if (wsVersions && (wvActive() || wsVersions.savedTo)) return saveWsVersionsToLesson();
   const courseId = document.getElementById('aiCourseSelect').value;
   const matKind = matBeforeSave();
   const title = document.getElementById('wsHeaderTitle').textContent.trim() || 'KI-Arbeitsblatt';
@@ -3980,6 +3979,7 @@ function saveWorksheetToLesson() {
 function loadSavedMaterialIntoEditor(matIdx) {
   const mat = editingLessonDraft.generatedMaterials[matIdx];
   if (!mat) return;
+  if (!closeWsVersions()) return;
   const cId = editingLessonDraft.courseId;
   const lId = editingLessonDraft.id;
   closeModal('lessonModal');
@@ -4002,7 +4002,8 @@ function loadSavedMaterialIntoEditor(matIdx) {
   refreshFigureWarnings(sheet);
   ensureWorksheetDecor();
   setSelfCheckVisible(!!sheet.querySelector('.ws-selfcheck') && showSelfCheck);
-  showToast(`„${mat.title}“ im Editor geöffnet.`);
+  wvAfterOpenStored(mat, lId);   // Fassungen als Reiter (versions.js)
+  showToast(mat.versions?.length ? `„${mat.title}“ mit ${mat.versions.length + 1} Fassungen geöffnet.` : `„${mat.title}“ im Editor geöffnet.`);
 }
 
 function createAssessmentFromWorksheet() {
@@ -4042,6 +4043,7 @@ function createAssessmentFromWorksheet() {
 function exportWorksheetDoc() {
   if (activeLessonPlan) return exportLessonPlanDoc();
   if (matExportDoc()) return;   // Merkkarten, Tafelbild (materials.js)
+  if (wvExportDoc()) return;    // alle Fassungen eines Arbeitsblatts (versions.js)
   const title = document.getElementById('wsHeaderTitle').textContent.trim() || 'Arbeitsblatt';
   const content = document.getElementById('printArea').innerHTML;
   const sheetCls = document.getElementById('printArea').classList;

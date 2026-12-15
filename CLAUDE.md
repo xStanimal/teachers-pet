@@ -33,6 +33,8 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   Wird nach `quicktest.js` geladen.
 - `materials.js` – Materialarten Vokabelliste, Merkkarten zum Ausschneiden, Tafelbild (eigene Prompts/Schemas, Darstellung im Editor, Druckbögen).
   Wird nach `exam.js` geladen.
+- `versions.js` – Fassungen eines Arbeitsblatts (KI-Differenzierung: leichter, schwerer, einfache Sprache) als Reiter am Original.
+  Wird nach `materials.js` geladen.
 - `vendor/` – lokal statt CDN, nachgeladen bei Bedarf: `mapdata.js` (Natural Earth, gemeinfrei,
   vereinfacht), `smiles-drawer.min.js` (MIT, Lizenz daneben).
 
@@ -298,3 +300,18 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   ergänzt die Pfeile des Layouts. Im Editor skaliert `tbFit` per transform, im Druck 1:1 (Folie, A4 quer über `lp-landscape`) bzw. per `zoom`
   (Hefteintrag 2 pro Seite; transform rechnet Chrome im Druck falsch). `tbPresent(stepwise)` = Vollbild-Overlay, Schritt für Schritt aufdecken.
 - Word-Export Merkkarten/Tafelbild vorerst als Tabelle (`matExportDoc`).
+
+## Fassungen eines Arbeitsblatts (versions.js)
+
+- „🪄 KI-Differenzierung“ (`differentiateCurrentSheet`) öffnet `#wvModal`: Art (`WV_KINDS`: easy ●, hard ●●●, simple ▲) + optionaler Wunsch.
+  Nur für normale Arbeitsblätter (`wvBlockedReason`: nicht im Kurztest/in der Klassenarbeit, im Verlaufsplan, bei Vokabelliste/Merkkarten/Tafelbild).
+- Zustand `wsVersions { versions[{ key, kind, label, symbol, html }], current, savedTo }`, `versions[0]` = Original (key `O`, Symbol ●●).
+  Reiter `#wvTabs` in `.wv-toolbar` (sichtbar über Klasse `wv-active` am Modal), Wechsel über `switchWsVersion` (speichert vorher `wvStoreCurrent`).
+- `createWsVersion`: Prompt = normale Arbeitsblatt-Systemanweisung + `wvSystemPart(kind)` (fester Text), Nutzertext = Kontext + Wunsch + ORIGINAL
+  (`wvOriginalForPrompt`, Aufgaben wie `quickTestBlocksSummary` plus Niveau und Selbstcheck). Danach gleicht `wvAlignWithOriginal` Nummern,
+  Niveau-Sterne, Punkte, Titel und Kopfzeile an das Original an (Aufgaben = Blöcke außer info/Selbstcheck/Schluss-Fuchs, `wvTaskBlocks`).
+- Symbol im Blattkopf: `.ws-ver-mark` hinter dem Fach (`wvApplyMark`), gehört zum HTML der Fassung; nur solange es mindestens zwei Fassungen gibt.
+- Drucken: `printAllWsVersions` (alle Fassungen über `#lpBundle`, Lösungen wie im Editor). Word: `wvExportDoc` (alle Fassungen, Seitenumbruch).
+- Speichern: ein `generatedMaterials`-Eintrag, `html` = Original, `origSymbol`, `versions` = die weiteren Fassungen (ohne SVG). Speichern aktualisiert
+  den Eintrag (`savedTo`); wer ein gespeichertes Blatt öffnet (`wvAfterOpenStored`) und eine Fassung erstellt, ergänzt dessen Eintrag.
+- Vor einem anderen Blatt fragt `closeWsVersions` nach, wenn ungespeicherte Fassungen offen sind (aufgerufen neben `closeQuickTest`).
