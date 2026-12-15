@@ -297,6 +297,7 @@ function createDefaultData() {
 }
 
 function ensureStateCollections() {
+  if (!Array.isArray(state.drafts)) state.drafts = [];   // Entwürfe (drafts.js)
   if (!Array.isArray(state.timetable)) state.timetable = [];
   if (!Array.isArray(state.lessons)) state.lessons = [];
   if (!Array.isArray(state.courses)) state.courses = [];
@@ -704,7 +705,7 @@ function createSnapshotIfDue() {
   lastSnapshotTime = now;
   let snaps = [];
   try { snaps = JSON.parse(localStorage.getItem(SNAPSHOTS_KEY) || '[]'); } catch (e) {}
-  snaps.unshift({ ts: now, label: new Date(now).toLocaleString('de-DE'), data: JSON.stringify(state) });
+  snaps.unshift({ ts: now, label: new Date(now).toLocaleString('de-DE'), data: JSON.stringify(stateWithoutDrafts()) });   // ohne Entwürfe (drafts.js)
   snaps = snaps.slice(0, 10);
   // Passt es nicht, ältere Punkte weglassen – die Hauptdaten sind bereits gespeichert.
   while (snaps.length) {
@@ -865,6 +866,18 @@ function renderStorageModal() {
   snapBtn.textContent = `🗑️ Wiederherstellungspunkte löschen (${snapshots ? formatStorageSize(snapshots) : 'keine'})`;
   snapBtn.disabled = !snapshots;
 
+  // Cloud: ein verschlüsselter Umschlag mit dem ganzen Stand (Base64, also etwa ein Drittel größer als der Text)
+  const cloudBytes = Math.round(new Blob([JSON.stringify(state)]).size * 4 / 3);
+  document.getElementById('storageCloudText').textContent = currentUser
+    ? `In der Cloud (verschlüsselt): ca. ${formatStorageSize(cloudBytes)}. Wiederherstellungspunkte und Fotos gehen nie in die Cloud.`
+    : `Cloud-Sync ist aus. Mit Sync wären es ca. ${formatStorageSize(cloudBytes)} (verschlüsselt, ohne Wiederherstellungspunkte und Fotos).`;
+  if (typeof liveDrafts === 'function') {
+    const nDrafts = liveDrafts().length;
+    document.getElementById('storageDraftsText').innerHTML = nDrafts
+      ? `${nDrafts} ${nDrafts === 1 ? 'ungespeicherter Entwurf' : 'ungespeicherte Entwürfe'}, komprimiert ca. ${escapeHtml(formatStorageSize(draftsTotalSize()))}. <button class="btn btn-xs" onclick="closeModal('storageModal'); openDraftsModal();">Ansehen</button> <button class="btn btn-xs btn-danger" onclick="clearAllDrafts()">🗑️ Alle löschen</button>`
+      : 'Keine ungespeicherten Entwürfe.';
+  }
+
   const sheets = listStoredWorksheets();
   const sheetsTotal = sheets.reduce((s, x) => s + x.size, 0);
   document.getElementById('storageCompactBtn').disabled = sheets.length === 0;
@@ -1001,6 +1014,7 @@ function renderAll() {
   renderGrades();
   renderPlanner();
   applySchoolBranding();
+  if (typeof renderDraftIndicators === 'function') renderDraftIndicators();   // drafts.js
 }
 
 /* =========================================================
@@ -2920,6 +2934,7 @@ async function aiGenerate(opts) {
       return body;
     };
     const r = await claudeGenerate(apiKey, buildBody, timeoutMs, onStatus, onProgress);
+    draftArm();   // KI-Ergebnis im Editor → Entwurf sichern (drafts.js)
     return { text: restore(claudeAnswerText(r)), usedFallback: false };
   }
 
@@ -2942,6 +2957,7 @@ async function aiGenerate(opts) {
   };
   const { resp, json, usedFallback } = await geminiGenerate(apiKey, model, buildBody, timeoutMs, onStatus);
   if (!resp.ok) throw new Error(json.error?.message || `API-Fehler (${resp.status})`);
+  draftArm();   // drafts.js
   return { text: restore(geminiAnswerText(json)), usedFallback };
 }
 
@@ -2967,6 +2983,7 @@ async function runAiGeneration() {
   const model = resolveAiModel(aiCfg);
   if (!ensureAiKey(aiCfg, model)) return;
   const effort = currentAiThinking(aiCfg, model);
+  draftNewSession();   // das neue Blatt wird automatisch als Entwurf gesichert (drafts.js)
 
   const btn = document.getElementById('aiGenerateBtn');
   const status = document.getElementById('aiStatusBanner');
@@ -3956,19 +3973,13 @@ function findOrCreateAiTargetLesson(courseId, title) {
   return targetLesson;
 }
 
-function saveWorksheetToLesson() {
-  if (activeLessonPlan) return saveLessonPlanToLesson();
-  if (activeQuickTest) return saveQuickTestToLesson();
-  // Arbeitsblatt mit Fassungen (versions.js): ein Eintrag mit Original und allen Fassungen
-  if (wsVersions && (wvActive() || wsVersions.savedTo)) return saveWsVersionsToLesson();
-  const courseId = document.getElementById('aiCourseSelect').value;
-  const matKind = matBeforeSave();
+/* Eintrag für generatedMaterials aus dem Editor (normales Arbeitsblatt, Vokabelliste, Merkkarten, Tafelbild).
+   forDraft: ohne Nebenwirkungen im Editor (Entwürfe, drafts.js) */
+function buildWorksheetEntry(forDraft) {
+  const matKind = forDraft ? matDraftKind() : matBeforeSave();
   const title = document.getElementById('wsHeaderTitle').textContent.trim() || 'KI-Arbeitsblatt';
   const htmlSnapshot = document.getElementById('printArea').innerHTML;
   const plainSummary = document.getElementById('wsBlocksContainer').innerText.replace(/\s+/g, ' ').trim().slice(0, 600);
-  const targetLesson = findOrCreateAiTargetLesson(courseId, title);
-
-  if (!targetLesson.generatedMaterials) targetLesson.generatedMaterials = [];
   const entry = {
     id: uid('mat'),
     title,
@@ -3977,10 +3988,25 @@ function saveWorksheetToLesson() {
     html: compactWorksheetHtml(htmlSnapshot)
   };
   if (matKind) entry.kind = matKind;   // vocab | cards | board (nur für die Anzeige)
+  return entry;
+}
+
+function saveWorksheetToLesson() {
+  if (activeLessonPlan) return saveLessonPlanToLesson();
+  if (activeQuickTest) return saveQuickTestToLesson();
+  // Arbeitsblatt mit Fassungen (versions.js): ein Eintrag mit Original und allen Fassungen
+  if (wsVersions && (wvActive() || wsVersions.savedTo)) return saveWsVersionsToLesson();
+  const courseId = document.getElementById('aiCourseSelect').value;
+  const entry = buildWorksheetEntry(false);
+  const title = entry.title;
+  const targetLesson = findOrCreateAiTargetLesson(courseId, title);
+
+  if (!targetLesson.generatedMaterials) targetLesson.generatedMaterials = [];
   targetLesson.generatedMaterials.push(entry);
 
   commitChange(true);
   renderPlanner();
+  draftOnSaved();   // Entwurf ist jetzt an der Stunde (drafts.js)
   showToast(`„${title}“ an Stunde (${formatGermanDate(targetLesson.date)}) & ins KI-Gedächtnis gespeichert!`);
 }
 
@@ -3992,17 +4018,23 @@ function loadSavedMaterialIntoEditor(matIdx) {
   const lId = editingLessonDraft.id;
   closeModal('lessonModal');
   openAiAssistantModal(cId, lId);
+  if (!openMaterialInEditor(mat, lId)) return;
+  draftNewSession({ baseline: true });   // erst Änderungen danach werden zum Entwurf (drafts.js)
+  showToast(mat.versions?.length ? `„${mat.title}“ mit ${mat.versions.length + 1} Fassungen geöffnet.`
+    : mat.kind === 'lessonplan' || mat.kind === 'quicktest' || mat.kind === 'exam' ? `„${mat.title}“ geöffnet.` : `„${mat.title}“ im Editor geöffnet.`);
+}
+
+/* Gespeichertes Material (oder einen Entwurf) in den offenen Editor laden. false = abgebrochen */
+function openMaterialInEditor(mat, lId) {
   if (mat.kind === 'lessonplan') {
     openStoredLessonPlan(mat, lId);
-    showToast(`„${mat.title}“ geöffnet.`);
-    return;
+    return !!activeLessonPlan;
   }
-  if (activeLessonPlan && !closeLessonPlan()) return;
-  if (!closeQuickTest()) return;
+  if (activeLessonPlan && !closeLessonPlan()) return false;
+  if (!closeQuickTest()) return false;
   if (mat.kind === 'quicktest' || mat.kind === 'exam') {
     openStoredQuickTest(mat, lId);
-    showToast(`„${mat.title}“ geöffnet.`);
-    return;
+    return true;
   }
   const sheet = document.getElementById('printArea');
   sheet.innerHTML = mat.html;
@@ -4011,7 +4043,7 @@ function loadSavedMaterialIntoEditor(matIdx) {
   ensureWorksheetDecor();
   setSelfCheckVisible(!!sheet.querySelector('.ws-selfcheck') && showSelfCheck);
   wvAfterOpenStored(mat, lId);   // Fassungen als Reiter (versions.js)
-  showToast(mat.versions?.length ? `„${mat.title}“ mit ${mat.versions.length + 1} Fassungen geöffnet.` : `„${mat.title}“ im Editor geöffnet.`);
+  return true;
 }
 
 function createAssessmentFromWorksheet() {
@@ -4187,7 +4219,9 @@ function restoreSnapshot(index) {
   try {
     const snaps = JSON.parse(localStorage.getItem(SNAPSHOTS_KEY) || '[]');
     if (snaps[index]) {
+      const drafts = state.drafts;   // Entwürfe stehen nicht in den Punkten (drafts.js), die aktuellen bleiben
       state = JSON.parse(snaps[index].data);
+      if (!Array.isArray(state.drafts)) state.drafts = drafts;
       ensureStateCollections();
       commitChange(true);
       renderAll();

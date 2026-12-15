@@ -128,6 +128,7 @@
       <button class="btn btn-sm" onclick="applyTimetableToWeek()" title="Stunden aus der Vorlage eintragen, Ferien und Feiertage bleiben frei">🗓️ Woche füllen</button>
       <button class="btn btn-sm" onclick="openSchoolCalendarModal()" title="Schuljahr, Halbjahre, Ferien, Feiertage und eigene freie Tage">📆 Schuljahr &amp; Ferien</button>
       <button class="btn btn-sm" onclick="openAiSettingsModal()">🔑 KI-Einstellungen</button>
+      <button class="btn btn-sm" onclick="openDraftsModal()" title="Ungespeichertes KI-Material der letzten 14 Tage, auf allen Geräten">🕓 Zuletzt erstellt<span class="draft-count"></span></button>
       <button class="btn btn-purple btn-sm" onclick="openAiAssistantModal()">✨ KI-Assistent &amp; Editor</button>
     </div>
   </div>
@@ -648,6 +649,8 @@
     <div id="lpBundle" class="lp-bundle"></div>
 
     <div class="modal-footer no-print">
+      <span id="draftStatus" class="draft-status" title="Alles, was die KI erstellt, wird automatisch als Entwurf gesichert, bis du es an einer Stunde speicherst."></span>
+      <button class="btn btn-sm" onclick="openDraftsModal()" title="Ungespeicherte Entwürfe der letzten 14 Tage">🕓 Entwürfe<span class="draft-count"></span></button>
       <button class="btn btn-sm" onclick="saveWorksheetToLesson()">💾 An Stunde speichern</button>
       <button class="btn btn-sm mat-hide" onclick="createAssessmentFromWorksheet()">📊 Als Notenspalte übernehmen</button>
       <button class="btn btn-sm" onclick="exportWorksheetDoc()" title="Word-Datei im Drucklayout: Fachfarbe, Kästen, Fuchs bzw. Schullogo, Grafiken als Bilder, Lücken und Linien bearbeitbar">📝 Word (.docx)</button>
@@ -764,10 +767,25 @@ grant select, insert, update, delete on table public.notenmanager_data to authen
       <button id="storageCompactBtn" class="btn btn-sm" onclick="compactStoredWorksheets()" title="Gezeichnete Grafiken werden nicht mehr mitgespeichert, sondern beim Öffnen neu gezeichnet. Inhalte gehen nicht verloren.">🗜️ KI-Blätter verkleinern</button>
     </div>
     <p class="hint">Wiederherstellungspunkte sind Kopien deiner Daten und belegen oft den meisten Platz. Das Verkleinern der KI-Blätter verliert keine Inhalte.</p>
+    <p id="storageCloudText" class="hint"></p>
+    <h3 style="font-size:14px; margin:14px 0 6px;">🕓 Entwürfe</h3>
+    <p id="storageDraftsText" class="hint"></p>
     <h3 style="font-size:14px; margin:14px 0 6px;">Gespeicherte KI-Arbeitsblätter</h3>
     <p id="storageSheetsSummary" class="hint"></p>
     <div id="storageSheetsList"></div>
     <div class="modal-footer"><button class="btn" onclick="retryLocalSave()">🔁 Erneut speichern</button><button class="btn btn-primary" onclick="closeModal('storageModal')">Fertig</button></div>
+  </div>
+</div>
+<!-- Entwürfe: ungespeichertes KI-Material (drafts.js) -->
+<div class="modal-backdrop" id="draftsModal">
+  <div class="modal">
+    <div class="modal-header"><h2>🕓 Zuletzt erstellt</h2><button class="icon-btn" onclick="closeModal('draftsModal')">✕</button></div>
+    <p class="hint">Alles, was die KI erstellt, sichert die App automatisch als Entwurf, auch deine Änderungen daran. Sobald du es an einer Stunde speicherst, verschwindet es von hier.
+      Entwürfe gehen verschlüsselt mit deinen übrigen Daten auf deine anderen Geräte, komprimiert und ohne Grafiken (die werden beim Öffnen neu gezeichnet).
+      Die App behält höchstens 25 Entwürfe für 14 Tage.</p>
+    <p id="draftsSummary" class="hint" style="font-weight:600;"></p>
+    <div id="draftsList" class="drafts-list"></div>
+    <div class="modal-footer"><button id="draftsClearBtn" class="btn btn-danger btn-sm" onclick="clearAllDrafts()">🗑️ Alle Entwürfe löschen</button><button class="btn btn-primary" onclick="closeModal('draftsModal')">Fertig</button></div>
   </div>
 </div>
 <div class="modal-backdrop" id="wvModal">
@@ -1009,5 +1027,6 @@ grant select, insert, update, delete on table public.notenmanager_data to authen
 <script src="materials.js"></script>
 <script src="versions.js"></script>
 <script src="docx.js"></script>
+<script src="drafts.js"></script>
 </body>
 </html>

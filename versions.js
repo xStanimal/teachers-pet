@@ -399,20 +399,15 @@ const WV_DOC_CSS = ' .ws-ver-mark{color:#0c7f92; font-weight:bold; margin-left:8
 
 /* ---------- Speichern und Laden ---------- */
 
-function saveWsVersionsToLesson() {
+/* Eintrag für generatedMaterials: Original + alle Fassungen (auch für Entwürfe, drafts.js) */
+function buildWsVersionsEntry(prev) {
   wvStoreCurrent();
   const orig = wvVersion('O');
   const holder = document.createElement('div');
   holder.innerHTML = orig.html;
   const title = (holder.querySelector('#wsHeaderTitle')?.textContent || '').trim() || 'KI-Arbeitsblatt';
   const summary = (holder.querySelector('#wsBlocksContainer')?.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 600);
-  const courseId = document.getElementById('aiCourseSelect').value;
-  const saved = wsVersions.savedTo;
-  let les = saved ? state.lessons.find(l => l.id === saved.lessonId) : null;
-  const prev = les && (les.generatedMaterials || []).find(m => m.id === saved.matId);
-  if (!prev) les = findOrCreateAiTargetLesson(courseId, title);
-  if (!les.generatedMaterials) les.generatedMaterials = [];
-  const entry = {
+  return {
     id: prev ? prev.id : uid('mat'),
     title,
     createdAt: prev?.createdAt || toISODate(new Date()),
@@ -421,12 +416,24 @@ function saveWsVersionsToLesson() {
     origSymbol: orig.symbol,
     versions: wsVersions.versions.slice(1).map(v => ({ key: v.key, kind: v.kind, label: v.label, symbol: v.symbol, html: compactWorksheetHtml(v.html) }))
   };
+}
+
+function saveWsVersionsToLesson() {
+  const courseId = document.getElementById('aiCourseSelect').value;
+  const saved = wsVersions.savedTo;
+  let les = saved ? state.lessons.find(l => l.id === saved.lessonId) : null;
+  const prev = les && (les.generatedMaterials || []).find(m => m.id === saved.matId);
+  const entry = buildWsVersionsEntry(prev);
+  const title = entry.title;
+  if (!prev) les = findOrCreateAiTargetLesson(courseId, title);
+  if (!les.generatedMaterials) les.generatedMaterials = [];
   const idx = les.generatedMaterials.findIndex(m => m.id === entry.id);
   if (idx > -1) les.generatedMaterials[idx] = entry;
   else les.generatedMaterials.push(entry);
   wsVersions.savedTo = { lessonId: les.id, matId: entry.id };
   commitChange(true);
   renderPlanner();
+  draftOnSaved();   // drafts.js
   showToast(`„${title}“ mit ${entry.versions.length + 1} Fassungen an der Stunde vom ${formatGermanDate(les.date)} ${idx > -1 ? 'aktualisiert' : 'gespeichert'}.`);
 }
 

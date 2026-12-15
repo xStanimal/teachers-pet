@@ -36,6 +36,7 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - `versions.js` – Fassungen eines Arbeitsblatts (KI-Differenzierung: leichter, schwerer, einfache Sprache) als Reiter am Original.
   Wird nach `materials.js` geladen.
 - `docx.js` – Word-Export als echte .docx im Drucklayout (eigenes Zip/OOXML, keine Bibliothek). Wird nach `versions.js` geladen.
+- `drafts.js` – Entwürfe: ungespeichertes KI-Material automatisch sichern, „🕓 Zuletzt erstellt“. Wird als letztes geladen.
 - `vendor/` – lokal statt CDN, nachgeladen bei Bedarf: `mapdata.js` (Natural Earth, gemeinfrei,
   vereinfacht), `smiles-drawer.min.js` (MIT, Lizenz daneben).
 
@@ -333,3 +334,22 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - Word ist streng bei der Reihenfolge der Kindelemente (pPr, rPr, tblPr, tcPr): bei neuen Eigenschaften die Schema-Reihenfolge einhalten,
   sonst meldet Word eine beschädigte Datei. Zip ohne Kompression (`wdZip`), Bilder als `word/media/imageN.png`.
 - Nichts davon geht an die KI oder ins Netz; alles läuft im Browser.
+
+## Entwürfe (drafts.js)
+
+- Jedes KI-Ergebnis im Editor und jede spätere Änderung wird nach 3 s Ruhe als Entwurf gesichert (`draftSaveNow`), egal welche Art
+  (Arbeitsblatt, Fassungen, Kurztest/Klassenarbeit, Verlaufsplan, Vokabelliste, Merkkarten, Tafelbild). „An Stunde speichern“ ruft
+  `draftOnSaved` und räumt den Entwurf ab; Änderungen danach werden ein neuer Entwurf („nach dem Speichern geändert“).
+- Inhalt = derselbe Eintrag wie an der Stunde, über die Builder `buildWorksheetEntry(forDraft)`, `buildQuickTestEntry`, `buildLessonPlanEntry`,
+  `buildWsVersionsEntry` (die Speicherfunktionen nutzen sie auch). Neuer Builder-Inhalt = automatisch im Entwurf.
+- Sitzung `draftSession { id, armed, baseline }`: `draftNewSession()` am Anfang jedes KI-Auftrags (run…Generation) und beim Öffnen gespeicherten
+  Materials (`baseline` = Fingerabdruck, unveränderte Blätter werden kein Entwurf), `draftArm()` in `aiGenerate` nach jeder Antwort.
+  Ein MutationObserver auf `#printArea`/`#planArea` sichert, wenn die Sitzung „scharf“ ist oder die Lehrkraft gerade im Editor getippt/geklickt hat.
+- Gespeichert in `state.drafts[{ id, mode, kind, title, courseId, lessonId, wasSaved, createdAt, updatedAt, sig, enc: gz|json, z }]`:
+  gzip per `CompressionStream`, Base64. Damit geht es über den normalen E2E-Sync auf alle Geräte (kein Klartext, keine eigene Tabelle).
+  Grenzen `DRAFT_MAX` (25), `DRAFT_MAX_DAYS` (14), `DRAFT_MAX_CHARS`; aufgeräumt wird nur beim Sichern (`draftPrune`), sonst blendet
+  `liveDrafts` Abgelaufenes aus (Aufräumen beim Start würde `updatedAt` hochsetzen und einen neueren Cloud-Stand überschreiben).
+- Nicht in Wiederherstellungspunkten (`stateWithoutDrafts`), `restoreSnapshot` behält die aktuellen Entwürfe.
+- Öffnen `openDraft` → `openMaterialInEditor` (wie `loadSavedMaterialIntoEditor`), `savedTo` nur, wenn das Material an der Stunde noch existiert.
+  „💾 An Stunde“ ohne Öffnen: `saveDraftToLesson` (ersetzt den gespeicherten Eintrag, sonst Stunde des Auftrags bzw. letzte des Kurses).
+- `beforeunload` fragt nur nach, solange eine Sicherung aussteht; beim Schließen des Editors und beim Verstecken der Seite wird sofort gesichert.
