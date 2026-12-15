@@ -3,7 +3,7 @@
    „Komplette Stunde“ und „Einzelne Stundenphase“ erzeugen einen Verlaufsplan für die Lehrkraft
    (schlicht oder ausführlich für einen Unterrichtsbesuch). Das Schülermaterial zu den Phasen
    entsteht danach einzeln im normalen Arbeitsblatt-Design (M1, M2, …) und wird mit dem Plan
-   zusammen gespeichert, gedruckt und exportiert. Wird nach app.js geladen.
+   zusammen gespeichert, gedruckt und exportiert. Wird nach main.js geladen.
    ========================================================= */
 
 const LP_TYPES = ['full_lesson', 'lesson_phase'];
