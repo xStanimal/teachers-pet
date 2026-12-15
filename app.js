@@ -990,6 +990,7 @@ function getCourseColor(courseId) {
 function renderAll() {
   renderGrades();
   renderPlanner();
+  applySchoolBranding();
 }
 
 /* =========================================================
@@ -3195,6 +3196,9 @@ function renderGeneratedSheetInEditor(parsed, course, presetType) {
 
   const isTest = isQuickTestType(presetType);
   if (!isTest && isQuickTestSheet()) setQuickTestLayout(false);
+  // Klassenarbeit im Kopf markieren (wird mit dem Blatt gespeichert): Schulname/-logo wie bei Tests
+  const headBox = document.querySelector('#printArea .a4-header-box');
+  if (headBox) { if (presetType === 'exam') headBox.dataset.kind = 'exam'; else delete headBox.dataset.kind; }
   blocks.forEach(b => {
     const type = AI_BLOCK_TYPES.includes(b.type) ? b.type : 'sonstige';
     const lines = AI_LINE_TYPES.includes(type)
@@ -3442,6 +3446,7 @@ function ensureWorksheetDecor() {
     brand.innerHTML = `<img src="${WS_LOGO_SRC}" alt="Teacher’s Pet" /><span>Teacher’s Pet</span>`;
     head.appendChild(brand);
   }
+  wsApplyBrand(sheet);   // Schulname/-logo statt Teacher’s Pet (school.js)
   // ältere Blätter: Unterstriche hinter „Name:“ durch die gestaltete Linie ersetzen
   sheet.querySelectorAll('.a4-meta-grid > div').forEach(div => {
     const first = div.firstElementChild;
@@ -3912,8 +3917,10 @@ function downloadWorksheetDoc(title, content, withPoints, withSolutions, extraCs
   tpl.innerHTML = content;
   tpl.content.querySelectorAll('.no-print, .ws-block-controls').forEach(el => el.remove());
   if (!showSelfCheck) tpl.content.querySelectorAll('.ws-selfcheck').forEach(el => el.remove());
+  wsSchoolLogoForDoc(tpl.content);
   // Bilder (Logo, Fuchs) mit voller Adresse, damit Word sie findet
   tpl.content.querySelectorAll('img[src]').forEach(img => {
+    if (img.dataset.keepSize) return;   // Schullogo: eingebettet, Größe passt schon
     img.setAttribute('src', new URL(img.getAttribute('src'), location.href).href);
     if (img.closest('.ws-brand')) { img.width = 48; img.height = 48; }
     else if (img.closest('.ws-fox-end')) { img.width = 80; img.height = 80; }

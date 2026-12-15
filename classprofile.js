@@ -74,6 +74,7 @@ function normalizeCourseProfile(p) {
     gradeKeyCustom: custom,
     exams: { perTerm: Number(exams.perTerm) || 0, minutes: Number(exams.minutes) || 0 },
     learning: String(p.learning || ''),
+    templateId: typeof p.templateId === 'string' ? p.templateId : '',
     updatedAt: Number(p.updatedAt) || 0
   };
 }
@@ -161,6 +162,8 @@ function courseProfilePromptText(course, type) {
   if (course.term) lines.push(`Schuljahr/Halbjahr: ${course.term}`);
   if (p.textbook) lines.push(`Lehrwerk: ${p.textbook}`);
   if (p.learning) lines.push(`Lernstand und Besonderheiten der Lerngruppe: ${p.learning}`);
+  const fsLine = fsPromptLine(course);
+  if (fsLine) lines.push(fsLine);
   if (type === 'exam' || type === 'test') {
     lines.push(`Notensystem: ${course.scale === '0-15' ? 'Notenpunkte 0–15' : 'Noten 1–6'}`);
     if (type === 'exam' && (p.exams.perTerm || p.exams.minutes)) {
@@ -293,11 +296,13 @@ function cpUpdateGradeKeyState() {
   const sel = document.getElementById('cpGradeKeySelect');
   const custom = document.getElementById('cpGradeKeyCustom');
   if (!sel) return;
-  sel.disabled = scale === '0-15';
+  const fsTpl = cpFsSelected();
+  sel.disabled = scale === '0-15' || !!(fsTpl && fsTpl.gradeKey);
+  custom.disabled = sel.disabled;
   document.getElementById('cpGradeKeyHint').textContent = scale === '0-15'
     ? 'Bei 0–15 Notenpunkten gilt der feste 15-Punkte-Schlüssel wie im Kurztest.'
     : 'Wird für Kurztests und Klassenarbeiten dieses Kurses vorgeschlagen.';
-  custom.style.display = !sel.disabled && sel.value === 'custom' ? 'block' : 'none';
+  custom.style.display = scale !== '0-15' && sel.value === 'custom' ? 'block' : 'none';
 }
 
 function cpLearningParts() {
@@ -337,6 +342,7 @@ function fillCourseProfileForm(p, scale) {
   cpSet('cpExamCountInput', p.exams.perTerm || '');
   cpSet('cpExamMinutesInput', p.exams.minutes || '');
   cpSet('cpLearningInput', p.learning);
+  cpRenderFsSelect(p.templateId);
   cpUpdateGradeKeyState();
   cpRenderLearningChips();
 }
@@ -344,6 +350,7 @@ function fillCourseProfileForm(p, scale) {
 function openCourseModal(isEdit, courseId) {
   const course = isEdit ? (state.courses.find(c => c.id === courseId) || getActiveCourse()) : null;
   editingCourseId = course ? course.id : null;
+  cpFsTouched = false;
   document.getElementById('courseModalTitle').textContent = course ? 'Kurs & Klassenprofil' : 'Neuen Kurs anlegen';
   cpSet('courseNameInput', course ? course.name : '');
   cpSet('courseTermInput', course ? (course.term || '') : '2026/27 – 1. Hj.');
@@ -385,6 +392,7 @@ function openCourseModal(isEdit, courseId) {
   const pair = course ? cpWrittenCategories(course) : null;
   const shareInput = document.getElementById('cpWrittenShareInput');
   const shareHint = document.getElementById('cpWeightHint');
+  shareInput.dataset.noPair = course && !pair ? '1' : '';
   if (!course) {
     shareInput.disabled = false; shareInput.value = 50;
     shareHint.textContent = 'Legt die Gewichtung der Kategorien „Schriftlich“ und „Mündlich“ an.';
@@ -404,6 +412,8 @@ function openCourseModal(isEdit, courseId) {
   document.getElementById('cpTemplateRow').style.display = others.length ? 'flex' : 'none';
   tplSel.innerHTML = '<option value="">– Kurs wählen –</option>' + others.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
 
+  cpFsApplyToForm();   // Fachschaftsvorlage: Werte übernehmen und Felder sperren
+
   document.getElementById('deleteCourseBtn').style.display = (course && state.courses.length > 1) ? 'inline-flex' : 'none';
   openModal('courseModal');
   document.querySelector('#courseModal .modal').scrollTop = 0;
@@ -413,6 +423,7 @@ function applyCourseProfileTemplate(courseId) {
   const src = state.courses.find(c => c.id === courseId);
   if (!src) return;
   fillCourseProfileForm(courseProfile(src), src.scale);
+  cpFsApplyToForm();
   document.getElementById('cpTemplateSelect').value = '';
   showToast(`Profil von „${src.name}“ übernommen. Bitte Jahrgang, Fach und Lehrwerk prüfen.`);
 }
@@ -446,6 +457,7 @@ function readCourseProfileForm(prev) {
       gradeKeyCustom: custom,
       exams: { perTerm: perTerm > 0 ? Math.min(perTerm, 8) : 0, minutes: minutes > 0 ? Math.min(Math.max(minutes, 10), 400) : 0 },
       learning: cpVal('cpLearningInput').slice(0, 1200),
+      templateId: cpFsSelected() ? cpFsSelected().id : '',
       updatedAt: Date.now()
     })
   };
