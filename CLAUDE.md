@@ -14,6 +14,7 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - `app.js` – gesamte Logik in `/* ==== */`-Abschnitten.
 - `privacy.js` – Datenschutz: Schülernamen vor jedem KI-Aufruf durch Kürzel ersetzen, Hinweis-Dialog. Wird vor `app.js` geladen.
 - `classprofile.js` – Klassenprofil pro Kurs (Kurs-Dialog `openCourseModal`/`saveCourse`, Prompt-Text, Hinweise). Wird vor `app.js` geladen.
+- `curriculum.js` – Lehrplan & Stoff pro Kurs (Behandelt, Lehrplan-Kompetenzen, Inhaltsverzeichnis, Stoffverteilung). Wird vor `app.js` geladen.
 - `figures.js` – Grafik-Kern im Arbeitsblatt (Diagramm, Klima, Zeitstrahl, Schaubild,
   Koordinatensystem, Zahlenstrahl, Verbinden), Bearbeiten-Dialog. Wird vor `app.js` geladen.
 - `figures-subjects.js` – Fachgrafiken: Karte, Strukturformel, Schaltplan, Skizzenbibliothek
@@ -76,6 +77,19 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - `courseProfilePromptText(course, type)` steht in jedem Prompt direkt nach dem Kursnamen (KLASSENPROFIL + LEHRPLANBEZUG,
   bei Klassenarbeit auch Notenschlüssel und Dauer). Fach fürs Blatt-Design: `detectCourseSubject` bzw. `data-subject-hint` am Blattkopf.
 - „Anteil schriftlich“ schreibt die Gewichte der beiden Kategorien schriftlich/mündlich, nur wenn der Kurs genau diese zwei hat.
+
+## Lehrplan & Stoff (curriculum.js)
+
+- `course.curriculum` (immer über `courseCurriculum(course)` lesen): `comp { source, origin: upload|ai|manual, items[{ area, text, on }] }`,
+  `toc { source, items[{ unit, title, topics, pages }] }`, `plan { from, to, items[{ kind: unit|exam|test, title, from, to }] }`.
+- Dialog `#curriculumModal` mit Reitern Behandelt / Lehrplan / Lehrwerk / Stoffverteilung. „Behandelt“ = vergangene, nicht ausgefallene
+  Stunden des Kurses (`cuCoveredLessons`), nichts Eigenes gespeichert.
+- Auslesen per Foto (bis 4, nur im Speicher) oder PDF-Text (Seitenbereich, max. 40 Seiten) mit `CU_COMP_SCHEMA`/`CU_TOC_SCHEMA`;
+  Ergebnisse werden angehängt, Doppeltes fällt weg. KI-Vorschlag ohne Vorlage bleibt `origin: 'ai'` und wird im Prompt als ungeprüft markiert.
+- Stoffverteilung: „Gleichmäßig verteilen“ (ohne KI) oder KI-Vorschlag (`CU_PLAN_SCHEMA`); Leiste `#plannerStoffBar` im Wochenplaner.
+  Ferien/Feiertage fehlen noch (spätere Etappe), Halbjahr wird aus `course.term` geraten (1. Hj. ab 1.9., 2. Hj. ab 1.2.).
+- `curriculumPromptText(course, type, { examSince })` steht vor „BISHERIGE STUNDEN“. Klassenarbeit: „Stoff seit“ aus `#aiExamSince`
+  (Vorschlag: Tag nach der letzten Notenspalte in der Kategorie schriftlich, `cuDefaultExamSince`).
 
 ## KI (Claude und Gemini)
 

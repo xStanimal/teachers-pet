@@ -58,6 +58,7 @@
       <select id="courseSelect" class="course-select" onchange="switchCourse(this.value)"></select>
       <button class="btn btn-primary btn-sm" onclick="openCourseModal(false)">+ Neuer Kurs</button>
       <button class="btn btn-sm" onclick="openCourseModal(true, state.activeCourseId)">⚙️ Kurs &amp; Profil</button>
+      <button class="btn btn-sm" onclick="openCurriculumModal(state.activeCourseId)">📚 Lehrplan &amp; Stoff</button>
       <button class="btn btn-sm" onclick="openEpochalCalcModal()">🙋 Epochalnote aus Stunden berechnen</button>
     </div>
     <div style="display:flex; flex-wrap:wrap; gap:8px;" id="courseStats"></div>
@@ -126,6 +127,7 @@
       <button class="btn btn-purple btn-sm" onclick="openAiAssistantModal()">✨ KI-Assistent &amp; Editor</button>
     </div>
   </div>
+  <div id="plannerStoffBar" class="cu-stoff-bar" style="display:none;"></div>
   <div class="week-grid" id="weekGrid"></div>
 </div>
 
@@ -403,6 +405,14 @@
         <div class="hint">Der Plan ist nur für dich. Das Material für die Schüler erstellt die KI danach im gewohnten Arbeitsblatt-Design (M1, M2, …) und alles lässt sich zusammen drucken und speichern.</div>
       </div>
 
+      <div id="aiExamOptions" class="form-group cu-exam-box" style="display:none;">
+        <label>📝 Stoff der Klassenarbeit</label>
+        <div class="cu-exam-row">Alles, was seit <input type="date" id="aiExamSince" class="form-control" onchange="renderAiExamScope()" /> behandelt wurde
+          <button type="button" class="btn btn-xs" onclick="openCurriculumModal(document.getElementById('aiCourseSelect').value, 'covered')">📚 Übersicht</button></div>
+        <div id="aiExamScope" class="hint"></div>
+        <div class="hint">Vorschlag: Tag nach der letzten Klassenarbeit in der Notenliste, sonst Beginn des Halbjahrs. Die KI prüft nur diesen Stoff.</div>
+      </div>
+
       <div id="aiQuickTestOptions" class="form-group qt-box" style="display:none;">
         <label>📷 Inhalte von der Buchseite (empfohlen)</label>
         <div class="qt-photo-row">
@@ -678,6 +688,77 @@ grant select, insert, update, delete on table public.notenmanager_data to authen
   </div>
 </div>
 
+<div class="modal-backdrop" id="curriculumModal">
+  <div class="modal modal-xl cu-modal">
+    <div class="modal-header">
+      <h2 id="cuTitle">📚 Lehrplan &amp; Stoff</h2>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <select id="cuCopySelect" class="btn btn-sm" onchange="cuCopyFrom(this.value)"></select>
+        <button class="icon-btn" onclick="closeModal('curriculumModal')">✕</button>
+      </div>
+    </div>
+    <div id="cuTabs" class="lp-tabs cu-tabs"></div>
+
+    <div class="cu-pane" data-pane="covered">
+      <p class="hint cu-intro">Was die Klasse schon hatte, aus deinen gespeicherten Stunden. Die KI baut darauf auf und setzt nichts voraus, was hier fehlt. Bei Klassenarbeiten wählst du im KI-Assistenten, ab wann der Stoff zählt.</p>
+      <div class="cu-row">Seit <input type="date" id="cuCoveredFrom" class="form-control" onchange="renderCurriculumModal()" /></div>
+      <div id="cuCoveredList"></div>
+    </div>
+
+    <div class="cu-pane" data-pane="comp">
+      <p class="hint cu-intro">Kompetenzen und Inhalte aus dem Lehrplan deines Bundeslands. Angehakte Zeilen gehen in jeden KI-Auftrag für diesen Kurs. Am verlässlichsten ist ein Foto oder PDF des Lehrplanauszugs für deinen Jahrgang.</p>
+      <div class="form-group"><label>Quelle</label><input type="text" id="cuCompSource" class="form-control" placeholder="z. B. Kernlehrplan Englisch Gymnasium NRW, Jahrgang 5/6" onchange="cuSetSource('comp', this.value)" /></div>
+      <div class="cu-actions">
+        <label class="btn btn-sm btn-purple qt-file-btn">📷 Lehrplanseite fotografieren<input type="file" accept="image/*" capture="environment" onchange="cuAddPhotos('comp', this)" /></label>
+        <label class="btn btn-sm qt-file-btn">🖼️ Fotos hochladen<input type="file" accept="image/*" multiple onchange="cuAddPhotos('comp', this)" /></label>
+        <span class="cu-pdf"><label class="btn btn-sm qt-file-btn">📄 PDF auslesen<input type="file" accept="application/pdf,.pdf" onchange="cuReadPdf('comp', this)" /></label>
+          <input type="text" id="cuCompPages" class="form-control" placeholder="Seiten, z. B. 18-25" title="Nur diese Seiten des PDFs auslesen" /></span>
+        <button type="button" class="btn btn-sm" onclick="cuSuggestCompetencies()">✨ KI-Vorschlag aus dem Profil</button>
+        <button type="button" class="btn btn-sm" onclick="cuAddItem('comp')">✍️ Zeile hinzufügen</button>
+      </div>
+      <div id="cuCompPhotos" class="qt-thumbs"></div>
+      <button id="cuCompReadBtn" type="button" class="btn btn-sm btn-purple" onclick="cuRunRead('comp')" style="display:none;">🔍 Foto auslesen</button>
+      <div id="cuCompStatus" class="cu-status" style="display:none;"></div>
+      <div id="cuCompOrigin" class="cu-warn" style="display:none;">⚠️ KI-Vorschlag aus allgemeinem Wissen, nicht aus deinem Lehrplan. Bitte mit dem Lehrplan abgleichen oder durch ein Foto des Lehrplans ersetzen.</div>
+      <div id="cuCompList"></div>
+      <div class="cu-foot"><button type="button" class="btn btn-xs btn-danger" onclick="cuClear('comp')">Alle löschen</button></div>
+    </div>
+
+    <div class="cu-pane" data-pane="toc">
+      <p class="hint cu-intro">Units bzw. Kapitel deines Lehrwerks. Die KI weiß damit, wo die Klasse im Buch steht, und die Stoffverteilung baut darauf auf.</p>
+      <div class="form-group"><label>Lehrwerk</label><input type="text" id="cuTocSource" class="form-control" placeholder="z. B. Green Line 2 (Klett)" onchange="cuSetSource('toc', this.value)" /></div>
+      <div class="cu-actions">
+        <label class="btn btn-sm btn-purple qt-file-btn">📷 Inhaltsverzeichnis fotografieren<input type="file" accept="image/*" capture="environment" onchange="cuAddPhotos('toc', this)" /></label>
+        <label class="btn btn-sm qt-file-btn">🖼️ Fotos hochladen<input type="file" accept="image/*" multiple onchange="cuAddPhotos('toc', this)" /></label>
+        <span class="cu-pdf"><label class="btn btn-sm qt-file-btn">📄 PDF auslesen<input type="file" accept="application/pdf,.pdf" onchange="cuReadPdf('toc', this)" /></label>
+          <input type="text" id="cuTocPages" class="form-control" placeholder="Seiten, z. B. 2-5" title="Nur diese Seiten des PDFs auslesen" /></span>
+        <button type="button" class="btn btn-sm" onclick="cuAddItem('toc')">✍️ Unit hinzufügen</button>
+      </div>
+      <div id="cuTocPhotos" class="qt-thumbs"></div>
+      <button id="cuTocReadBtn" type="button" class="btn btn-sm btn-purple" onclick="cuRunRead('toc')" style="display:none;">🔍 Foto auslesen</button>
+      <div id="cuTocStatus" class="cu-status" style="display:none;"></div>
+      <div id="cuTocList"></div>
+      <div class="cu-foot"><button type="button" class="btn btn-xs btn-danger" onclick="cuClear('toc')">Alle löschen</button></div>
+    </div>
+
+    <div class="cu-pane" data-pane="plan">
+      <p class="hint cu-intro">Welche Unit wann dran ist und wann Klassenarbeiten liegen. Erscheint im Wochenplaner über den Tagen und fließt in die KI-Aufträge ein.</p>
+      <div class="cu-row">Halbjahr von <input type="date" id="cuPlanFrom" class="form-control" onchange="cuSetPlanRange()" /> bis <input type="date" id="cuPlanTo" class="form-control" onchange="cuSetPlanRange()" /></div>
+      <div id="cuPlanInfo" class="hint"></div>
+      <div class="cu-actions">
+        <button type="button" class="btn btn-sm" onclick="cuDistributeEvenly()">⚖️ Gleichmäßig verteilen</button>
+        <button type="button" class="btn btn-sm btn-purple" onclick="cuSuggestPlan()">✨ KI-Vorschlag</button>
+        <button type="button" class="btn btn-sm" onclick="cuAddItem('plan')">+ Eintrag</button>
+      </div>
+      <div id="cuPlanStatus" class="cu-status" style="display:none;"></div>
+      <div id="cuPlanList"></div>
+      <div class="cu-foot"><button type="button" class="btn btn-xs btn-danger" onclick="cuClear('plan')">Alle löschen</button></div>
+    </div>
+
+    <div class="modal-footer"><button class="btn btn-primary" onclick="closeModal('curriculumModal')">Fertig</button></div>
+  </div>
+</div>
+
 <div class="modal-backdrop" id="privacyModal">
   <div class="modal privacy-modal">
     <div class="modal-header"><h2>🛡️ Datenschutz in Teacher’s Pet</h2><button class="icon-btn" onclick="closeModal('privacyModal')">✕</button></div>
@@ -701,6 +782,7 @@ grant select, insert, update, delete on table public.notenmanager_data to authen
         <h3>✨ Geht an die KI</h3>
         <ul>
           <li>Kursname und Klassenprofil (Bundesland, Schulform, Jahrgang, Lehrwerk, Lernstand der Klasse)</li>
+          <li>Lehrplan-Kompetenzen, Inhaltsverzeichnis, Stoffverteilung und die Themen gehaltener Stunden</li>
           <li>Die ausgewählten Stunden (Thema, Inhalt, Notizen), hochgeladenes Material und dein Auftrag</li>
           <li>Fotos, die du zum Auslesen hochlädst (die App speichert sie nicht)</li>
         </ul>
@@ -733,6 +815,7 @@ grant select, insert, update, delete on table public.notenmanager_data to authen
 <script src="figures-subjects.js"></script>
 <script src="privacy.js"></script>
 <script src="classprofile.js"></script>
+<script src="curriculum.js"></script>
 <script src="app.js"></script>
 <script src="lessonplan.js"></script>
 <script src="quicktest.js"></script>
