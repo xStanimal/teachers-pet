@@ -478,15 +478,7 @@ function cuCopyFrom(courseId) {
 /* ---------- Fotos und PDF auslesen ---------- */
 
 async function cuAddPhotos(part, input) {
-  const files = Array.from(input.files || []).filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name));
-  input.value = '';
-  const list = cuPhotos[part];
-  const room = CU_MAX_PHOTOS - list.length;
-  if (room <= 0) return showToast(`Höchstens ${CU_MAX_PHOTOS} Fotos auf einmal. Bitte erst eines entfernen.`);
-  for (const file of files.slice(0, room)) {
-    try { list.push({ b64: await resizeImageToBase64(file, 2000, 0.85), name: file.name || 'Foto' }); }
-    catch (e) { showToast(`„${file.name}“ ließ sich nicht öffnen. Bitte als JPG oder PNG versuchen.`); }
-  }
+  await photoAddFiles(cuPhotos[part], input, CU_MAX_PHOTOS);
   renderCuPhotos(part);
 }
 
@@ -499,10 +491,7 @@ function renderCuPhotos(part) {
   const box = document.getElementById(part === 'comp' ? 'cuCompPhotos' : 'cuTocPhotos');
   const btn = document.getElementById(part === 'comp' ? 'cuCompReadBtn' : 'cuTocReadBtn');
   const list = cuPhotos[part];
-  box.innerHTML = list.map((p, i) => `
-    <div class="qt-thumb"><img src="data:image/jpeg;base64,${p.b64}" alt="Foto ${i + 1}" />
-      <button type="button" class="qt-thumb-del" onclick="cuRemovePhoto('${part}', ${i})" title="Foto entfernen">✕</button>
-      <span>Seite ${i + 1}</span></div>`).join('');
+  box.innerHTML = photoThumbsHtml(list, i => `cuRemovePhoto('${part}', ${i})`);
   btn.style.display = list.length ? '' : 'none';
   btn.textContent = list.length > 1 ? `🔍 ${list.length} Fotos auslesen` : '🔍 Foto auslesen';
 }
@@ -587,9 +576,9 @@ async function cuRunRead(part, { pdfText, label } = {}) {
   const course = cuCourse();
   const photos = cuPhotos[part];
   if (!pdfText && !photos.length) return showToast('Bitte zuerst Fotos aufnehmen oder ein PDF wählen.');
-  const aiCfg = getAiConfig();
-  const model = resolveAiModel(aiCfg);
-  if (!ensureAiKey(aiCfg, model)) return;
+  const ai = aiPrepare();
+  if (!ai) return;
+  const { aiCfg, model } = ai;
   const what = part === 'toc' ? 'das Inhaltsverzeichnis' : 'den Lehrplanauszug';
   cuStatus(part, `⏳ ${aiModelLabel(model)} liest ${what} aus${label ? ` (${label})` : ''}…`);
   const btns = document.querySelectorAll('#curriculumModal button');
@@ -603,19 +592,19 @@ async function cuRunRead(part, { pdfText, label } = {}) {
     const { text, usedFallback } = await aiGenerate({
       cfg: aiCfg, model, system: cuReadInstruction(part), userText,
       images: pdfText ? [] : photos.map(p => p.b64), schema: part === 'toc' ? CU_TOC_SCHEMA : CU_COMP_SCHEMA, effort: 'medium',
-      timeoutMs: aiProvider(model) === 'anthropic' ? 400000 : 240000, onStatus: (m) => cuStatus(part, m), onProgress: (m) => cuStatus(part, m)
+      timeoutMs: aiTimeoutMs(model, 'read'), onStatus: (m) => cuStatus(part, m), onProgress: (m) => cuStatus(part, m)
     });
     const parsed = parseAiJson(text);
     const added = cuApplyRead(part, parsed, 'upload');
     cuPhotos[part] = [];
     const n = part === 'toc' ? (parsed.units || []).length : (parsed.items || []).length;
     const word = part === 'toc' ? 'Einheiten' : 'Einträge';
-    cuStatus(part, (usedFallback ? `⚠️ Mit dem einfacheren Modell ${aiModelLabel(AI_FALLBACK_MODEL)} ausgelesen, bitte besonders genau prüfen. ` : '') +
+    cuStatus(part, aiFallbackNote(usedFallback, true) +
       (!n ? '⚠️ Nichts erkannt. Du kannst die Einträge auch selbst eintippen.'
         : `✅ ${n} ${word} erkannt, ${added === n ? 'alle' : added} neu unten angehängt${added < n ? ` (${n - added} standen schon in der Liste)` : ''}. Bitte prüfen, korrigieren und Überflüssiges löschen.`) +
       (parsed.notes ? ` Hinweis der KI: ${parsed.notes}` : ''));
   } catch (err) {
-    cuStatus(part, '❌ Fehler beim Auslesen: ' + (err.name === 'AbortError' ? 'Zeitüberschreitung, bitte erneut versuchen.' : (err.message || err)));
+    cuStatus(part, '❌ Fehler beim Auslesen: ' + aiErrorText(err));
   } finally {
     btns.forEach(b => { b.disabled = false; });
     renderCurriculumModal();
@@ -662,9 +651,9 @@ async function cuSuggestCompetencies() {
   const missing = courseProfileMissing(course);
   if (missing.length) return showToast(`Für einen Vorschlag braucht das Klassenprofil noch: ${missing.join(', ')}.`);
   if (!confirm('Die KI schlägt typische Kompetenzen aus ihrem allgemeinen Wissen vor. Sie kennt Lehrpläne nur ungefähr und kann sich irren. Der Vorschlag wird als „ungeprüft“ markiert. Weiter?')) return;
-  const aiCfg = getAiConfig();
-  const model = resolveAiModel(aiCfg);
-  if (!ensureAiKey(aiCfg, model)) return;
+  const ai = aiPrepare();
+  if (!ai) return;
+  const { aiCfg, model } = ai;
   cuStatus('comp', `⏳ ${aiModelLabel(model)} sammelt typische Kompetenzen…`);
   const btns = document.querySelectorAll('#curriculumModal button');
   btns.forEach(b => { b.disabled = true; });
@@ -674,7 +663,7 @@ async function cuSuggestCompetencies() {
       cfg: aiCfg, model, schema: CU_COMP_SCHEMA, effort: 'medium',
       system: 'Du kennst deutsche Lehrpläne und die KMK-Bildungsstandards gut, aber nicht wörtlich. Nenne die zentralen Kompetenzerwartungen bzw. verbindlichen Inhalte für den genannten Kurs, gegliedert nach den Kompetenzbereichen bzw. Inhaltsfeldern des Fachs. Höchstens 25 Zeilen, knapp. Erfinde keine Zitate, Paragrafen oder Nummern. Was du für dieses Bundesland nicht sicher weißt, formulierst du allgemein und nennst es in "notes". "source" beschreibt, worauf der Vorschlag beruht.',
       userText: `Kurs: ${cuProfileLine(course)}.${st ? ` Lehrplan des Landes: ${st.plan}.` : ''}${courseProfile(course).textbook ? ` Lehrwerk: ${courseProfile(course).textbook}.` : ''}`,
-      timeoutMs: aiProvider(model) === 'anthropic' ? 400000 : 240000, onStatus: (m) => cuStatus('comp', m), onProgress: (m) => cuStatus('comp', m)
+      timeoutMs: aiTimeoutMs(model, 'read'), onStatus: (m) => cuStatus('comp', m), onProgress: (m) => cuStatus('comp', m)
     });
     const parsed = parseAiJson(text);
     parsed.source = `KI-Vorschlag: ${parsed.source || cuProfileLine(course)}`;
@@ -691,11 +680,6 @@ async function cuSuggestCompetencies() {
 /* ---------- Stoffverteilung ---------- */
 
 /* Anzahl Wochen zwischen den Wochen zweier Daten */
-function cuWeeksBetween(aIso, bIso) {
-  const a = parseISODate(getMondayISO(parseISODate(aIso)));
-  const b = parseISODate(getMondayISO(parseISODate(bIso)));
-  return Math.round((b - a) / 6048e5);
-}
 
 /* Montage zwischen from und to (erste Woche: erster Montag ab from). Mit Bundesland nur Schulwochen. */
 function cuWeeks(fromIso, toIso, course) {
@@ -757,9 +741,9 @@ async function cuSuggestPlan() {
   const units = cur.toc.items.filter(x => x.unit || x.title);
   if (!units.length) return showToast('Bitte zuerst das Inhaltsverzeichnis im Reiter „📖 Lehrwerk“ anlegen.');
   if (cur.plan.items.length && !confirm('Die bisherige Stoffverteilung wird durch den KI-Vorschlag ersetzt. Weiter?')) return;
-  const aiCfg = getAiConfig();
-  const model = resolveAiModel(aiCfg);
-  if (!ensureAiKey(aiCfg, model)) return;
+  const ai = aiPrepare();
+  if (!ai) return;
+  const { aiCfg, model } = ai;
   const p = courseProfile(course);
   const weekly = state.timetable.filter(t => t.courseId === course.id).length;
   const covered = cuCoveredLessons(course.id, r.from, '').slice(-30);
@@ -782,7 +766,7 @@ async function cuSuggestPlan() {
     const { text } = await aiGenerate({
       cfg: aiCfg, model, schema: CU_PLAN_SCHEMA, effort: 'medium',
       system: 'Du planst die Stoffverteilung für ein Schulhalbjahr. Verteile die Einheiten in der Reihenfolge des Lehrwerks lückenlos auf die Wochen des Zeitraums, umfangreichere Einheiten bekommen mehr Wochen. Was laut den gehaltenen Stunden schon begonnen wurde, beginnt in der Vergangenheit. Plane die Klassenarbeiten jeweils am Ende eines Blocks von Einheiten ein (kind "exam", eine Woche, Titel mit dem geprüften Stoff), mit etwas Abstand zueinander und nicht in der ersten oder letzten Woche. Plane 1–2 Wochen Puffer für Wiederholung und Unvorhergesehenes ein. Plane nur in den angegebenen Schulwochen; Ferienwochen bleiben frei, eine Einheit darf über Ferien hinweg weiterlaufen, eine Klassenarbeit nie in Ferien oder direkt am ersten Tag danach. Alle Daten im Format YYYY-MM-DD, "from" ist ein Montag, "to" ein Freitag. Nimm keine Einheit auf, die nicht im Inhaltsverzeichnis steht, und lass Einheiten weg, die im Zeitraum nicht mehr realistisch sind (nenne sie in "notes").',
-      userText, timeoutMs: aiProvider(model) === 'anthropic' ? 400000 : 240000,
+      userText, timeoutMs: aiTimeoutMs(model, 'read'),
       onStatus: (m) => cuStatus('plan', m), onProgress: (m) => cuStatus('plan', m)
     });
     const parsed = parseAiJson(text);

@@ -1035,14 +1035,7 @@ async function wdBuildDocx(sheets, opts = {}) {
 }
 
 function wdDownload(blob, title) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `${(title || 'Arbeitsblatt').replace(/[^a-z0-9äöüß_-]/gi, '_')}.docx`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  downloadBlob(blob, `${safeFileName(title || 'Arbeitsblatt')}.docx`);
 }
 
 /* ---------- Einstieg aus dem Editor und aus der Speicherübersicht ---------- */

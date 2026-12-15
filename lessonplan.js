@@ -205,9 +205,9 @@ function normalizeLessonPlan(parsed, ctx) {
 
 async function runLessonPlanGeneration() {
   if (!closeQuickTest() || !closeWsVersions()) return;
-  const aiCfg = getAiConfig();
-  const model = resolveAiModel(aiCfg);
-  if (!ensureAiKey(aiCfg, model)) return;
+  const ai = aiPrepare();
+  if (!ai) return;
+  const { aiCfg, model } = ai;
   const effort = currentAiThinking(aiCfg, model);
 
   const btn = document.getElementById('aiGenerateBtn');
@@ -227,7 +227,7 @@ async function runLessonPlanGeneration() {
   try {
     const { text, usedFallback } = await aiGenerate({
       cfg: aiCfg, model, system: payload.systemInstruction, userText: payload.contextText, schema: AI_LESSON_PLAN_SCHEMA,
-      effort, timeoutMs: aiProvider(model) === 'anthropic' ? 900000 : 300000, onStatus: setStatus, onProgress: setStatus
+      effort, timeoutMs: aiTimeoutMs(model, 'sheet'), onStatus: setStatus, onProgress: setStatus
     });
     const plan = normalizeLessonPlan(parseAiJson(text), {
       type: payload.type, visit, minutes: getAiDurationMinutes(), course: payload.course,
@@ -255,13 +255,11 @@ async function runLessonPlanGeneration() {
     let info = `✅ Verlaufsplan fertig (${sum} von ${plan.length} Min. verplant)`;
     info += plan.materials.length ? `, ${made} von ${plan.materials.length} Materialien erstellt.` : '.';
     if (fail) info += ` ⚠️ ${fail} Material(ien) fehlgeschlagen, in der Tabelle per „✨ Material“ erneut versuchen.`;
-    if (usedFallback) info = `⚠️ Notlösung mit ${aiModelLabel(AI_FALLBACK_MODEL)}, bitte genau prüfen. ` + info;
+    info = aiFallbackNote(usedFallback) + info;
     if (plan.notes) info += ` Hinweis der KI: ${plan.notes}`;
     setStatus(info + ' Oben zwischen Plan und Material wechseln, alles ist direkt bearbeitbar.');
   } catch (err) {
-    const msg = err.name === 'AbortError'
-      ? 'Zeitüberschreitung, die KI hat zu lange nicht geantwortet. Bitte erneut versuchen oder die Denktiefe senken.'
-      : (err.message || err);
+    const msg = aiErrorText(err, true);
     setStatus('❌ Fehler: ' + msg);
   } finally {
     btn.disabled = false;
@@ -280,7 +278,7 @@ async function generatePlanMaterial(mat, { aiCfg, model, effort, setStatus }) {
   const payload = buildAiPromptPayload({ type: 'worksheet', minutes: mat.minutes || 0, extra });
   const { text } = await aiGenerate({
     cfg: aiCfg, model, system: payload.systemInstruction, userText: payload.contextText, schema: AI_WORKSHEET_SCHEMA,
-    effort, timeoutMs: aiProvider(model) === 'anthropic' ? 900000 : 300000, onStatus: setStatus
+    effort, timeoutMs: aiTimeoutMs(model, 'sheet'), onStatus: setStatus
   });
   const parsed = parseAiJson(text);
   await ensureFigureAssets((parsed.blocks || []).map(b => b && b.figure && b.figure.kind));
@@ -299,9 +297,9 @@ async function createMaterialForPhase(idx) {
   const plan = activeLessonPlan;
   const phase = plan && plan.phases[idx];
   if (!phase) return;
-  const aiCfg = getAiConfig();
-  const model = resolveAiModel(aiCfg);
-  if (!ensureAiKey(aiCfg, model)) return;
+  const ai = aiPrepare();
+  if (!ai) return;
+  const { aiCfg, model } = ai;
   const effort = currentAiThinking(aiCfg, model);
   const status = document.getElementById('aiStatusBanner');
   status.style.display = 'block';
@@ -673,17 +671,24 @@ function buildLessonPlanBundle(parts) {
   return bundle;
 }
 
-function printLessonPlanParts(parts) {
-  if (!activeLessonPlan) return;
-  buildLessonPlanBundle(parts);
+/* Druckt, was im Druckpaket #lpBundle liegt (body.lp-print-bundle blendet alles andere aus), und räumt danach auf.
+   Gemeinsam für Verlaufsplan, Merkkarten/Tafelbild und alle Fassungen eines Arbeitsblatts. */
+function printBundle() {
+  const bundle = document.getElementById('lpBundle');
   document.body.classList.add('lp-print-bundle');
   const done = () => {
     document.body.classList.remove('lp-print-bundle');
-    document.getElementById('lpBundle').innerHTML = '';
+    bundle.innerHTML = '';
     window.removeEventListener('afterprint', done);
   };
   window.addEventListener('afterprint', done);
   window.print();
+}
+
+function printLessonPlanParts(parts) {
+  if (!activeLessonPlan) return;
+  buildLessonPlanBundle(parts);
+  printBundle();
 }
 
 function printLessonPlanBundle() { printLessonPlanParts({ plan: true, board: true, materials: true }); }

@@ -2187,6 +2187,35 @@ async function extractTextFromImageViaGemini(file) {
   return text;
 }
 
+/* ---------- Fotos aufnehmen (Buchseiten, Lehrplan, Vorgaben) ----------
+   Gemeinsam für Kurztest, Lehrplan & Stoff und Klassenarbeitsvorgaben: verkleinert, nur im Speicher, nie gespeichert. */
+async function photoAddFiles(list, input, max, maxEdge = 2000) {
+  const files = Array.from(input.files || []).filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name));
+  input.value = '';
+  if (!files.length) return 0;
+  const room = max - list.length;
+  if (room <= 0) { showToast(`Höchstens ${max} Fotos auf einmal. Bitte erst eines entfernen.`); return 0; }
+  if (files.length > room) showToast(`Nur die ersten ${room} Fotos werden genommen (höchstens ${max}).`);
+  let added = 0;
+  for (const file of files.slice(0, room)) {
+    try {
+      list.push({ b64: await resizeImageToBase64(file, maxEdge, 0.85), name: file.name || 'Foto' });
+      added++;
+    } catch (e) {
+      showToast(`„${file.name}“ ließ sich nicht öffnen. Bitte als JPG oder PNG versuchen.`);
+    }
+  }
+  return added;
+}
+
+/* Vorschaubilder mit ✕; removeCall(i) liefert den onclick-Aufruf zum Entfernen */
+function photoThumbsHtml(list, removeCall) {
+  return list.map((p, i) => `
+    <div class="qt-thumb"><img src="data:image/jpeg;base64,${p.b64}" alt="Foto ${i + 1}" />
+      <button type="button" class="qt-thumb-del" onclick="${removeCall(i)}" title="Foto entfernen">✕</button>
+      <span>Seite ${i + 1}</span></div>`).join('');
+}
+
 function resizeImageToBase64(file, maxDim, quality) {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -3105,6 +3134,43 @@ function claudeAnswerText(r) {
    opts: { cfg, model, system, userText, imageBase64 (JPEG) bzw. images (Liste JPEG-Base64, z. B. mehrere Buchseiten),
            schema, effort, timeoutMs, onStatus, onProgress }
    liefert { text, usedFallback } */
+/* ---------- Gemeinsame Bausteine für KI-Aufträge ----------
+   aiPrepare: Konfiguration + Modell, fragt nach dem Schlüssel, wenn er fehlt.
+   aiTimeoutMs: Wartezeit je Auftragsart [Claude, Gemini]; Claude streamt und darf länger laufen.
+   aiErrorText / aiFallbackNote: einheitliche Meldungen in der Statuszeile. */
+const AI_TIMEOUTS = {
+  sheet: [900000, 300000],      // Arbeitsblatt, Kurztest, Klassenarbeit, Verlaufsplan, Fassungen
+  material: [600000, 300000],   // Vokabelliste, Merkkarten, Tafelbild
+  figure: [600000, 180000],     // eine Grafik neu
+  read: [400000, 240000],       // Lehrplan, Inhaltsverzeichnis, Vorgaben auslesen bzw. vorschlagen
+  quick: [300000, 180000]       // Buchseiten-Foto, Vokabeln ergänzen
+};
+
+function aiPrepare() {
+  const aiCfg = getAiConfig();
+  const model = resolveAiModel(aiCfg);
+  return ensureAiKey(aiCfg, model) ? { aiCfg, model } : null;
+}
+
+function aiTimeoutMs(model, kind) {
+  const t = AI_TIMEOUTS[kind] || AI_TIMEOUTS.sheet;
+  return aiProvider(model) === 'anthropic' ? t[0] : t[1];
+}
+
+function aiErrorText(err, long = false) {
+  if (err && err.name === 'AbortError') {
+    return long ? 'Zeitüberschreitung, die KI hat zu lange nicht geantwortet. Bitte erneut versuchen oder die Denktiefe senken.'
+      : 'Zeitüberschreitung, bitte erneut versuchen.';
+  }
+  return (err && err.message) || String(err);
+}
+
+function aiFallbackNote(usedFallback, read = false) {
+  if (!usedFallback) return '';
+  return read ? `⚠️ Mit dem einfacheren Modell ${aiModelLabel(AI_FALLBACK_MODEL)} ausgelesen, bitte besonders genau prüfen. `
+    : `⚠️ Notlösung mit ${aiModelLabel(AI_FALLBACK_MODEL)}, bitte genau prüfen. `;
+}
+
 async function aiGenerate(opts) {
   const { cfg, model, imageBase64, schema, effort, timeoutMs, onStatus, onProgress } = opts;
   if (!ensurePrivacyAck()) throw new Error('Bitte zuerst den Datenschutzhinweis lesen und mit „Verstanden“ bestätigen, dann erneut starten.');
@@ -3184,9 +3250,9 @@ async function runAiGeneration() {
   if (isMaterialType(document.getElementById('aiPresetType').value)) return runMaterialGeneration(document.getElementById('aiPresetType').value);
   if (activeLessonPlan && !closeLessonPlan()) return;
   if (!closeQuickTest() || !closeWsVersions()) return;
-  const aiCfg = getAiConfig();
-  const model = resolveAiModel(aiCfg);
-  if (!ensureAiKey(aiCfg, model)) return;
+  const ai = aiPrepare();
+  if (!ai) return;
+  const { aiCfg, model } = ai;
   const effort = currentAiThinking(aiCfg, model);
   draftNewSession();   // das neue Blatt wird automatisch als Entwurf gesichert (drafts.js)
 
@@ -3202,7 +3268,7 @@ async function runAiGeneration() {
   try {
     const { text, usedFallback } = await aiGenerate({
       cfg: aiCfg, model, system: systemInstruction, userText: contextText, schema: AI_WORKSHEET_SCHEMA,
-      effort, timeoutMs: aiProvider(model) === 'anthropic' ? 900000 : 300000, onStatus: setStatus, onProgress: setStatus
+      effort, timeoutMs: aiTimeoutMs(model, 'sheet'), onStatus: setStatus, onProgress: setStatus
     });
     const parsed = parseAiJson(text);
     await ensureFigureAssets((parsed.blocks || []).map(b => b && b.figure && b.figure.kind));
@@ -3220,9 +3286,7 @@ async function runAiGeneration() {
     const repairNote = repair.tried ? ` Grafiken automatisch nachgebessert: ${repair.fixed} von ${repair.tried}.` : '';
     status.textContent = fallbackNote + info + repairNote + ' Du kannst jetzt direkt im Blatt klicken und alles anpassen.' + note;
   } catch (err) {
-    const msg = err.name === 'AbortError'
-      ? 'Zeitüberschreitung, die KI hat zu lange nicht geantwortet. Bitte erneut versuchen oder die Denktiefe senken.'
-      : (err.message || err);
+    const msg = aiErrorText(err, true);
     status.textContent = '❌ Fehler: ' + msg;
   } finally {
     btn.disabled = false;
@@ -3269,7 +3333,7 @@ async function aiRewriteFigures(aiCfg, model, effort, systemInstruction, tasks, 
   const prompt = `Überarbeite die folgenden Grafiken eines Arbeitsblatts. Behebe die genannten Probleme bzw. setze den Wunsch der Lehrkraft um. Halte dich exakt an die Datenformate aus den Regeln (Abschnitt GRAFIKEN). Wähle einen anderen kind, wenn der bisherige nicht passt. Antworte als JSON {"figures":[{"index":…,"figure":{kind,size,caption,specJson}}]}.\n\n${JSON.stringify(items, null, 1)}`;
   const { text } = await aiGenerate({
     cfg: aiCfg, model, system: systemInstruction, userText: prompt, schema,
-    effort, timeoutMs: aiProvider(model) === 'anthropic' ? 600000 : 180000, onStatus
+    effort, timeoutMs: aiTimeoutMs(model, 'figure'), onStatus
   });
   const parsed = parseAiJson(text);
   const results = Array.isArray(parsed.figures) ? parsed.figures : [];
@@ -3312,9 +3376,9 @@ async function repairProblemFigures(aiCfg, model, effort, systemInstruction, onS
 /* Knopf „🔄 KI" an einer Grafik */
 async function regenerateFigureWithAi(btn) {
   const el = btn.closest('figure.ws-figure');
-  const aiCfg = getAiConfig();
-  const model = resolveAiModel(aiCfg);
-  if (!ensureAiKey(aiCfg, model)) return;
+  const ai = aiPrepare();
+  if (!ai) return;
+  const { aiCfg, model } = ai;
   const wish = prompt('Was soll an der Grafik anders werden?\n(z. B. „mehr Lücken", „als Karte statt Schaubild", „Werte von 2023") – leer lassen für eine neue Variante');
   if (wish === null) return;
   const { systemInstruction } = buildAiPromptPayload();
@@ -3585,9 +3649,6 @@ function detectSubject(courseName) {
   return WS_SUBJECTS.find(sub => sub.re.test(courseName || '')) || WS_DEFAULT_SUBJECT;
 }
 
-function subjectIconSvg(courseName) {
-  return `<svg ${WS_SVG_ATTRS}>${detectSubject(courseName).icon}</svg>`;
-}
 
 /* Hex-Farbe mit Weiß (amount > 0) oder Schwarz (amount < 0) mischen */
 function wsMixColor(hex, amount) {
@@ -4347,12 +4408,7 @@ function downloadWorksheetDoc(title, content, withPoints, withSolutions, extraCs
     </head><body>${tpl.innerHTML}</body></html>
   `);
   const blob = new Blob(['\ufeff', docHtml], { type: 'application/msword' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `${title.replace(/[^a-z0-9äöüß_-]/gi, '_')}.doc`;
-  a.click();
-  URL.revokeObjectURL(url);
+  downloadBlob(blob, `${safeFileName(title)}.doc`);
 }
 
 /* =========================================================
@@ -4377,12 +4433,7 @@ function exportJSONBackup() {
   const support = supportBackupPayload();
   const data = support ? { ...state, supportLocal: support } : state;
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = 'teachers-pet_komplett_backup.json';
-  a.click();
-  URL.revokeObjectURL(url);
+  downloadBlob(blob, 'teachers-pet_komplett_backup.json');
 }
 
 function importJSONBackup(event) {
@@ -4479,12 +4530,24 @@ function exportCourseCSV() {
     .join('\n');
 
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  downloadBlob(blob, `${safeFileName(course.name)}_Noten.csv`);
+}
+
+/* Datei herunterladen (Backup, CSV, Word, Vorlagen): Link kurz einhängen, Adresse erst später freigeben,
+   sonst bricht mancher Browser den Download ab. */
+function safeFileName(name) {
+  return String(name || 'Datei').replace(/[^a-z0-9äöüß_-]/gi, '_');
+}
+
+function downloadBlob(blob, fileName) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `${course.name.replace(/[^a-z0-9äöüß_-]/gi, '_')}_Noten.csv`;
+  a.download = fileName;
+  document.body.appendChild(a);
   a.click();
-  URL.revokeObjectURL(url);
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
 function openModal(id) { document.getElementById(id).classList.add('open'); }

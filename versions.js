@@ -248,9 +248,9 @@ async function createWsVersion(kind, wish) {
   if (!WV_KINDS[kind]) return;
   const reason = wvBlockedReason();
   if (reason) return showToast(reason);
-  const aiCfg = getAiConfig();
-  const model = resolveAiModel(aiCfg);
-  if (!ensureAiKey(aiCfg, model)) return;
+  const ai = aiPrepare();
+  if (!ai) return;
+  const { aiCfg, model } = ai;
   const effort = currentAiThinking(aiCfg, model);
   wvEnsureState();
   wvStoreCurrent();
@@ -272,7 +272,7 @@ async function createWsVersion(kind, wish) {
   try {
     const { text, usedFallback } = await aiGenerate({
       cfg: aiCfg, model, system, userText, schema: AI_WORKSHEET_SCHEMA,
-      effort, timeoutMs: aiProvider(model) === 'anthropic' ? 900000 : 300000, onStatus: setStatus, onProgress: setStatus
+      effort, timeoutMs: aiTimeoutMs(model, 'sheet'), onStatus: setStatus, onProgress: setStatus
     });
     const parsed = parseAiJson(text);
     await ensureFigureAssets((parsed.blocks || []).map(b => b && b.figure && b.figure.kind));
@@ -300,13 +300,13 @@ async function createWsVersion(kind, wish) {
     const warn = align.origCount !== align.newCount
       ? ` ⚠️ Achtung: Die Fassung hat ${align.newCount} statt ${align.origCount} Aufgaben, die Nummern passen deshalb nicht überall. Bitte prüfen oder neu erstellen.`
       : '';
-    const fallbackNote = usedFallback ? `⚠️ Notlösung mit ${aiModelLabel(AI_FALLBACK_MODEL)}, bitte genau prüfen. ` : '';
+    const fallbackNote = aiFallbackNote(usedFallback);
     const repairNote = repair.tried ? ` Grafiken nachgebessert: ${repair.fixed} von ${repair.tried}.` : '';
     setStatus(`${fallbackNote}✅ Fassung „${def.label}“ fertig${entry.symbol ? ` (auf dem Blatt: ${entry.symbol})` : ''}. Über die Reiter wechselst du zwischen Original und Fassungen, „🖨️ Alle Fassungen“ druckt alle nacheinander.${repairNote}${warn}${parsed.notes ? ' Hinweis der KI: ' + parsed.notes : ''}`);
   } catch (err) {
     // zurück zur Fassung, die vorher offen war
     if (wsVersions) { const cur = wvVersion(wsVersions.current); if (cur && cur.html) wvShowHtml(cur.html); }
-    setStatus('❌ Fehler: ' + (err.name === 'AbortError' ? 'Zeitüberschreitung, bitte erneut versuchen oder die Denktiefe senken.' : (err.message || err)));
+    setStatus('❌ Fehler: ' + aiErrorText(err, true));
   } finally {
     btns.forEach(b => { b.disabled = false; });
   }
@@ -367,14 +367,7 @@ function printAllWsVersions() {
     bundle.appendChild(sheet);
     rerenderAllFigures(sheet);
   });
-  document.body.classList.add('lp-print-bundle');
-  const done = () => {
-    document.body.classList.remove('lp-print-bundle');
-    bundle.innerHTML = '';
-    window.removeEventListener('afterprint', done);
-  };
-  window.addEventListener('afterprint', done);
-  window.print();
+  printBundle();
 }
 
 /* Word: alle Fassungen in einer Datei, jede auf neuer Seite */

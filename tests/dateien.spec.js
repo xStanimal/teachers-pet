@@ -30,3 +30,39 @@ test('PDF- und Word-Leser werden erst bei Bedarf geladen und lesen Text', async 
   });
   expect(wordText).toContain('Vokabeln Unit 3');
 });
+
+test('Fotos hochladen: höchstens 4, verkleinert, einzeln entfernbar', async ({ context, page }) => {
+  await serveApp(context);
+  await seedStorage(context, { [KEYS.state]: sampleState() });
+  await openApp(page);
+  await page.evaluate(() => openCurriculumModal('course_t1', 'comp'));
+
+  // Fünf große Bilder über ein echtes Datei-Feld geben (wie beim Hochladen)
+  const result = await page.evaluate(async () => {
+    const dt = new DataTransfer();
+    for (let i = 0; i < 5; i++) {
+      const c = document.createElement('canvas');
+      c.width = 3000; c.height = 1500;
+      const g = c.getContext('2d');
+      g.fillStyle = ['#c33', '#3c3', '#33c', '#cc3', '#3cc'][i];
+      g.fillRect(0, 0, 3000, 1500);
+      const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+      dt.items.add(new File([blob], `seite${i + 1}.png`, { type: 'image/png' }));
+    }
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.files = dt.files;
+    await cuAddPhotos('comp', input);
+    const img = new Image();
+    img.src = 'data:image/jpeg;base64,' + cuPhotos.comp[0].b64;
+    await img.decode();
+    return { count: cuPhotos.comp.length, width: img.naturalWidth, inputCleared: input.value === '' };
+  });
+  expect(result).toEqual({ count: 4, width: 2000, inputCleared: true });
+  await expect(page.locator('#cuCompPhotos .qt-thumb')).toHaveCount(4);
+  await expect(page.locator('#cuCompReadBtn')).toHaveText('🔍 4 Fotos auslesen');
+
+  await page.locator('#cuCompPhotos .qt-thumb-del').nth(1).click();
+  await expect(page.locator('#cuCompPhotos .qt-thumb')).toHaveCount(3);
+  await expect(page.locator('#cuCompReadBtn')).toHaveText('🔍 3 Fotos auslesen');
+});

@@ -796,7 +796,6 @@ function renderSketchFigure(spec, ctx) {
   while (sides.right.length > sides.left.length + 2) sides.left.push(sides.right.splice(sides.right.findIndex(p => p.ax === Math.min(...sides.right.map(q => q.ax))), 1)[0]);
   ['left', 'right'].forEach(side => sides[side].sort((a, b) => a.ay - b.ay));
   const colW = ox - 14;
-  const lineH = 22;
   const labelH = (p) => figWrap(p.number ? p.number + ' ' + p.text : p.text, colW, 12.5).length * 15 + 7;
   let maxBottom = oy + sh;
   ['left', 'right'].forEach(side => {
