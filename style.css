@@ -1362,6 +1362,17 @@ th .blank-inline {
   vertical-align: 0.12em;
 }
 
+/* Entfernte Beispiele (Original in data-ex-html, „+ Beispiel“ holt es zurück) */
+p.ws-ex-hidden, li.ws-ex-hidden, div.ws-ex-hidden, tr.ws-ex-hidden,
+ul.ws-ex-hidden, ol.ws-ex-hidden, table.ws-ex-hidden {
+  display: none !important;
+}
+
+.ws-block-controls .ws-ex-toggle.ws-ex-off {
+  border-style: dashed;
+  color: #64748b;
+}
+
 /* Fuchs-Begleiter: Tipp-Sprechblase und Lob am Ende (einzeln löschbar) */
 .a4-sheet .ws-fox {
   position: relative;
