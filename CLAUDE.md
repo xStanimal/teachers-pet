@@ -29,7 +29,7 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   Wird nach `app.js` geladen.
 - `quicktest.js` – Kurztests (HÜ, Vokabel-/Grammatiktest): Buchseiten-Foto, Kontrollliste, Prüfungslayout, Varianten.
   Wird nach `lessonplan.js` geladen.
-- `exam.js` – Klassenarbeiten (Typ `exam`): Optionen, Prompt, AFB, Erwartungshorizont, Prüfliste, Begleitblatt, Notenspalte mit Aufgaben.
+- `exam.js` – Klassenarbeiten (Typ `exam`): Optionen, Prompt, AFB, Erwartungshorizont, Prüfliste, Begleitblatt, Korrektur je Aufgabe mit Auswertung und Rückmeldebogen.
   Wird nach `quicktest.js` geladen.
 - `vendor/` – lokal statt CDN, nachgeladen bei Bedarf: `mapdata.js` (Natural Earth, gemeinfrei,
   vereinfacht), `smiles-drawer.min.js` (MIT, Lizenz daneben).
@@ -271,3 +271,7 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - Begleitblatt `examCompanionHtml` (Druck per iframe, Word per Blob): Stoff, Aufgabenübersicht mit AFB/Zeit/Kompetenz, Prüfung, Erwartungshorizont, Notenschlüssel.
 - „Als Notenspalte übernehmen“ ruft bei Klassenarbeiten `createExamAssessment`: Spalte in der Kategorie schriftlich, Gewicht 1, `tasks[{ n, title, max, afb }]`,
   `gradeKey`, `examMatId` (Verbindung zum gespeicherten Material).
+- Korrektur `#examCorrectionModal` (`openExamCorrection(courseId, assId)`, ✍️ im Spaltenkopf bei Spalten mit `tasks`): Punkte je Aufgabe in
+  `student.taskPoints[assId]` (Array, null = leer), Summe in `student.grades[assId]`, Note über `parseGradeValue` mit `gradeKey`. Löschen der Spalte räumt
+  `taskPoints` mit auf. Reiter Auswertung (`exStats`: Notenspiegel, Schnitt, Lösungsquote je Aufgabe/AFB, Genehmigungshinweis ab `courseExamRules().approval`,
+  Druck ohne Namen) und Rückmeldebögen (ein Blatt pro Kind, „klappt gut“ ab 80 %, „üben“ unter 50 % je Aufgabe). Druck per iframe, nichts davon geht an die KI.
