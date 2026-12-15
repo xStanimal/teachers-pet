@@ -3102,3 +3102,26 @@ body.has-storage-warning .toast { bottom: 110px; }
   body.rv-print .rv-charts, body.rv-print .rv-table tr { break-inside: avoid; }
   body.rv-print .rv-sheet h3 { break-after: avoid; }
 }
+
+/* ---------- Klassenarbeitsvorgaben (examrules.js) ---------- */
+.er-box { margin-top: 10px; border: 1px solid var(--border, #e2e8f0); border-radius: 8px; padding: 6px 10px; background: #f8fafc; }
+.er-box > summary { cursor: pointer; font-weight: 700; font-size: 13px; }
+.er-box > summary span { font-weight: 400; color: var(--muted, #64748b); }
+.er-form { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; font-size: 12.5px; }
+.er-form label { display: flex; flex-direction: column; gap: 3px; font-weight: 600; }
+.er-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px 14px; }
+.er-inline { display: flex; align-items: center; gap: 5px; font-weight: 400; flex-wrap: wrap; }
+.er-inline input.form-control { width: 64px; padding: 4px 6px; }
+.er-warn { color: #b91c1c; font-weight: 600; font-size: 11.5px; }
+.er-origin { background: #faf5ff; border: 1px solid #d8b4fe; border-radius: 6px; padding: 5px 8px; color: #6b21a8; }
+.er-read { border-top: 1px dashed #cbd5e1; padding-top: 6px; }
+.er-read-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; }
+.er-read-row .er-pages { width: 130px; padding: 3px 6px; font-size: 12px; }
+.er-photo { display: inline-flex; align-items: center; gap: 3px; background: #eef2ff; border-radius: 5px; padding: 1px 5px; }
+.er-photo button { border: 0; background: none; cursor: pointer; color: #b91c1c; }
+.fs-rules-row > td { background: #f8fafc; padding: 4px 8px 10px; }
+.fs-row-btns { white-space: nowrap; }
+.fs-rules-row > td, .er-form { text-align: left; }
+.er-form textarea { font-family: inherit; }
+.er-inline { flex-wrap: nowrap; white-space: nowrap; }
+.er-read .hint { display: inline; }
