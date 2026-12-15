@@ -491,7 +491,7 @@
       <div style="display:flex; flex-wrap:wrap; gap:7px; align-items:center;">
         <button id="aiGenerateBtn" class="btn btn-purple" onclick="runAiGeneration()">✨ Mit KI generieren</button>
         <button class="btn btn-sm" onclick="copySmartPromptFallback()">📋 Prompt kopieren (ohne API-Key)</button>
-        <button class="btn btn-sm" onclick="if (closeLessonPlan() &amp;&amp; closeQuickTest()) createBlankWorksheet()">📄 Leeres Blatt</button>
+        <button class="btn btn-sm" onclick="if (closeLessonPlan() &amp;&amp; closeQuickTest() &amp;&amp; closeWsVersions()) createBlankWorksheet()">📄 Leeres Blatt</button>
       </div>
       <div class="ai-privacy-line">🛡️ Schülernamen werden vor dem Senden durch Kürzel ersetzt, Noten und Schülerlisten nie gesendet. <a href="#" onclick="openPrivacyInfo(); return false;">Mehr zum Datenschutz</a><span id="aiPrivacyNote"></span></div>
       <div id="aiStatusBanner" style="margin-top:7px; font-size:12.5px; color:var(--purple); font-weight:600; display:none;"></div>
@@ -566,6 +566,22 @@
       <button class="btn btn-xs btn-primary" onclick="tbPrint('heft')" title="Hell, zweimal auf einer A4-Seite zum Ausschneiden und Einkleben">✂️ Hefteintrag (2 pro Seite)</button>
     </div>
 
+    <div class="editor-toolbar wv-toolbar no-print">
+      <strong style="font-size:12px;">Fassungen:</strong>
+      <span id="wvTabs" class="qt-tabs"></span>
+      <select id="wvSymbolSelect" class="btn btn-xs" onchange="setWsVersionSymbol(this.value)" title="Dezentes Symbol dieser Fassung oben im Blatt">
+        <option value="●">Symbol: ●</option>
+        <option value="●●">Symbol: ●●</option>
+        <option value="●●●">Symbol: ●●●</option>
+        <option value="▲">Symbol: ▲</option>
+        <option value="■">Symbol: ■</option>
+        <option value="◆">Symbol: ◆</option>
+        <option value="">ohne Symbol</option>
+      </select>
+      <button class="btn btn-xs" onclick="differentiateCurrentSheet()" title="Noch eine Fassung erstellen">🪄 + Fassung</button>
+      <button class="btn btn-xs btn-primary" onclick="printAllWsVersions()" title="Alle Fassungen nacheinander in einem Druckauftrag (als PDF speichern möglich). Lösungen wie im Editor eingestellt.">🖨️ Alle Fassungen drucken</button>
+    </div>
+
     <div class="editor-toolbar ws-toolbar no-print">
       <strong class="ws-keep" style="font-size:12px;">Editor:</strong>
       <button class="btn btn-xs ws-keep" onclick="execEditorCmd('bold')"><b>Fett</b></button>
@@ -602,7 +618,7 @@
       </select>
       <button id="wsAllExamplesBtn" class="btn btn-xs" onclick="toggleAllExamples()" style="display:none;" title="Vorgelöste Beispiele aller Aufgaben entfernen bzw. zurückholen. Einzeln geht es über „− Beispiel“ an jeder Aufgabe.">💡 Alle Beispiele entfernen</button>
       <button class="btn btn-xs" onclick="addFoxTip()" title="Fuchs mit Tipp-Sprechblase in die markierte bzw. letzte Aufgabe einfügen">🦊 + Fuchs-Tipp</button>
-      <button class="btn btn-xs" onclick="differentiateCurrentSheet()">🪄 KI-Differenzierung</button>
+      <button class="btn btn-xs btn-purple wv-btn" onclick="differentiateCurrentSheet()" title="Weitere Fassung desselben Blatts (leichter, schwerer, einfache Sprache) mit gleichen Aufgabennummern. Das Original bleibt.">🪄 KI-Differenzierung</button>
     </div>
 
     <div id="printArea" class="a4-sheet">
@@ -754,6 +770,23 @@ grant select, insert, update, delete on table public.notenmanager_data to authen
     <div class="modal-footer"><button class="btn" onclick="retryLocalSave()">🔁 Erneut speichern</button><button class="btn btn-primary" onclick="closeModal('storageModal')">Fertig</button></div>
   </div>
 </div>
+<div class="modal-backdrop" id="wvModal">
+  <div class="modal">
+    <div class="modal-header"><h2>🪄 Weitere Fassung erstellen</h2><button class="icon-btn" onclick="closeModal('wvModal')">✕</button></div>
+    <p class="hint" style="margin-bottom:10px;">Das Original bleibt unverändert. Die neue Fassung hat dieselben Aufgaben mit denselben Nummern, damit ihr gemeinsam besprechen könnt. Auf dem Blatt steht statt „leicht“ oder „schwer“ nur ein dezentes Symbol, das Original bekommt ●●.</p>
+    <div id="wvKindList" class="wv-kind-list"></div>
+    <div class="form-group" style="margin-top:10px;">
+      <label for="wvWish">Besonderer Wunsch (optional)</label>
+      <textarea id="wvWish" class="form-control" rows="2" maxlength="600" placeholder="z. B. Wortbank mit Artikeln, Aufgabe 4 mit Lösungsweg-Gerüst, für Kinder mit Deutsch als Zweitsprache"></textarea>
+    </div>
+    <div class="ai-privacy-line">🛡️ Die KI bekommt nur die Aufgaben des Blatts. Schülernamen werden durch Kürzel ersetzt, Noten und Förderhinweise nie gesendet.</div>
+    <div class="modal-footer">
+      <button class="btn btn-sm" onclick="closeModal('wvModal')">Abbrechen</button>
+      <button class="btn btn-purple" onclick="startWsVersionFromDialog()">✨ Fassung erstellen</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-backdrop" id="figureEditModal">
   <div class="modal">
     <div class="modal-header"><h2>🖼️ Grafik bearbeiten: <span id="figEditKind"></span></h2><button class="icon-btn" onclick="closeModal('figureEditModal')">✕</button></div>
@@ -974,5 +1007,6 @@ grant select, insert, update, delete on table public.notenmanager_data to authen
 <script src="quicktest.js"></script>
 <script src="exam.js"></script>
 <script src="materials.js"></script>
+<script src="versions.js"></script>
 </body>
 </html>

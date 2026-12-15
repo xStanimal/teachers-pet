@@ -238,7 +238,7 @@ function escapeLabel(s) {
 
 async function runMaterialGeneration(type) {
   if (activeLessonPlan && !closeLessonPlan()) return;
-  if (!closeQuickTest()) return;
+  if (!closeQuickTest() || !closeWsVersions()) return;
   const aiCfg = getAiConfig();
   const model = resolveAiModel(aiCfg);
   if (!ensureAiKey(aiCfg, model)) return;
@@ -612,7 +612,7 @@ function vocabFromQuickTestList() {
   const pairs = list ? list.pairs.filter(p => p.on) : [];
   if (!pairs.length) return showToast('In der Liste ist keine Vokabel bzw. kein Begriff angehakt.');
   if (activeLessonPlan && !closeLessonPlan()) return;
-  if (!closeQuickTest()) return;
+  if (!closeQuickTest() || !closeWsVersions()) return;
   const course = state.courses.find(c => c.id === document.getElementById('aiCourseSelect').value);
   const kind = list.pairKind === 'vocab' ? 'vocab' : 'terms';
   const data = vocabNormalize({

@@ -204,7 +204,7 @@ function normalizeLessonPlan(parsed, ctx) {
 /* ---------- Erzeugen ---------- */
 
 async function runLessonPlanGeneration() {
-  if (!closeQuickTest()) return;
+  if (!closeQuickTest() || !closeWsVersions()) return;
   const aiCfg = getAiConfig();
   const model = resolveAiModel(aiCfg);
   if (!ensureAiKey(aiCfg, model)) return;
@@ -772,6 +772,7 @@ function openStoredLessonPlan(stored, lessonId) {
 function storedMaterialSize(mat) {
   let size = storageSizeOf(mat.html || '') + storageSizeOf(mat.summary || '');
   if (mat.variants) size += quickTestStoredSize(mat);
+  (mat.versions || []).forEach(v => { size += storageSizeOf(v.html || ''); });
   if (mat.plan) size += storageSizeOf(JSON.stringify(mat.plan));
   return size;
 }
