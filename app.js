@@ -880,7 +880,7 @@ function renderStorageModal() {
       <div class="snapshot-item storage-sheet-item">
         <span><strong>${escapeHtml(mat.title || 'KI-Arbeitsblatt')}</strong><br><small class="hint">${escapeHtml(where)} – ${formatStorageSize(size)}</small></span>
         <span style="display:flex; gap:5px; flex-shrink:0;">
-          <button class="btn btn-xs" onclick="exportStoredWorksheet('${les.id}','${mat.id}')" title="Als Word-Datei herunterladen">⬇️ .doc</button>
+          <button class="btn btn-xs" onclick="exportStoredWorksheet('${les.id}','${mat.id}')" title="Als Word-Datei herunterladen">⬇️ Word</button>
           <button class="btn btn-xs btn-danger" onclick="deleteStoredWorksheet('${les.id}','${mat.id}')" title="Aus der App löschen">🗑️</button>
         </span>
       </div>`;
@@ -896,6 +896,14 @@ function findStoredWorksheet(lessonId, matId) {
 function exportStoredWorksheet(lessonId, matId) {
   const { mat } = findStoredWorksheet(lessonId, matId);
   if (!mat) return;
+  if (mat.kind !== 'lessonplan' && typeof exportStoredWorksheetDocx === 'function') {
+    exportStoredWorksheetDocx(mat).catch(err => { console.warn('docx-Export', err); exportStoredWorksheetLegacy(mat); });
+    return;
+  }
+  exportStoredWorksheetLegacy(mat);
+}
+
+function exportStoredWorksheetLegacy(mat) {
   // Grafiken außerhalb des sichtbaren Bereichs neu zeichnen, dann exportieren
   const holder = document.createElement('div');
   holder.style.cssText = 'position:absolute; left:-10000px; top:0; width:210mm;';
@@ -915,7 +923,7 @@ function exportStoredWorksheet(lessonId, matId) {
 function deleteStoredWorksheet(lessonId, matId) {
   const { les, mat } = findStoredWorksheet(lessonId, matId);
   if (!mat) return;
-  if (!confirm(`„${mat.title || 'KI-Arbeitsblatt'}“ endgültig aus der App löschen?\nTipp: Vorher mit „⬇️ .doc“ sichern.`)) return;
+  if (!confirm(`„${mat.title || 'KI-Arbeitsblatt'}“ endgültig aus der App löschen?\nTipp: Vorher mit „⬇️ Word“ sichern.`)) return;
   les.generatedMaterials = les.generatedMaterials.filter(m => m.id !== matId);
   if (editingLessonDraft && editingLessonDraft.id === lessonId && editingLessonDraft.generatedMaterials) {
     editingLessonDraft.generatedMaterials = editingLessonDraft.generatedMaterials.filter(m => m.id !== matId);
@@ -4042,6 +4050,13 @@ function createAssessmentFromWorksheet() {
 
 function exportWorksheetDoc() {
   if (activeLessonPlan) return exportLessonPlanDoc();
+  // echte .docx im Drucklayout (docx.js), bei Fehlern das alte .doc
+  if (typeof exportWorksheetDocx === 'function') return exportWorksheetDocx();
+  return exportWorksheetDocLegacy();
+}
+
+/* Altes Word-Format (HTML als .doc): Rückfall, wenn die .docx-Erzeugung scheitert */
+function exportWorksheetDocLegacy() {
   if (matExportDoc()) return;   // Merkkarten, Tafelbild (materials.js)
   if (wvExportDoc()) return;    // alle Fassungen eines Arbeitsblatts (versions.js)
   const title = document.getElementById('wsHeaderTitle').textContent.trim() || 'Arbeitsblatt';

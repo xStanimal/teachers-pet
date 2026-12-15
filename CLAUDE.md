@@ -35,6 +35,7 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   Wird nach `exam.js` geladen.
 - `versions.js` – Fassungen eines Arbeitsblatts (KI-Differenzierung: leichter, schwerer, einfache Sprache) als Reiter am Original.
   Wird nach `materials.js` geladen.
+- `docx.js` – Word-Export als echte .docx im Drucklayout (eigenes Zip/OOXML, keine Bibliothek). Wird nach `versions.js` geladen.
 - `vendor/` – lokal statt CDN, nachgeladen bei Bedarf: `mapdata.js` (Natural Earth, gemeinfrei,
   vereinfacht), `smiles-drawer.min.js` (MIT, Lizenz daneben).
 
@@ -142,7 +143,7 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - Blattkopf: `wsApplyBrand(sheet)` (aus `ensureWorksheetDecor` und `setQuickTestLayout`) setzt `.ws-brand-school` statt Teacher’s Pet,
   bei `brand: tests` nur für `ws-test` und Klassenarbeiten (`.a4-header-box[data-kind="exam"]`, gesetzt in `renderGeneratedSheetInEditor`).
   Das Logo kommt als CSS-Variable `--ws-school-logo` (`applySchoolBranding`, auch in `renderAll`), steht also nie im gespeicherten HTML;
-  der Word-Export bettet es als Bild ein (`wsSchoolLogoForDoc`).
+  der Word-Export bettet es als Bild in der Größe des Druckkastens ein (docx.js `wdSchoolLogoPiece`, altes .doc: `wsSchoolLogoForDoc`).
 - `state.fsTemplates[]`: `{ id, shareId, name, subject, gradeKey, gradeKeyCustom, exams[{ from, to, perTerm, minutes }], writtenShare, agreements }`,
   immer über `normalizeFsTemplate`. Verknüpfte Kurse (`profile.templateId`) bekommen die Werte per `fsApplyToCourse` kopiert (Notenschlüssel,
   Zeile für ihren Jahrgang, Gewichtung) – beim Speichern der Vorlage und beim Import. Im Kurs-Dialog sind diese Felder dann gesperrt (`cpFsApplyToForm`).
@@ -299,7 +300,7 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   Erste Anordnung `tbLayout(canvas, layout)` (flow|center|tree|columns|cycle|free) mit Schriftanpassung `--tb-node-scale`; `tbAutoEdges`
   ergänzt die Pfeile des Layouts. Im Editor skaliert `tbFit` per transform, im Druck 1:1 (Folie, A4 quer über `lp-landscape`) bzw. per `zoom`
   (Hefteintrag 2 pro Seite; transform rechnet Chrome im Druck falsch). `tbPresent(stepwise)` = Vollbild-Overlay, Schritt für Schritt aufdecken.
-- Word-Export Merkkarten/Tafelbild vorerst als Tabelle (`matExportDoc`).
+- Word: über docx.js (Merkkarten als Tabelle mit gestrichelten Schnittkanten, Tafelbild als Bild auf A4 quer); `matExportDoc` ist nur noch der Rückfall.
 
 ## Fassungen eines Arbeitsblatts (versions.js)
 
@@ -311,7 +312,24 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   (`wvOriginalForPrompt`, Aufgaben wie `quickTestBlocksSummary` plus Niveau und Selbstcheck). Danach gleicht `wvAlignWithOriginal` Nummern,
   Niveau-Sterne, Punkte, Titel und Kopfzeile an das Original an (Aufgaben = Blöcke außer info/Selbstcheck/Schluss-Fuchs, `wvTaskBlocks`).
 - Symbol im Blattkopf: `.ws-ver-mark` hinter dem Fach (`wvApplyMark`), gehört zum HTML der Fassung; nur solange es mindestens zwei Fassungen gibt.
-- Drucken: `printAllWsVersions` (alle Fassungen über `#lpBundle`, Lösungen wie im Editor). Word: `wvExportDoc` (alle Fassungen, Seitenumbruch).
+- Drucken: `printAllWsVersions` (alle Fassungen über `#lpBundle`, Lösungen wie im Editor). Word: docx.js schreibt alle Fassungen in eine Datei (Seitenumbruch); `wvExportDoc` ist nur noch der Rückfall.
 - Speichern: ein `generatedMaterials`-Eintrag, `html` = Original, `origSymbol`, `versions` = die weiteren Fassungen (ohne SVG). Speichern aktualisiert
   den Eintrag (`savedTo`); wer ein gespeichertes Blatt öffnet (`wvAfterOpenStored`) und eine Fassung erstellt, ergänzt dessen Eintrag.
 - Vor einem anderen Blatt fragt `closeWsVersions` nach, wenn ungespeicherte Fassungen offen sind (aufgerufen neben `closeQuickTest`).
+
+## Word-Export (docx.js)
+
+- „📝 Word (.docx)“ im Editor → `exportWorksheetDoc` → `exportWorksheetDocx` (Verlaufsplan weiter `exportLessonPlanDoc`); Speicherübersicht
+  „⬇️ Word“ → `exportStoredWorksheet` → `exportStoredWorksheetDocx` (alle Varianten bzw. Fassungen, mit Lösungen und Punkten).
+  Bei einem Fehler fällt beides auf das alte HTML-.doc zurück (`exportWorksheetDocLegacy`, `exportStoredWorksheetLegacy`).
+- Ablauf: `wdBuildDocx(sheets, opts)` baut je Blatt eine unsichtbare Druckkopie (`wdSheetCopy`: Klasse `print-measure`, 186 mm bzw. 273 mm beim
+  Tafelbild, Lösungen/Punkte/Selbstcheck wie im Editor, `wdApplyTheme` für gespeicherte Blätter) und überträgt sie per `wdBlock`/`wdBlocks`
+  nach WordprocessingML. Maße, Farben, Rahmen und Schrift kommen aus `getComputedStyle`/`getBoundingClientRect`, also aus dem Druck-CSS:
+  CSS-Änderungen am Blatt wirken automatisch auch in Word.
+- Abbildung: Text bleibt Text; Lücken = unterstrichene geschützte Leerzeichen + U+2060 (`wdBlankPieces`, sonst fehlt der Strich am Zeilenende);
+  Schreiblinien = Absätze mit Unter-/Zwischenlinie (`wdWritingLines`); Kästen mit Fläche/Rahmen = 1-Zellen-Tabelle (`wdBox`);
+  Nebeneinander (Flex/Grid) = Tabelle ohne Rahmen (`wdLayoutTable`); SVG-Grafiken, Fuchs, Logo, Kopfgrafik = PNG (`wdSvgPiece`, `wdImgPiece`);
+  Tafelbild = ein Bild per SVG-foreignObject (`wdBoardImage`, Seite quer). Aufgabenkästen halten per „mit nächstem Absatz zusammen“.
+- Word ist streng bei der Reihenfolge der Kindelemente (pPr, rPr, tblPr, tcPr): bei neuen Eigenschaften die Schema-Reihenfolge einhalten,
+  sonst meldet Word eine beschädigte Datei. Zip ohne Kompression (`wdZip`), Bilder als `word/media/imageN.png`.
+- Nichts davon geht an die KI oder ins Netz; alles läuft im Browser.

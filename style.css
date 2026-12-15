@@ -1555,6 +1555,7 @@ ul.ws-ex-hidden, ol.ws-ex-hidden, table.ws-ex-hidden {
   font-weight: 600;
   text-align: center;
   padding: 0 4px 2px;
+  white-space: nowrap;   /* „noch nicht“ nicht mitten im Wort umbrechen */
 }
 
 .a4-sheet .ws-block-body table {
