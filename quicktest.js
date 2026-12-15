@@ -8,6 +8,7 @@
    ========================================================= */
 
 const QT_TYPE = 'test';
+const EX_TYPE = 'exam';      // Klassenarbeit (exam.js) nutzt dieselben Werkzeuge: Prüfungslayout, Varianten, Fassungen, Notenschlüssel
 const QT_DEFAULT_MINUTES = 15;
 const QT_MAX_PHOTOS = 4;
 const QT_PHOTO_MAX_EDGE = 2000;     // reicht für Buchseiten, bleibt weit unter den Grenzen beider Anbieter
@@ -111,7 +112,22 @@ let activeQuickTest = null; // { variants:[{ key, label, html, nta, sp?, baseSig
 // sp = Maßnahmen einer Förderfassung (support.js), nie Namen oder Schüler-IDs; baseSig = Inhalt von Gruppe A beim Anlegen
 
 function isQuickTestType(type) {
-  return type === QT_TYPE;
+  return type === QT_TYPE || type === EX_TYPE;
+}
+
+/* Art des offenen bzw. gewählten Prüfungsblatts: 'test' oder 'exam' */
+function qtMode() {
+  if (activeQuickTest && activeQuickTest.type) return activeQuickTest.type;
+  const t = document.getElementById('aiPresetType')?.value;
+  return t === EX_TYPE ? EX_TYPE : QT_TYPE;
+}
+
+function qtModeName(mode) {
+  return (mode || qtMode()) === EX_TYPE ? 'Klassenarbeit' : 'Kurztest';
+}
+
+function qtSchema(mode) {
+  return (mode || qtMode()) === EX_TYPE ? AI_EXAM_SCHEMA : AI_QUICKTEST_SCHEMA;
 }
 
 /* ---------- Optionen im Assistenten ---------- */
@@ -122,6 +138,11 @@ function updateQuickTestOptions() {
   const on = isQuickTestType(document.getElementById('aiPresetType')?.value);
   box.style.display = on ? '' : 'none';
   if (!on) return;
+  const exam = document.getElementById('aiPresetType')?.value === EX_TYPE;
+  const fmtWrap = document.getElementById('qtFormatsWrap');
+  if (fmtWrap) fmtWrap.style.display = exam ? 'none' : '';
+  const lbl = document.getElementById('qtPhotoLabel');
+  if (lbl) lbl.textContent = exam ? '📷 Inhalte von der Buchseite (optional, z. B. Vokabeln und Grammatik der Unit)' : '📷 Inhalte von der Buchseite (empfohlen)';
   const fmt = document.getElementById('qtFormats');
   if (fmt && !fmt.children.length) {
     fmt.innerHTML = QT_FORMATS.map(f =>
@@ -216,7 +237,7 @@ async function readQuickTestPhotos() {
   try {
     const { text, usedFallback } = await aiGenerate({
       cfg: aiCfg, model, system: qtReadInstruction(),
-      userText: `Kurs: ${course ? course.name : 'unbekannt'}. Lies die Lerninhalte aus ${qtPhotos.length > 1 ? `diesen ${qtPhotos.length} Fotos (zusammen auswerten)` : 'diesem Foto'} für einen Kurztest aus.`,
+      userText: `Kurs: ${course ? course.name : 'unbekannt'}. Lies die Lerninhalte aus ${qtPhotos.length > 1 ? `diesen ${qtPhotos.length} Fotos (zusammen auswerten)` : 'diesem Foto'} für einen ${qtModeName()} aus.`,
       images: qtPhotos.map(p => p.b64), schema: QT_SOURCE_SCHEMA, effort: 'medium',
       timeoutMs: aiProvider(model) === 'anthropic' ? 300000 : 180000, onStatus: setStatus, onProgress: setStatus
     });
@@ -229,7 +250,7 @@ async function readQuickTestPhotos() {
     if (n) parts.push(`${n} ${qtList.pairKind === 'vocab' ? 'Vokabeln' : 'Begriffe'}`);
     if (r) parts.push(`${r} ${r === 1 ? 'Regel bzw. Merksatz' : 'Regeln bzw. Merksätze'}`);
     setStatus((usedFallback ? `⚠️ Mit dem einfacheren Modell ${aiModelLabel(AI_FALLBACK_MODEL)} ausgelesen, bitte besonders genau prüfen. ` : '') +
-      (parts.length ? `✅ Erkannt: ${parts.join(' und ')}. Bitte prüfen, korrigieren und abwählen, was nicht abgefragt werden soll. Dann „Kurztest erstellen“.` : '⚠️ Auf dem Foto wurden keine Lerninhalte erkannt. Du kannst die Liste auch selbst eintippen.') +
+      (parts.length ? `✅ Erkannt: ${parts.join(' und ')}. Bitte prüfen, korrigieren und abwählen, was nicht abgefragt werden soll. Dann „${qtModeName()} erstellen“.` : '⚠️ Auf dem Foto wurden keine Lerninhalte erkannt. Du kannst die Liste auch selbst eintippen.') +
       (parsed.notes ? ` Hinweis der KI: ${parsed.notes}` : ''));
   } catch (err) {
     setStatus('❌ Fehler beim Auslesen: ' + (err.name === 'AbortError' ? 'Zeitüberschreitung, bitte erneut versuchen.' : (err.message || err)));
@@ -520,6 +541,12 @@ function quickTestContextLines() {
   const formats = quickTestFormats().map(id => QT_FORMAT_PROMPTS[id]).filter(Boolean);
   let t = `\n--- KURZTEST ---\nBEARBEITUNGSZEIT: ${minutes} Minuten (Prüfungsstil, 1 A4-Seite, höchstens 2).\n`;
   t += `GEWÜNSCHTE FORMATE:\n${formats.map(f => '- ' + f).join('\n')}\n`;
+  return t + qtConfirmedContentLines();
+}
+
+/* Bestätigte Inhalte aus Foto bzw. Liste (Kurztest und Klassenarbeit) */
+function qtConfirmedContentLines() {
+  let t = '';
   const list = qtCleanList(qtList);
   const pairs = list ? list.pairs.filter(p => p.on) : [];
   const rules = list ? list.rules.filter(r => r.on) : [];
@@ -561,23 +588,26 @@ async function runQuickTestGeneration() {
   const setStatus = (msg) => { status.textContent = msg; };
   btn.disabled = true;
   status.style.display = 'block';
-  setStatus(`⏳ ${aiModelLabel(model)} erstellt den Kurztest…`);
+  const mode = qtMode();
+  setStatus(`⏳ ${aiModelLabel(model)} erstellt ${mode === EX_TYPE ? 'die Klassenarbeit (das dauert ein paar Minuten)' : 'den Kurztest'}…`);
 
-  const { systemInstruction, contextText, course } = buildAiPromptPayload();
+  const { systemInstruction, contextText, course } = buildAiPromptPayload({ type: mode });
   try {
     const { text, usedFallback } = await aiGenerate({
-      cfg: aiCfg, model, system: systemInstruction, userText: contextText, schema: AI_QUICKTEST_SCHEMA,
+      cfg: aiCfg, model, system: systemInstruction, userText: contextText, schema: qtSchema(mode),
       effort, timeoutMs: aiProvider(model) === 'anthropic' ? 900000 : 300000, onStatus: setStatus, onProgress: setStatus
     });
     const parsed = parseAiJson(text);
     await ensureFigureAssets((parsed.blocks || []).map(b => b && b.figure && b.figure.kind));
-    const { totalPoints, totalMinutes } = renderGeneratedSheetInEditor(parsed, course, QT_TYPE);
+    const { totalPoints, totalMinutes } = renderGeneratedSheetInEditor(parsed, course, mode);
     const repair = await repairProblemFigures(aiCfg, model, effort, systemInstruction, setStatus);
-    startQuickTestSession();
+    startQuickTestSession(mode);
     const pages = estimateWorksheetPages();
-    let info = `✅ Kurztest fertig: ${formatPoints(totalPoints)} Punkte, ca. ${formatPages(pages.student)} A4-Seite(n)`;
+    let info = `✅ ${qtModeName(mode)} fertig: ${formatPoints(totalPoints)} Punkte, ca. ${formatPages(pages.student)} A4-Seite(n)`;
     if (totalMinutes > 0) info += `, geschätzt ${totalMinutes} Min`;
-    info += '. Mit „👥 + Gruppe B“ entsteht eine Parallelversion, die Lösungen mit Notenschlüssel siehst du über „👁️ Lösungen“.';
+    info += mode === EX_TYPE
+      ? '. Die Prüfliste unter der Leiste zeigt, ob Zeit, Anforderungsbereiche und Pflichtteile passen. Erwartungshorizont und Notenschlüssel siehst du über „👁️ Lösungen“.'
+      : '. Mit „👥 + Gruppe B“ entsteht eine Parallelversion, die Lösungen mit Notenschlüssel siehst du über „👁️ Lösungen“.';
     info += createSupportVersions({ auto: true }).note;
     const repairNote = repair.tried ? ` Grafiken nachgebessert: ${repair.fixed} von ${repair.tried}.` : '';
     setStatus((usedFallback ? `⚠️ Notlösung mit ${aiModelLabel(AI_FALLBACK_MODEL)}, bitte genau prüfen. ` : '') + info + raisedNote + repairNote + (parsed.notes ? ` Hinweis der KI: ${parsed.notes}` : ''));
@@ -597,7 +627,7 @@ function setQuickTestLayout(on, opts = {}) {
   sheet.classList.toggle('ws-test', !!on);
   wsApplyBrand(sheet);   // bei Tests ggf. Schulname und -logo im Kopf
   if (!on) {
-    sheet.classList.remove('ws-nta', 'ws-nta-font', 'ws-nta-space');
+    sheet.classList.remove('ws-nta', 'ws-nta-font', 'ws-nta-space', 'ws-exam', 'ws-afb-on');
     sheet.querySelectorAll('.ws-test-meta, .ws-gradekey').forEach(el => el.remove());
     return;
   }
@@ -635,10 +665,12 @@ function finishQuickTestRender(parsed) {
   const container = document.getElementById('wsBlocksContainer');
   container.querySelectorAll('.ws-block.ws-deco, .ws-selfcheck').forEach(el => el.remove());
   container.querySelectorAll('.ws-block').forEach(b => { b.style.minHeight = ''; });
-  const minutes = getAiDurationMinutes() || QT_DEFAULT_MINUTES;
+  const exam = document.querySelector('#printArea .a4-header-box')?.dataset.kind === 'exam';
+  const minutes = getAiDurationMinutes() || (exam ? examDefaultMinutes() : QT_DEFAULT_MINUTES);
   setQuickTestLayout(true, { topic: (qtList && qtList.title) || parsed.title || '', minutes, group: '' });
   setPointsVisible(true);
   setSelfCheckVisible(false);
+  if (exam) finishExamRender(parsed);
 }
 
 /* ---------- Notenschlüssel ---------- */
@@ -736,11 +768,23 @@ function currentQuickTestGradeKey() {
 
 /* ---------- Varianten: Gruppe A/B, Nachschreiben, Nachteilsausgleich ---------- */
 
-function startQuickTestSession() {
-  activeQuickTest = { variants: [{ key: 'A', label: 'Test', html: '', nta: false }], current: 'A', savedTo: null };
+function startQuickTestSession(mode) {
+  mode = mode === EX_TYPE ? EX_TYPE : QT_TYPE;
+  activeQuickTest = { type: mode, variants: [{ key: 'A', label: mode === EX_TYPE ? 'Klassenarbeit' : 'Test', html: '', nta: false }], current: 'A', savedTo: null,
+    afbOn: document.getElementById('printArea').classList.contains('ws-afb-on') };
   storeCurrentQuickTestVariant();
-  document.getElementById('aiAssistantModal').classList.add('qt-active');
+  qtSetModeUi(mode);
   renderQuickTestTabs();
+}
+
+/* Leiste und Modal auf Kurztest bzw. Klassenarbeit umstellen */
+function qtSetModeUi(mode) {
+  const modal = document.getElementById('aiAssistantModal');
+  modal.classList.add('qt-active');
+  modal.classList.toggle('ex-active', mode === EX_TYPE);
+  const lbl = document.getElementById('qtToolbarLabel');
+  if (lbl) lbl.textContent = mode === EX_TYPE ? 'Klassenarbeit:' : 'Kurztest:';
+  if (mode === EX_TYPE) refreshExamCheck();
 }
 
 function quickTestVariant(key) {
@@ -790,6 +834,7 @@ function switchQuickTestVariant(key) {
   ensureWorksheetDecor();
   refreshQuickTestGradeKey();
   renderQuickTestTabs();
+  if (activeQuickTest.type === EX_TYPE) refreshExamCheck();
 }
 
 function removeQuickTestVariant(key) {
@@ -836,13 +881,21 @@ function quickTestBlocksSummary(html) {
       punkte: pts,
       text: body.textContent.replace(/\s+/g, ' ').trim().slice(0, 1500),
       grafik: figure && figure.kind ? { kind: figure.kind, spec: figure.spec } : undefined,
-      loesung: (b.querySelector('.ws-solution-box')?.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 800)
+      afb: b.dataset.afb || undefined,
+      erwartung: Array.from(b.querySelectorAll('.ws-eh tr')).slice(1).map(tr => Array.from(tr.cells).map(td => td.textContent.replace(/\s+/g, ' ').trim()).join(' – ') + ' P.').slice(0, 12),
+      minuten: parseInt(b.dataset.minutes, 10) || undefined,
+      loesung: (() => {
+        const sol = b.querySelector('.ws-solution-box')?.cloneNode(true);
+        if (!sol) return '';
+        sol.querySelectorAll('.ws-eh, .ws-eh-meta').forEach(el => el.remove());
+        return sol.textContent.replace(/\s+/g, ' ').trim().slice(0, 800);
+      })()
     };
   });
 }
 
 async function createQuickTestVariant(kind) {
-  if (!activeQuickTest) return showToast('Bitte zuerst einen Kurztest erstellen.');
+  if (!activeQuickTest) return showToast('Bitte zuerst einen Kurztest oder eine Klassenarbeit erstellen.');
   const key = kind === 'B' ? 'B' : 'N';
   if (quickTestVariant(key)) return switchQuickTestVariant(key);
   const aiCfg = getAiConfig();
@@ -861,14 +914,15 @@ async function createQuickTestVariant(kind) {
   const btns = document.querySelectorAll('.qt-toolbar button');
   btns.forEach(b => { b.disabled = true; });
 
-  const { systemInstruction, contextText, course } = buildAiPromptPayload();
+  const mode = qtMode();
+  const { systemInstruction, contextText, course } = buildAiPromptPayload({ type: mode });
   const task = key === 'B'
     ? `AUFTRAG: Erstelle GRUPPE B zu diesem Test (Gruppe A unten). Gleiche Aufgaben in gleicher Reihenfolge, gleiche Formate, gleiche Punkte je Aufgabe, gleiche Schwierigkeit und gleiche Bearbeitungszeit. Ändere aber die Items, damit Abschreiben vom Nachbarn nichts nützt: andere Wörter aus den bestätigten Inhalten bzw. andere Zahlen, andere Sätze, andere Reihenfolge der Items und der Antwortoptionen. Wenn die Liste nicht genug andere Wörter hat, nutze dieselben Wörter in anderer Reihenfolge und anderer Abfragerichtung. Titel wie Gruppe A.`
     : `AUFTRAG: Erstelle eine NACHSCHREIBE-VERSION zu diesem Test (Original unten) für Schülerinnen und Schüler, die gefehlt haben. Gleiche Inhalte, Formate, Punkte und Schwierigkeit, aber neue Items, Sätze bzw. Zahlen, damit Wissen über das Original nicht hilft. Titel wie das Original mit dem Zusatz "(Nachschreiben)".`;
-  const userText = `${contextText}\n\n${task}\n\nBISHERIGER TEST (Gruppe A):\n${JSON.stringify(quickTestBlocksSummary(base.html), null, 1)}`;
+  const userText = `${contextText}\n\n${task}${mode === EX_TYPE ? ' Gleiche Anforderungsbereiche je Aufgabe und gleiche Teilpunkte im Erwartungshorizont.' : ''}\n\nBISHERIGER TEST (Gruppe A):\n${JSON.stringify(quickTestBlocksSummary(base.html), null, 1)}`;
   try {
     const { text, usedFallback } = await aiGenerate({
-      cfg: aiCfg, model, system: systemInstruction, userText, schema: AI_QUICKTEST_SCHEMA,
+      cfg: aiCfg, model, system: systemInstruction, userText, schema: qtSchema(mode),
       effort, timeoutMs: aiProvider(model) === 'anthropic' ? 900000 : 300000, onStatus: setStatus, onProgress: setStatus
     });
     const parsed = parseAiJson(text);
@@ -879,7 +933,7 @@ async function createQuickTestVariant(kind) {
     const topic = holder.querySelector('.qt-topic')?.textContent || '';
     const minutesText = holder.querySelector('.qt-minutes')?.textContent || '';
     const schemeBox = holder.querySelector('.ws-gradekey');
-    renderGeneratedSheetInEditor(parsed, course, QT_TYPE);
+    renderGeneratedSheetInEditor(parsed, course, mode);
     const sheet = document.getElementById('printArea');
     qtApplyVariantClasses(sheet, null);
     sheet.querySelector('.qt-topic').textContent = topic;
@@ -908,7 +962,7 @@ async function createQuickTestVariant(kind) {
 
 /* Nachteilsausgleich: Kopie der aktuellen Version mit größerer Schrift und mehr Platz. Aufgaben lassen sich darin streichen. */
 function createQuickTestNta() {
-  if (!activeQuickTest) return showToast('Bitte zuerst einen Kurztest erstellen.');
+  if (!activeQuickTest) return showToast('Bitte zuerst einen Kurztest oder eine Klassenarbeit erstellen.');
   storeCurrentQuickTestVariant();
   const src = quickTestVariant(activeQuickTest.current);
   if (src.nta) return showToast('Das ist schon eine Version mit Nachteilsausgleich.');
@@ -929,9 +983,11 @@ function closeQuickTest(force) {
     return true;
   }
   if (!force && !activeQuickTest.savedTo && activeQuickTest.variants.length > 1 &&
-      !confirm('Den Kurztest mit allen Versionen schließen? Er ist noch nicht an einer Stunde gespeichert.')) return false;
+      !confirm(activeQuickTest.type === EX_TYPE
+        ? 'Die Klassenarbeit mit allen Versionen schließen? Sie ist noch nicht an einer Stunde gespeichert.'
+        : 'Den Kurztest mit allen Versionen schließen? Er ist noch nicht an einer Stunde gespeichert.')) return false;
   activeQuickTest = null;
-  document.getElementById('aiAssistantModal').classList.remove('qt-active');
+  document.getElementById('aiAssistantModal').classList.remove('qt-active', 'ex-active');
   setQuickTestLayout(false);
   renderQuickTestTabs();
   renderQuickTestSupportInfo();
@@ -946,20 +1002,21 @@ function saveQuickTestToLesson() {
   const a = quickTestVariant('A');
   const holder = document.createElement('div');
   holder.innerHTML = a.html;
-  const title = (holder.querySelector('#wsHeaderTitle')?.textContent || '').trim() || 'Kurztest';
+  const title = (holder.querySelector('#wsHeaderTitle')?.textContent || '').trim() || qtModeName();
   const summary = (holder.querySelector('#wsBlocksContainer')?.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 600);
   const les = findOrCreateAiTargetLesson(courseId, title);
   const list = qtCleanList(qtList);
   if (!les.generatedMaterials) les.generatedMaterials = [];
   const entry = {
     id: activeQuickTest.savedTo?.matId || uid('mat'),
-    kind: 'quicktest',
+    kind: activeQuickTest.type === EX_TYPE ? 'exam' : 'quicktest',
     title,
     createdAt: toISODate(new Date()),
     summary,
     html: compactWorksheetHtml(a.html),
     variants: activeQuickTest.variants.map(v => ({ key: v.key, label: v.label, nta: !!v.nta, ...(v.sp ? { sp: spSheetMeasures(v.sp), baseSig: v.baseSig || '' } : {}), html: compactWorksheetHtml(v.html) })),
-    listId: list && (list.pairs.length || list.rules.length) ? list.id : null
+    listId: list && (list.pairs.length || list.rules.length) ? list.id : null,
+    ...(activeQuickTest.type === EX_TYPE ? { afbOn: !!activeQuickTest.afbOn } : {})
   };
   const idx = les.generatedMaterials.findIndex(m => m.id === entry.id);
   if (idx > -1) les.generatedMaterials[idx] = entry;
@@ -978,13 +1035,16 @@ function openStoredQuickTest(mat, lessonId) {
   const list = les && mat.listId ? (les.testLists || []).find(x => x.id === mat.listId) : null;
   if (list) { qtList = normalizeQuickTestList(JSON.parse(JSON.stringify(list))); }
   const presetSel = document.getElementById('aiPresetType');
-  if (presetSel) { presetSel.value = QT_TYPE; updateAiPlanOptions(); updateQuickTestOptions(); }
+  const mode = mat.kind === 'exam' ? EX_TYPE : QT_TYPE;
+  if (presetSel) { presetSel.value = mode; updateAiPlanOptions(); updateQuickTestOptions(); applyCourseProfileToAssistant(); }
   const variants = (mat.variants && mat.variants.length ? mat.variants : [{ key: 'A', label: 'Test', html: mat.html, nta: false }])
     .map(v => ({ key: v.key, label: v.label, html: v.html, nta: !!v.nta, sp: v.sp ? spSheetMeasures(v.sp) : undefined, baseSig: v.baseSig || '' }));
-  activeQuickTest = { variants, current: variants[0].key, savedTo: { lessonId, matId: mat.id } };
-  document.getElementById('aiAssistantModal').classList.add('qt-active');
+  activeQuickTest = { type: mode, variants, current: variants[0].key, savedTo: { lessonId, matId: mat.id }, afbOn: !!mat.afbOn };
   const sheet = document.getElementById('printArea');
   sheet.classList.add('ws-test');
+  sheet.classList.toggle('ws-exam', mode === EX_TYPE);
+  sheet.classList.toggle('ws-afb-on', mode === EX_TYPE && !!mat.afbOn);
+  qtSetModeUi(mode);
   sheet.innerHTML = variants[0].html;
   switchQuickTestVariant(variants[0].key);
   setPointsVisible(true);
@@ -1092,7 +1152,7 @@ function createSupportVersions(opts = {}) {
 
 /* Knopf in der Leiste: alles Fehlende anlegen, die KI-Fassungen nacheinander */
 async function createMissingSupportVersions() {
-  if (!activeQuickTest) return showToast('Bitte zuerst einen Kurztest erstellen.');
+  if (!activeQuickTest) return showToast('Bitte zuerst einen Kurztest oder eine Klassenarbeit erstellen.');
   const plain = createSupportVersions();
   const ai = qtSupportGroups().filter(g => g.needsAi && !qtSupportVariantFor(g));
   if (!ai.length) {
@@ -1140,12 +1200,13 @@ async function createSupportAiVersion(group) {
   // Nur Kontext und Aufgaben, keine Namen, keine Förderhinweise (Datenschutz, support.js).
   // Der Auftrag ist fester App-Text und steht deshalb in der Systemanweisung: Der Namensfilter könnte
   // sonst Wörter wie „Hilfen“ ersetzen, wenn ein Kind so heißt.
-  const { systemInstruction, contextText, course } = buildAiPromptPayload();
-  const system = `${systemInstruction}\n\nFASSUNG FÜR DEN NACHTEILSAUSGLEICH\n${supportAiTask(group.m)}`;
+  const mode = qtMode();
+  const { systemInstruction, contextText, course } = buildAiPromptPayload({ type: mode });
+  const system = `${systemInstruction}\n\nFASSUNG FÜR DEN NACHTEILSAUSGLEICH\n${supportAiTask(group.m)}${mode === EX_TYPE ? ' Anforderungsbereiche und Teilpunkte im Erwartungshorizont bleiben je Aufgabe gleich.' : ''}`;
   const userText = `${contextText}\n\nORIGINAL-TEST (daraus die Fassung erstellen):\n${JSON.stringify(quickTestBlocksSummary(base.html), null, 1)}`;
   try {
     const { text, usedFallback } = await aiGenerate({
-      cfg: aiCfg, model, system, userText, schema: AI_QUICKTEST_SCHEMA,
+      cfg: aiCfg, model, system, userText, schema: qtSchema(mode),
       effort, timeoutMs: aiProvider(model) === 'anthropic' ? 900000 : 300000, onStatus: setStatus, onProgress: setStatus
     });
     const parsed = parseAiJson(text);
@@ -1155,7 +1216,7 @@ async function createSupportAiVersion(group) {
     const topic = holder.querySelector('.qt-topic')?.textContent || '';
     const minutesText = holder.querySelector('.qt-minutes')?.textContent || '';
     const schemeBox = holder.querySelector('.ws-gradekey');
-    renderGeneratedSheetInEditor(parsed, course, QT_TYPE);
+    renderGeneratedSheetInEditor(parsed, course, mode);
     const sheet = document.getElementById('printArea');
     sheet.querySelector('.qt-topic').textContent = topic;
     sheet.querySelector('.qt-minutes').textContent = minutesText;

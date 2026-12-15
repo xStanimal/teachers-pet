@@ -222,9 +222,11 @@ function curriculumPromptText(course, type, opts = {}) {
 
   if (type === 'exam') {
     const since = cuIso(opts.examSince) || cuDefaultExamSince(course);
-    const lessons = cuCoveredLessons(course.id, since, today);
+    const all = cuCoveredLessons(course.id, since, today);
+    const skip = new Set(opts.exclude || []);
+    const lessons = all.filter(l => !skip.has(l.id));
     const planned = cuPlanItemsInRange(cur, since, today).filter(it => it.kind === 'unit');
-    t += `\nSTOFF DER KLASSENARBEIT: alles, was seit ${formatGermanDate(since)} behandelt wurde. Prüfe nur diesen Stoff und nichts, was noch nicht behandelt wurde.\n`;
+    t += `\nSTOFF DER KLASSENARBEIT: alles, was seit ${formatGermanDate(since)} behandelt wurde${skip.size && lessons.length < all.length ? ' und unten aufgeführt ist (die Lehrkraft hat einzelne Stunden abgewählt, deren Inhalte nicht drankommen)' : ''}. Prüfe nur diesen Stoff und nichts, was noch nicht behandelt wurde.\n`;
     if (planned.length) t += `Einheiten laut Stoffverteilung in diesem Zeitraum: ${planned.map(it => it.title).join('; ')}\n`;
     t += lessons.length
       ? `Gehaltene Stunden in diesem Zeitraum (${lessons.length}):\n${lessons.slice(-40).map(cuLessonLine).join('\n')}\n`
@@ -800,6 +802,8 @@ async function cuSuggestPlan() {
 
 /* ---------- KI-Assistent: Stoff der Klassenarbeit ---------- */
 
+let cuExamExcluded = new Set();   // abgewählte Stunden (nur für die nächste Klassenarbeit, nicht gespeichert)
+
 function renderAiExamScope() {
   const box = document.getElementById('aiExamOptions');
   if (!box) return;
@@ -811,15 +815,38 @@ function renderAiExamScope() {
   if (!input.value || input.dataset.courseId !== course.id) {
     input.value = cuDefaultExamSince(course);
     input.dataset.courseId = course.id;
+    cuExamExcluded = new Set();
   }
   const today = toISODate(new Date());
   const lessons = cuCoveredLessons(course.id, input.value, today);
   const units = cuPlanItemsInRange(courseCurriculum(course), input.value, today).filter(it => it.kind === 'unit');
-  const topics = lessons.map(l => l.topic).filter(Boolean);
+  const on = lessons.filter(l => !cuExamExcluded.has(l.id)).length;
   document.getElementById('aiExamScope').innerHTML = lessons.length
-    ? `<strong>${lessons.length} Stunden</strong> seit ${formatGermanDate(input.value)}: ${escapeHtml(cuShort(topics.join(' · '), 260))}` +
-      (units.length ? `<br>Laut Stoffverteilung: ${escapeHtml(units.map(u => u.title).join('; '))}` : '')
+    ? `<div class="cu-exam-head"><strong>${on} von ${lessons.length} Stunden</strong> seit ${formatGermanDate(input.value)} kommen dran.
+        <button type="button" class="btn btn-xs" onclick="cuExamToggleAll(true)">alle</button>
+        <button type="button" class="btn btn-xs" onclick="cuExamToggleAll(false)">keine</button></div>
+      <div class="cu-exam-list">${lessons.map(l => `<label class="${cuExamExcluded.has(l.id) ? 'cu-off' : ''}"><input type="checkbox" ${cuExamExcluded.has(l.id) ? '' : 'checked'} onchange="cuExamToggle('${l.id}', this.checked)" />
+        <span><b>${escapeHtml(formatGermanDate(l.date))}</b> ${escapeHtml(cuShort(l.topic || l.bookInfo || 'ohne Thema', 90))}</span></label>`).join('')}</div>` +
+      (units.length ? `<div>Laut Stoffverteilung: ${escapeHtml(units.map(u => u.title).join('; '))}</div>` : '')
     : `Seit ${formatGermanDate(input.value)} sind keine gehaltenen Stunden gespeichert. Die KI nutzt dann die ausgewählten Stunden${units.length ? ' und die Stoffverteilung' : ''}.`;
+  if (typeof renderExamOptions === 'function') renderExamOptions(course);
+}
+
+function cuExamToggle(id, on) {
+  if (on) cuExamExcluded.delete(id); else cuExamExcluded.add(id);
+  renderAiExamScope();
+}
+
+function cuExamToggleAll(on) {
+  const course = state.courses.find(c => c.id === document.getElementById('aiCourseSelect')?.value);
+  const input = document.getElementById('aiExamSince');
+  if (!course || !input) return;
+  cuExamExcluded = on ? new Set() : new Set(cuCoveredLessons(course.id, input.value, toISODate(new Date())).map(l => l.id));
+  renderAiExamScope();
+}
+
+function aiExamExcluded() {
+  return document.getElementById('aiPresetType')?.value === 'exam' ? Array.from(cuExamExcluded) : [];
 }
 
 function aiExamSince() {

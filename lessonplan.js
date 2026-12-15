@@ -691,7 +691,7 @@ function printLessonPlanBoard() { printLessonPlanParts({ board: true }); }
 /* Druckknopf unten: im Plan nur den Plan, sonst wie bisher das sichtbare Blatt */
 function printCurrentAiView() {
   if (activeLessonPlan && activePlanView === 'plan') printLessonPlanParts({ plan: true });
-  else window.print();
+  else if (examPrintOk()) window.print();
 }
 
 /* ---------- Word-Export: Plan, Tafelbild und Material in einer Datei ---------- */
