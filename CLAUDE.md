@@ -19,6 +19,7 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - `schoolcal.js` – Schuljahr, Ferien und Feiertage je Bundesland, Dialog „Schuljahr & Ferien“, Schulwochen. Wird vor `app.js` geladen.
 - `school.js` – Schule (Name, Logo im Blattkopf) und Fachschaftsvorlagen (Notenschlüssel, Klassenarbeiten je Jahrgang, Absprachen),
   Teilen per Datei. Wird vor `app.js` geladen.
+- `examrules.js` – Klassenarbeitsvorgaben je Jahrgang (Regelwerk in Fachschaftsvorlage/Klassenprofil, Einlesen per Foto/PDF). Wird vor `app.js` geladen.
 - `review.js` – Rückblick pro Klasse bzw. pro Schüler (Stunden, Themen, Leistungsnachweise, Notenverlauf, Druck). Wird vor `app.js` geladen.
 - `figures.js` – Grafik-Kern im Arbeitsblatt (Diagramm, Klima, Zeitstrahl, Schaubild,
   Koordinatensystem, Zahlenstrahl, Verbinden), Bearbeiten-Dialog. Wird vor `app.js` geladen.
@@ -28,6 +29,8 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   Wird nach `app.js` geladen.
 - `quicktest.js` – Kurztests (HÜ, Vokabel-/Grammatiktest): Buchseiten-Foto, Kontrollliste, Prüfungslayout, Varianten.
   Wird nach `lessonplan.js` geladen.
+- `exam.js` – Klassenarbeiten (Typ `exam`): Optionen, Prompt, AFB, Erwartungshorizont, Prüfliste, Begleitblatt, Korrektur je Aufgabe.
+  Wird nach `quicktest.js` geladen.
 - `vendor/` – lokal statt CDN, nachgeladen bei Bedarf: `mapdata.js` (Natural Earth, gemeinfrei,
   vereinfacht), `smiles-drawer.min.js` (MIT, Lizenz daneben).
 
@@ -241,3 +244,30 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   aus support.js mit `sp`), Reiter `#qtTabs`,
   gespeichert als `generatedMaterials`-Eintrag mit `kind: 'quicktest'` und `variants`.
 - Abbildungen beschriften (Foto zuschneiden, nummerieren) ist bewusst noch nicht drin.
+
+## Klassenarbeitsvorgaben (examrules.js)
+
+- Regeln `{ tasksMin, tasksMax, afb{I,II,III}|null, afbShow: auto|on|off, parts[], aids, approval, notes, source, origin }`, immer über
+  `normalizeExamRules`. Liegen an `fsTemplate.exams[].rules` (Knopf 📋 je Zeile, `fsRulesOpen`) bzw. `course.profile.exams.rules`
+  (`#cpExamRulesBox`, gesperrt, wenn die Vorlagenzeile Regeln hat; eigene bleiben in `erCourseOwnRules`). `fsApplyToCourse` kopiert sie.
+- `courseExamRules(course)` = gültige Regeln (Vorlage vor Profil) plus Standardwerte (`erDefaults`: Sek I 4–7 Aufgaben, AFB 40/40/20 intern;
+  ab Jg. 11 bzw. Grund-/Leistungskurs 2–4, 30/40/30 sichtbar), Genehmigungsgrenze Standard 33 %.
+- `erPromptLines` hängt KLASSENARBEITSVORGABEN an `courseProfilePromptText(course, 'exam')` (Nutzertext). „Nur intern“ heißt: kein „AFB“ im Schülerblatt.
+- Einlesen: Fotos (nur im Speicher) oder PDF-Text (`cuPdfText`) mit `ER_READ_SCHEMA`; `erApplyRead` füllt nur das Formular, gespeichert wird erst mit dem Dialog.
+
+## Klassenarbeiten (exam.js)
+
+- Läuft über die Kurztest-Werkzeuge: `isQuickTestType` gilt für `test` und `exam`, `activeQuickTest.type`, `qtMode()`, `qtSchema()`
+  (`AI_EXAM_SCHEMA`), Klasse `ex-active` am Modal (Leiste „Klassenarbeit:“, Knöpfe `.ex-only`, `#exCheckPanel`). Gespeichert als
+  `generatedMaterials`-Eintrag `kind: 'exam'` mit `variants` und `afbOn`.
+- Optionen in `#aiExamOptions`: Stoff seit Datum mit abwählbaren Stunden (`cuExamExcluded`, `aiExamExcluded()` → `curriculumPromptText(…, { exclude })`),
+  Zeile mit den Vorgaben, AFB sichtbar, vorgelöste Beispiele, Kompetenzliste, Bausteine für Fremdsprachen (`EX_MODULES`). Fotos/Kontrollliste wie beim Kurztest.
+- Prompt `examSystemInstruction` + `examContextLines`. Je Aufgabe `afb`, `minutes`, `expectations[{text, points}]`, `competence`, `part`, `stoff`.
+  `finishExamRender` schreibt `data-afb/-minutes/-part/-stoff/-competence` an `.ws-block`, AFB-Marke `.ws-afb` (sichtbar nur mit `.ws-afb-on` am
+  `#printArea`), AFB/Minuten änderbar in der Kastenleiste (`.ex-ctl`), Erwartungshorizont `.ws-eh` (Teilpunkte in `td.eh-p`) im Lösungskasten,
+  Hilfsmittel `.ex-aids`, Stoffliste `.ex-meta` (hidden).
+- Prüfliste `examCheckItems`/`refreshExamCheck`: Zeit (Ziel 80–100 % der Arbeitszeit), Aufgabenzahl, AFB nach Punkten (±10 ok, ±15 gelb; bei Richtwert nie rot),
+  Pflichtteile (`data-part` oder Wort im Aufgabenkopf), Stoffbezug, Teilpunkte = Aufgabenpunkte. `examPrintOk` fragt beim Schülerdruck mit roten Punkten nach.
+- Begleitblatt `examCompanionHtml` (Druck per iframe, Word per Blob): Stoff, Aufgabenübersicht mit AFB/Zeit/Kompetenz, Prüfung, Erwartungshorizont, Notenschlüssel.
+- „Als Notenspalte übernehmen“ ruft bei Klassenarbeiten `createExamAssessment`: Spalte in der Kategorie schriftlich, Gewicht 1, `tasks[{ n, title, max, afb }]`,
+  `gradeKey`, `examMatId` (Verbindung zum gespeicherten Material).

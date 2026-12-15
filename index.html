@@ -405,7 +405,7 @@
             <option value="worksheet">Übungs- &amp; Arbeitsblatt (inkl. Lösungen)</option>
             <option value="diff_worksheet">Differenziertes Arbeitsblatt (Basis + ★-Aufgabe)</option>
             <option value="test">📝 Kurztest / HÜ / Vokabel- &amp; Grammatiktest (mit Buchseiten-Foto)</option>
-            <option value="exam">Klassenarbeit (AFB I–III) + Erwartungshorizont</option>
+            <option value="exam">🎓 Klassenarbeit mit Erwartungshorizont (nach Klassenprofil und Vorgaben)</option>
             <option value="full_lesson">Komplette nächste Unterrichtsstunde planen</option>
             <option value="lesson_phase">Einzelne Stundenphase (Einstieg / Erarbeitung / Sicherung)</option>
             <option value="vocab_box">Vokabel- &amp; Merkkasten / Tafelbild-Gerüst</option>
@@ -427,11 +427,20 @@
         <div class="cu-exam-row">Alles, was seit <input type="date" id="aiExamSince" class="form-control" onchange="renderAiExamScope()" /> behandelt wurde
           <button type="button" class="btn btn-xs" onclick="openCurriculumModal(document.getElementById('aiCourseSelect').value, 'covered')">📚 Übersicht</button></div>
         <div id="aiExamScope" class="hint"></div>
-        <div class="hint">Vorschlag: Tag nach der letzten Klassenarbeit in der Notenliste, sonst Beginn des Halbjahrs. Die KI prüft nur diesen Stoff.</div>
+        <div class="hint">Vorschlag: Tag nach der letzten Klassenarbeit in der Notenliste, sonst Beginn des Halbjahrs. Die KI prüft nur den angehakten Stoff.</div>
+        <div id="exRulesLine" class="ex-rules-line"></div>
+        <div class="ex-opts">
+          <label><input type="checkbox" id="exAfbVisible" onchange="this.dataset.touched='1'" /> Anforderungsbereiche auf dem Blatt zeigen</label>
+          <label><input type="checkbox" id="exExamples" onchange="this.dataset.touched='1'" /> Vorgelöste Beispiele (z. B. erste Lücke), per Klick entfernbar</label>
+          <label><input type="checkbox" id="exCompList" /> Kompetenzliste am Ende des Blatts</label>
+        </div>
+        <div id="exModulesRow" class="ex-modules" style="display:none;">
+          <strong>Bausteine</strong> <span id="exModules"></span>
+        </div>
       </div>
 
       <div id="aiQuickTestOptions" class="form-group qt-box" style="display:none;">
-        <label>📷 Inhalte von der Buchseite (empfohlen)</label>
+        <label id="qtPhotoLabel">📷 Inhalte von der Buchseite (empfohlen)</label>
         <div class="qt-photo-row">
           <label class="btn btn-sm btn-purple qt-file-btn">📷 Buchseite fotografieren<input type="file" accept="image/*" capture="environment" onchange="addQuickTestPhotos(this)" /></label>
           <label class="btn btn-sm qt-file-btn">🖼️ Foto / Scan hochladen<input type="file" accept="image/*" multiple onchange="addQuickTestPhotos(this)" /></label>
@@ -443,7 +452,7 @@
         <div class="hint">Mehrere Seiten möglich (z. B. Vokabelliste und Grammatikkasten). Die KI liest die Inhalte aus, du prüfst sie in der Liste, erst dann entsteht der Test. Fotos werden nicht gespeichert.</div>
         <div id="qtListArea" oninput="handleQuickTestListInput(event)" onchange="handleQuickTestListInput(event)"></div>
         <div class="qt-options">
-          <div><strong>Aufgabenformate</strong><div id="qtFormats" class="qt-formats"></div></div>
+          <div id="qtFormatsWrap"><strong>Aufgabenformate</strong><div id="qtFormats" class="qt-formats"></div></div>
           <div id="qtDirectionRow" style="display:none;"><strong>Abfragerichtung</strong><select id="qtDirectionSelect" class="form-control"></select></div>
         </div>
       </div>
@@ -499,7 +508,7 @@
     </div>
 
     <div class="editor-toolbar qt-toolbar no-print">
-      <strong style="font-size:12px;">Kurztest:</strong>
+      <strong id="qtToolbarLabel" style="font-size:12px;">Kurztest:</strong>
       <span id="qtTabs" class="qt-tabs"></span>
       <button id="qtAddBBtn" class="btn btn-xs" onclick="createQuickTestVariant('B')" title="Gleiche Aufgaben mit anderen Wörtern, Zahlen oder anderer Reihenfolge gegen Abschreiben">👥 + Gruppe B</button>
       <button id="qtAddRetakeBtn" class="btn btn-xs" onclick="createQuickTestVariant('N')" title="Neue Items für Schülerinnen und Schüler, die gefehlt haben">🔁 + Nachschreibe-Version</button>
@@ -511,7 +520,13 @@
         <option value="vocab60">📊 Schlüssel: Vokabeltest streng (60 % = 4)</option>
         <option value="custom">📊 Schlüssel: eigene Grenzen…</option>
       </select>
+      <span class="ex-only">
+        <button id="exAfbBtn" class="btn btn-xs" onclick="toggleExamAfbVisible()" title="Anforderungsbereiche an den Aufgaben im Schülerblatt zeigen oder nur intern führen">🎯 AFB: intern</button>
+        <button class="btn btn-xs" onclick="printExamCompanion()" title="Blatt für Fachleitung oder Schulleitung: Stoff, Vorgaben, Aufgabenübersicht mit AFB und Zeit, Erwartungshorizont, Notenschlüssel">📄 Begleitblatt</button>
+        <button class="btn btn-xs" onclick="exportExamCompanionDoc()" title="Begleitblatt als Word-Datei">⬇️ Begleitblatt (Word)</button>
+      </span>
     </div>
+    <div id="exCheckPanel" class="ex-check no-print"></div>
     <div id="qtSupportInfo" class="qt-support-info no-print" style="display:none;"></div>
 
     <div class="editor-toolbar ws-toolbar no-print">
@@ -904,5 +919,6 @@ grant select, insert, update, delete on table public.notenmanager_data to authen
 <script src="app.js"></script>
 <script src="lessonplan.js"></script>
 <script src="quicktest.js"></script>
+<script src="exam.js"></script>
 </body>
 </html>

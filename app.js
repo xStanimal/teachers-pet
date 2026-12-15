@@ -1996,7 +1996,7 @@ function renderLessonAttachments() {
 
   html += aiMats.map((m, idx) => `
     <div class="snapshot-item" style="background:var(--purple-s); border-color:#d8b4fe; margin:0;">
-      <span>${m.kind === 'lessonplan' ? '📋' : (m.kind === 'quicktest' ? '📝' : '✨')} <strong>${escapeHtml(m.title)}</strong> <span style="color:var(--purple);">(${m.kind === 'lessonplan' ? `Verlaufsplan mit ${(m.plan?.materials || []).length} Material` : (m.kind === 'quicktest' ? `Kurztest${(m.variants || []).length > 1 ? `, ${m.variants.length} Versionen` : ''}` : 'Gespeichertes KI-Material')})</span></span>
+      <span>${m.kind === 'lessonplan' ? '📋' : (m.kind === 'quicktest' ? '📝' : (m.kind === 'exam' ? '🎓' : '✨'))} <strong>${escapeHtml(m.title)}</strong> <span style="color:var(--purple);">(${m.kind === 'lessonplan' ? `Verlaufsplan mit ${(m.plan?.materials || []).length} Material` : (m.kind === 'quicktest' || m.kind === 'exam' ? `${m.kind === 'exam' ? 'Klassenarbeit' : 'Kurztest'}${(m.variants || []).length > 1 ? `, ${m.variants.length} Versionen` : ''}` : 'Gespeichertes KI-Material')})</span></span>
       <div style="display:flex; gap:5px;">
         <button type="button" class="btn btn-xs btn-purple" onclick="loadSavedMaterialIntoEditor(${idx})">Im Editor öffnen</button>
         <button type="button" class="btn btn-danger btn-xs" onclick="editingLessonDraft.generatedMaterials.splice(${idx},1); renderLessonAttachments();">✕</button>
@@ -2516,7 +2516,7 @@ function buildAiPromptPayload(opts = {}) {
     worksheet: 'Erstelle ein abwechslungsreiches, didaktisch hochwertiges Übungs- und Arbeitsblatt für Schülerinnen und Schüler inklusive Lösungen.',
     diff_worksheet: 'Erstelle ein differenziertes Arbeitsblatt mit Basis-Aufgaben für alle und einer klar gekennzeichneten Sternchen-Aufgabe (★) für schnellere Lernende, inklusive Lösungen.',
     test: 'Erstelle einen Kurztest (Hausaufgabenüberprüfung, Vokabel-, Grammatik- oder Wissenstest) im Prüfungsstil mit Punkten pro Aufgabe und Lösung mit Punkteverteilung.',
-    exam: 'Erstelle eine vollständige Klassenarbeit gegliedert nach Anforderungsbereichen (AFB I, II, III) inklusive Erwartungshorizont, Punkteverteilung und Notenschlüssel.',
+    exam: 'Erstelle eine vollständige Klassenarbeit mit Aufgaben aus den Anforderungsbereichen I, II und III, Erwartungshorizont mit Teilpunkten, Punkteverteilung und Zeitschätzung je Aufgabe.',
     full_lesson: 'Plane auf Grundlage der letzten Stunde(n) und Übergabenotizen eine komplette, direkt einsetzbare nächste Unterrichtsstunde als Verlaufsplan (Phasen mit Zeiten, Sozialformen, Medien, Tafelbild) und lege fest, welches Material die Schüler brauchen.',
     lesson_phase: 'Plane auf Grundlage der letzten Stunde(n) eine gezielte, direkt einsetzbare Stundenphase (z. B. motivierender Einstieg, kooperative Erarbeitung oder Sicherungsübung) als Verlaufsplan und lege fest, welches Material die Schüler brauchen.',
     vocab_box: 'Erstelle einen übersichtlichen, schülergerechten Vokabel- und Merkkasten mit Beispielsätzen und Merkhilfen auf Basis der hinterlegten Buchseiten und Stunden.'
@@ -2542,7 +2542,7 @@ function buildAiPromptPayload(opts = {}) {
   }
 
   // Lehrplan, Inhaltsverzeichnis, Stoffverteilung und behandelte Themen (curriculum.js)
-  contextText += curriculumPromptText(course, type, { examSince: aiExamSince() });
+  contextText += curriculumPromptText(course, type, { examSince: aiExamSince(), exclude: aiExamExcluded() });
 
   contextText += `\n--- BISHERIGE STUNDEN, LEHRWERKSSEITEN & GEDÄCHTNIS ---\n`;
   if (selectedLessons.length === 0) {
@@ -2573,6 +2573,7 @@ function buildAiPromptPayload(opts = {}) {
 
   if (isPlan) return { systemInstruction: lessonPlanSystemInstruction(), contextText, course, type, reflections };
   // Kurztest (quicktest.js): Prüfungsstil, bestätigte Inhalte aus dem Buchseiten-Foto
+  if (type === EX_TYPE) return { systemInstruction: examSystemInstruction(course), contextText: contextText + examContextLines(course), course, type, reflections };
   if (isQuickTestType(type)) return { systemInstruction: quickTestSystemInstruction(), contextText: contextText + quickTestContextLines(), course, type, reflections };
 
   const systemInstruction = `Du bist ein erfahrener Fachdidaktiker und Schulbuchautor für deutsche Schulen (Schwerpunkt Sekundarstufe I). Du erstellst sofort einsetzbare, fachlich korrekte und altersgerechte Unterrichtsmaterialien.
@@ -3262,6 +3263,7 @@ function recalcWorksheetPoints() {
   const header = document.getElementById('wsHeaderPoints');
   if (header && sum > 0) header.textContent = `Punkte: ____ / ${formatPoints(sum)}`;
   refreshQuickTestGradeKey();
+  refreshExamCheck();
 }
 
 /* Wer eine Punktzahl an einer Aufgabe ändert, bekommt die Summe automatisch aktualisiert */
@@ -3973,7 +3975,7 @@ function loadSavedMaterialIntoEditor(matIdx) {
   }
   if (activeLessonPlan && !closeLessonPlan()) return;
   if (!closeQuickTest()) return;
-  if (mat.kind === 'quicktest') {
+  if (mat.kind === 'quicktest' || mat.kind === 'exam') {
     openStoredQuickTest(mat, lId);
     showToast(`„${mat.title}“ geöffnet.`);
     return;
@@ -3988,6 +3990,7 @@ function loadSavedMaterialIntoEditor(matIdx) {
 }
 
 function createAssessmentFromWorksheet() {
+  if (isExamSheet()) return createExamAssessment();
   const courseId = document.getElementById('aiCourseSelect').value;
   const course = state.courses.find(c => c.id === courseId);
   if (!course) return;
@@ -4031,6 +4034,9 @@ function exportWorksheetDoc() {
       // Nachteilsausgleich (von Hand oder Förderfassung): größere Schrift bzw. mehr Platz auch in Word
       + (sheetCls.contains('ws-nta') || sheetCls.contains('ws-nta-font') ? ' body{font-size:14pt;}' : '')
       + (sheetCls.contains('ws-nta') || sheetCls.contains('ws-nta-space') ? ' .writing-line{height:40px;}' : '')
+      // Klassenarbeit: AFB nur, wenn sichtbar geschaltet; Erwartungshorizont als Tabelle
+      + (sheetCls.contains('ws-afb-on') ? ' .ws-afb{font-size:8pt; border:1px solid #94a3b8; padding:0 4px; margin-left:6px;}' : ' .ws-afb{display:none;}')
+      + ' .ws-eh table{border-collapse:collapse; width:100%;} .ws-eh td,.ws-eh th{border:1px solid #94a3b8; padding:2px 5px;} .ws-eh-title{font-weight:bold; margin-top:4px;} .ws-eh-meta{font-size:9pt; color:#475569;} .ex-meta{display:none;}'
     : '';
   downloadWorksheetDoc(title, content, showPoints, showSolutions, testCss);
 }
