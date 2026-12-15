@@ -581,7 +581,12 @@ function printExamCompanion() {
   exPrintFrame(doc.title, doc.body, EX_COMPANION_CSS);
 }
 
+/* Word: echte .docx über docx.js; das einfache HTML-.doc bleibt als Rückfall */
 function exportExamCompanionDoc() {
+  return exportExamCompanionDocx();
+}
+
+function exportExamCompanionDocLegacy() {
   const doc = examCompanionHtml();
   if (!doc) return showToast('Bitte zuerst eine Klassenarbeit erstellen oder öffnen.');
   const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>${escapeHtml(doc.title)}</title><style>${EX_COMPANION_CSS}</style></head><body>${doc.body}</body></html>`;

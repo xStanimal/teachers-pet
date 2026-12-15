@@ -705,7 +705,12 @@ function printCurrentAiView() {
 
 const LP_DOC_CSS = ' .lp-table{border-collapse:collapse; width:100%;} .lp-table th,.lp-table td{border:1px solid #94a3b8; padding:4px 6px; vertical-align:top; font-size:9.5pt;} .lp-table th{background:#e6f3f5;} .lp-kind{color:#08606f; font-weight:bold; font-size:9pt; text-transform:uppercase;} .lp-meta div,.lp-goals div{margin:2px 0;} .lp-board-box{border:2px solid #0c7f92; padding:8px;} .lp-mat-badge{font-weight:bold; color:#08606f;} .lp-sus{color:#475569;} .lp-range{display:none;} .lp-row-tools,.lp-reflect,.lp-add{display:none;}';
 
+/* Word: echte .docx über docx.js; das einfache HTML-.doc bleibt als Rückfall */
 function exportLessonPlanDoc() {
+  return exportLessonPlanDocx();
+}
+
+function exportLessonPlanDocLegacy() {
   const plan = activeLessonPlan;
   storeCurrentPlanMaterial();
   renderLessonPlanSheet();
