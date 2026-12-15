@@ -620,7 +620,8 @@ function examTasksFromHtml(html) {
     n: b.querySelector('.ws-num')?.textContent || String(i + 1),
     title: exShort(b.querySelector('.ws-task-head strong')?.textContent || '', 80),
     max: exBlockPoints(b),
-    afb: b.dataset.afb || ''
+    afb: b.dataset.afb || '',
+    comp: exShort(b.dataset.competence || '', 160)
   })).filter(t => t.max > 0);
 }
 
@@ -663,4 +664,311 @@ function createExamAssessment() {
   renderGrades();
   showToast(`Notenspalte „${title}“ (${formatPoints(max)} P., ${tasks.length} Aufgaben) in „${cat.name}“ angelegt.${typeof openExamCorrection === 'function' ? ' Punkte je Aufgabe trägst du in der Korrektur ein.' : ''}`);
   if (typeof openExamCorrection === 'function') openExamCorrection(course.id, ass.id);
+}
+
+/* =========================================================
+   KORREKTUR, AUSWERTUNG, RÜCKMELDEBOGEN
+   Punkte je Aufgabe und Kind in student.taskPoints[assId] (Array, null = leer). Die Summe steht wie gewohnt
+   in student.grades[assId], die Note rechnet parseGradeValue mit dem Notenschlüssel der Spalte.
+   Alles bleibt lokal bzw. im verschlüsselten Sync, nichts davon geht an die KI.
+   ========================================================= */
+
+let exCorr = null;   // { courseId, assId, tab: points|stats|sheets }
+
+function exCorrCtx() {
+  if (!exCorr) return null;
+  const course = state.courses.find(c => c.id === exCorr.courseId);
+  const ass = course ? course.assessments.find(a => a.id === exCorr.assId) : null;
+  return course && ass && Array.isArray(ass.tasks) && ass.tasks.length ? { course, ass } : null;
+}
+
+function exStudentsSorted(course) {
+  return [...course.students].sort((a, b) => a.name.localeCompare(b.name, 'de'));
+}
+
+function exTaskPoints(stu, ass) {
+  const arr = stu.taskPoints && Array.isArray(stu.taskPoints[ass.id]) ? stu.taskPoints[ass.id] : [];
+  return ass.tasks.map((t, i) => (typeof arr[i] === 'number' && !isNaN(arr[i]) ? arr[i] : null));
+}
+
+function exGradeOf(stu, course, ass) {
+  return parseGradeValue(stu.grades[ass.id], course.scale, ass);
+}
+
+function exFmtGrade(v, scale) {
+  if (v === null || v === undefined || isNaN(v)) return '–';
+  return Number.isInteger(v) ? String(v) : formatGrade(v, scale);
+}
+
+function openExamCorrection(courseId, assId, tab) {
+  exCorr = { courseId, assId, tab: tab || 'points' };
+  const ctx = exCorrCtx();
+  if (!ctx) { exCorr = null; return showToast('Diese Spalte hat keine Aufgaben. Sie entsteht aus einer Klassenarbeit über „📊 Als Notenspalte übernehmen“.'); }
+  renderExamCorrection();
+  openModal('examCorrectionModal');
+}
+
+function closeExamCorrection() {
+  clearTimeout(exCorrSaveTimer);
+  if (exCorrDirty) { commitChange(true); exCorrDirty = false; }
+  closeModal('examCorrectionModal');
+  renderGrades();
+}
+
+function switchExamCorrectionTab(tab) {
+  if (!exCorr) return;
+  exCorr.tab = tab;
+  renderExamCorrection();
+}
+
+function renderExamCorrection() {
+  const ctx = exCorrCtx();
+  if (!ctx) return;
+  const { course, ass } = ctx;
+  document.getElementById('exCorrTitle').textContent = `✍️ ${ass.title} · ${course.name}`;
+  document.querySelectorAll('#exCorrTabs .lp-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === exCorr.tab));
+  const body = document.getElementById('exCorrBody');
+  if (exCorr.tab === 'stats') body.innerHTML = exStatsHtml(course, ass, false);
+  else if (exCorr.tab === 'sheets') body.innerHTML = exSheetsTabHtml(course, ass);
+  else body.innerHTML = exPointsTableHtml(course, ass);
+}
+
+/* ---------- Punkte eintragen ---------- */
+
+function exPointsTableHtml(course, ass) {
+  const max = ass.tasks.reduce((s, t) => s + t.max, 0);
+  const head = ass.tasks.map((t, i) => `<th title="${escapeHtml(t.title)}${t.afb ? ` · AFB ${t.afb}` : ''}">A${escapeHtml(t.n || String(i + 1))}<small>${formatPoints(t.max)} P.${t.afb ? ` · ${t.afb}` : ''}</small></th>`).join('');
+  const rows = exStudentsSorted(course).map(stu => {
+    const tp = exTaskPoints(stu, ass);
+    const any = tp.some(v => v !== null);
+    const direct = !any && stu.grades[ass.id] !== undefined && stu.grades[ass.id] !== '';
+    const cells = tp.map((v, i) => `<td><input type="text" inputmode="decimal" class="ex-pt${v !== null && v > ass.tasks[i].max ? ' ex-over' : ''}" data-stu="${stu.id}" data-i="${i}" value="${v === null ? '' : formatPoints(v)}" /></td>`).join('');
+    const g = exGradeOf(stu, course, ass);
+    return `<tr data-row="${stu.id}"><td class="ex-name">${escapeHtml(formatDisplayName(stu.name))}${typeof studentSupportBadge === 'function' ? studentSupportBadge(stu) : ''}</td>${cells}
+      <td class="ex-sum" id="exSum_${stu.id}">${any ? exSumCell(tp, stu.grades[ass.id]) : (direct ? `${escapeHtml(String(stu.grades[ass.id]))} <small title="direkt im Notenrechner eingetragen">direkt</small>` : '')}</td>
+      <td class="ex-grade ${gradeColorClass(g, course.scale)}" id="exGrade_${stu.id}">${exFmtGrade(g, course.scale)}</td></tr>`;
+  }).join('');
+  return `<p class="hint" style="margin-top:0;">Punkte je Aufgabe eintragen (Komma oder Punkt, halbe Punkte gehen). Enter springt in die nächste Zeile. Summe und Note
+      (${ass.gradeKey ? 'Notenschlüssel der Arbeit' : 'linear'}) landen sofort in der Notenspalte. Leere Zeile = nicht mitgeschrieben.</p>
+    <div class="ex-corr-wrap"><table class="ex-corr">
+      <thead><tr><th>Name</th>${head}<th>Summe<small>von ${formatPoints(max)}</small></th><th>Note</th></tr></thead>
+      <tbody oninput="exHandlePointInput(event)" onkeydown="exHandlePointKey(event)">${rows || `<tr><td colspan="${ass.tasks.length + 3}">Im Kurs sind noch keine Schülerinnen und Schüler.</td></tr>`}</tbody>
+    </table></div>`;
+}
+
+/* Summe; weicht der Wert in der Notenspalte ab (dort von Hand geändert), steht beides da */
+function exSumCell(tp, gradeRaw) {
+  const sum = tp.reduce((s, v) => s + (v || 0), 0);
+  const g = parseFloat(String(gradeRaw ?? '').replace(',', '.'));
+  return !isNaN(g) && Math.abs(g - sum) > 0.001
+    ? `${formatPoints(sum)} <small class="ex-mismatch" title="In der Notenspalte steht ${formatPoints(g)}. Eine Eingabe hier überschreibt den Wert dort.">≠ ${formatPoints(g)}</small>`
+    : formatPoints(sum);
+}
+
+let exCorrSaveTimer = null, exCorrDirty = false;
+
+function exHandlePointInput(e) {
+  const inp = e.target;
+  if (!inp || !inp.classList.contains('ex-pt')) return;
+  const ctx = exCorrCtx();
+  if (!ctx) return;
+  const { course, ass } = ctx;
+  const stu = course.students.find(s => s.id === inp.dataset.stu);
+  if (!stu) return;
+  const i = Number(inp.dataset.i);
+  const raw = inp.value.trim().replace(',', '.');
+  let v = raw === '' ? null : parseFloat(raw);
+  if (v !== null && (isNaN(v) || v < 0)) v = null;
+  if (!stu.taskPoints || typeof stu.taskPoints !== 'object') stu.taskPoints = {};
+  const tp = exTaskPoints(stu, ass);
+  tp[i] = v;
+  inp.classList.toggle('ex-over', v !== null && v > ass.tasks[i].max);
+  inp.classList.toggle('ex-bad', raw !== '' && v === null);
+  if (tp.every(x => x === null)) {
+    delete stu.taskPoints[ass.id];
+    delete stu.grades[ass.id];
+  } else {
+    stu.taskPoints[ass.id] = tp;
+    const sum = tp.reduce((s, x) => s + (x || 0), 0);
+    stu.grades[ass.id] = String(Math.round(sum * 100) / 100);
+  }
+  const any = tp.some(x => x !== null);
+  document.getElementById(`exSum_${stu.id}`).textContent = any ? formatPoints(tp.reduce((s, x) => s + (x || 0), 0)) : '';
+  const g = exGradeOf(stu, course, ass);
+  const gEl = document.getElementById(`exGrade_${stu.id}`);
+  gEl.textContent = exFmtGrade(g, course.scale);
+  gEl.className = `ex-grade ${gradeColorClass(g, course.scale)}`;
+  exCorrDirty = true;
+  saveLocalOnly();
+  clearTimeout(exCorrSaveTimer);
+  exCorrSaveTimer = setTimeout(() => { if (exCorrDirty) { commitChange(true); exCorrDirty = false; } }, 1500);
+}
+
+/* Enter: gleiche Aufgabe, nächste Zeile; Pfeil hoch/runter ebenso */
+function exHandlePointKey(e) {
+  const inp = e.target;
+  if (!inp || !inp.classList.contains('ex-pt')) return;
+  if (!['Enter', 'ArrowDown', 'ArrowUp'].includes(e.key)) return;
+  e.preventDefault();
+  const row = inp.closest('tr');
+  const next = e.key === 'ArrowUp' ? row.previousElementSibling : row.nextElementSibling;
+  const target = next ? next.querySelector(`.ex-pt[data-i="${inp.dataset.i}"]`) : null;
+  if (target) { target.focus(); target.select(); }
+  else if (e.key === 'Enter') {
+    const first = row.parentElement.querySelector(`.ex-pt[data-i="${Number(inp.dataset.i) + 1}"]`);
+    if (first) { first.focus(); first.select(); }
+  }
+}
+
+/* ---------- Auswertung ---------- */
+
+function exStats(course, ass) {
+  const scale = course.scale === '1-6' ? '1-6' : '0-15';
+  const rows = exStudentsSorted(course).map(stu => ({ stu, tp: exTaskPoints(stu, ass), g: exGradeOf(stu, course, ass), pts: parseFloat(String(stu.grades[ass.id] ?? '').replace(',', '.')) }))
+    .filter(r => r.g !== null);
+  const n = rows.length;
+  const grades = scale === '1-6' ? [1, 2, 3, 4, 5, 6] : Array.from({ length: 16 }, (_, i) => 15 - i);
+  const dist = grades.map(gr => ({ gr, count: rows.filter(r => Math.min(grades[grades.length - 1] === 0 ? 15 : 6, Math.max(scale === '1-6' ? 1 : 0, Math.round(r.g))) === gr).length }));
+  const below = rows.filter(r => scale === '1-6' ? Math.round(r.g) >= 5 : Math.round(r.g) < 5).length;
+  const avg = n ? rows.reduce((s, r) => s + r.g, 0) / n : null;
+  const max = ass.tasks.reduce((s, t) => s + t.max, 0);
+  const avgPts = n ? rows.reduce((s, r) => s + (isNaN(r.pts) ? 0 : r.pts), 0) / n : null;
+  const withTasks = rows.filter(r => r.tp.some(v => v !== null));
+  const tasks = ass.tasks.map((t, i) => {
+    const vals = withTasks.map(r => r.tp[i]).filter(v => v !== null);
+    const mean = vals.length ? vals.reduce((s, v) => s + v, 0) / vals.length : null;
+    return { ...t, mean, rate: mean !== null && t.max ? mean / t.max : null, count: vals.length };
+  });
+  const afb = EX_AFB.map(a => {
+    const ts = tasks.filter(t => t.afb === a && t.rate !== null);
+    const m = ts.reduce((s, t) => s + t.max, 0);
+    return { afb: a, rate: m ? ts.reduce((s, t) => s + t.mean, 0) / m : null };
+  }).filter(x => x.rate !== null);
+  const rules = courseExamRules(course);
+  const approval = rules.approval;
+  return { scale, n, total: course.students.length, dist, below, belowShare: n ? below / n * 100 : 0, avg, avgPts, max, tasks, afb, approval, needsApproval: n > 0 && below / n * 100 > approval };
+}
+
+function exStatsHtml(course, ass, forPrint) {
+  const st = exStats(course, ass);
+  if (!st.n) return '<p class="hint">Noch keine Punkte eingetragen. Die Auswertung erscheint, sobald Ergebnisse da sind.</p>';
+  const top = Math.max(1, ...st.dist.map(d => d.count));
+  const bars = st.dist.map(d => `<div class="ex-bar"><div class="ex-bar-col" style="height:${Math.round(d.count / top * 100)}%;"><span>${d.count || ''}</span></div><div class="ex-bar-lbl">${d.gr}</div></div>`).join('');
+  const dtable = `<table class="ex-dist"><tr><th>${st.scale === '1-6' ? 'Note' : 'Punkte'}</th>${st.dist.map(d => `<td>${d.gr}</td>`).join('')}</tr><tr><th>Anzahl</th>${st.dist.map(d => `<td>${d.count}</td>`).join('')}</tr></table>`;
+  const taskRows = st.tasks.map((t, i) => {
+    const pct = t.rate === null ? null : Math.round(t.rate * 100);
+    const flag = pct === null ? '' : (pct < 50 ? '<span class="ex-flag-bad">schwierig</span>' : (pct >= 80 ? '<span class="ex-flag-ok">gut gelöst</span>' : ''));
+    return `<tr><td>A${escapeHtml(t.n || String(i + 1))}</td><td>${escapeHtml(t.title)}</td><td>${escapeHtml(t.afb || '–')}</td><td class="r">${formatPoints(t.max)}</td>
+      <td class="r">${t.mean === null ? '–' : formatPoints(Math.round(t.mean * 10) / 10)}</td>
+      <td><div class="ex-rate"><div style="width:${pct || 0}%;"></div></div> ${pct === null ? '–' : pct + ' %'} ${flag}</td></tr>`;
+  }).join('');
+  const hard = st.tasks.filter(t => t.rate !== null && t.rate < 0.5);
+  const approvalBox = st.needsApproval
+    ? `<div class="ex-approval ex-approval-bad">⚠️ <strong>${st.below} von ${st.n} Arbeiten (${Math.round(st.belowShare)} %) sind schlechter als ausreichend.</strong> Das ist mehr als die Grenze von ${st.approval} %: Die Arbeit muss der Schulleitung zur Genehmigung vorgelegt werden (bitte die Regel deiner Schule bzw. deines Landes prüfen).</div>`
+    : `<div class="ex-approval">✅ ${st.below} von ${st.n} Arbeiten (${Math.round(st.belowShare)} %) schlechter als ausreichend, Grenze ${st.approval} %.</div>`;
+  return `
+    <div class="ex-stat-pills">
+      <div class="stat-pill">Mitgeschrieben: <strong>${st.n}</strong> von ${st.total}</div>
+      <div class="stat-pill">Schnitt: <strong>${formatGrade(st.avg, st.scale)}</strong></div>
+      <div class="stat-pill">Punkte im Schnitt: <strong>${formatPoints(Math.round(st.avgPts * 10) / 10)}</strong> von ${formatPoints(st.max)} (${Math.round(st.avgPts / st.max * 100)} %)</div>
+      ${st.afb.map(a => `<div class="stat-pill">AFB ${a.afb}: <strong>${Math.round(a.rate * 100)} %</strong></div>`).join('')}
+    </div>
+    ${approvalBox}
+    <h3 class="ex-h">Notenspiegel</h3>
+    ${forPrint ? '' : `<div class="ex-bars">${bars}</div>`}
+    ${dtable}
+    <h3 class="ex-h">Aufgaben</h3>
+    <table class="ex-task-table"><tr><th>Nr.</th><th>Aufgabe</th><th>AFB</th><th>max.</th><th>Ø Punkte</th><th>Lösungsquote</th></tr>${taskRows}</table>
+    ${hard.length ? `<p class="hint">Schwierig (unter 50 % gelöst): ${hard.map(t => `A${escapeHtml(t.n)} ${escapeHtml(t.title)}`).join(', ')}. Das lohnt sich bei der Besprechung und beim Üben vor der nächsten Arbeit.</p>` : ''}
+    ${forPrint ? '' : '<div class="ex-corr-actions"><button type="button" class="btn btn-sm" onclick="printExamStats()">🖨️ Auswertung drucken (ohne Namen)</button></div>'}`;
+}
+
+function exPrintFrame(title, body, css) {
+  const frame = document.createElement('iframe');
+  frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+  document.body.appendChild(frame);
+  const w = frame.contentWindow;
+  w.document.open();
+  w.document.write(`<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>${css}</style></head><body>${body}</body></html>`);
+  w.document.close();
+  setTimeout(() => { w.focus(); w.print(); setTimeout(() => frame.remove(), 1000); }, 200);
+}
+
+const EX_STATS_CSS = `${EX_COMPANION_CSS}
+.ex-stat-pills{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px} .stat-pill{border:1px solid #cbd5e1;border-radius:12px;padding:2px 8px;font-size:9.5pt}
+.ex-approval{border:1px solid #86efac;background:#f0fdf4;padding:6px 8px;margin:6px 0} .ex-approval-bad{border-color:#fca5a5;background:#fef2f2}
+.ex-h{font-size:11pt;color:#08606f;margin:12px 0 4px} table.ex-dist td,table.ex-dist th{text-align:center}
+.ex-rate{display:inline-block;width:60px;height:7px;background:#e2e8f0;vertical-align:middle} .ex-rate div{height:7px;background:#0c7f92}
+.ex-flag-bad{color:#b91c1c;font-weight:bold;margin-left:4px} .ex-flag-ok{color:#15803d;margin-left:4px} .hint{font-size:9.5pt;color:#475569} .r{text-align:right}`;
+
+function printExamStats() {
+  const ctx = exCorrCtx();
+  if (!ctx) return;
+  const { course, ass } = ctx;
+  const school = schoolInfo().name;
+  const body = `<h1>Auswertung: ${escapeHtml(ass.title)}</h1>
+    <p>${school ? `${escapeHtml(school)} · ` : ''}${escapeHtml(course.name)}${ass.date ? ` · geschrieben am ${escapeHtml(formatGermanDate(ass.date))}` : ''} · ${formatPoints(ass.maxPoints)} Punkte · ${ass.gradeKey ? 'Notenschlüssel der Arbeit' : 'lineare Umrechnung'}</p>
+    ${exStatsHtml(course, ass, true)}
+    <p class="small">Ohne Namen. Erstellt mit Teacher’s Pet am ${escapeHtml(formatGermanDate(toISODate(new Date())))}.</p>
+    <p style="margin-top:30px">Kenntnis genommen / genehmigt: ______________________________ &nbsp; Datum: ____________</p>`;
+  exPrintFrame(`Auswertung ${ass.title}`, body, EX_STATS_CSS);
+}
+
+/* ---------- Rückmeldebogen pro Kind ---------- */
+
+function exSheetsTabHtml(course, ass) {
+  const done = exStudentsSorted(course).filter(stu => exGradeOf(stu, course, ass) !== null);
+  return `<p class="hint" style="margin-top:0;">Ein Blatt pro Kind mit Punkten je Aufgabe, Note, was schon gut klappt und woran es arbeiten sollte (aus den Lösungsquoten),
+      Platz für deine Bemerkung und die Unterschrift der Eltern. Wird nur hier im Browser gedruckt.</p>
+    <label class="ex-opt-row"><input type="checkbox" id="exSheetAfb" ${ass.tasks.some(t => t.afb) ? '' : 'disabled'} /> Anforderungsbereiche zeigen</label>
+    <label class="ex-opt-row"><input type="checkbox" id="exSheetKey" checked /> Notenschlüssel zeigen</label>
+    <label class="ex-opt-row"><input type="checkbox" id="exSheetSign" checked /> Zeile für die Unterschrift der Eltern</label>
+    <div class="ex-sheet-list">${done.map(stu => `<label><input type="checkbox" class="ex-sheet-cb" value="${stu.id}" checked /> ${escapeHtml(formatDisplayName(stu.name))} <small>${exFmtGrade(exGradeOf(stu, course, ass), course.scale)}</small></label>`).join('') || '<span class="hint">Noch keine Ergebnisse eingetragen.</span>'}</div>
+    <div class="ex-corr-actions"><button type="button" class="btn btn-primary btn-sm" onclick="printExamFeedbackSheets()" ${done.length ? '' : 'disabled'}>🖨️ Rückmeldebögen drucken</button></div>`;
+}
+
+function exFeedbackSheetHtml(course, ass, stu, opts) {
+  const tp = exTaskPoints(stu, ass);
+  const g = exGradeOf(stu, course, ass);
+  const sum = tp.some(v => v !== null) ? tp.reduce((s, v) => s + (v || 0), 0) : parseFloat(String(stu.grades[ass.id] ?? '').replace(',', '.'));
+  const label = (t) => t.comp || t.title;
+  const good = ass.tasks.filter((t, i) => tp[i] !== null && t.max && tp[i] / t.max >= 0.8).map(label);
+  const work = ass.tasks.filter((t, i) => tp[i] !== null && t.max && tp[i] / t.max < 0.5).map(label);
+  const rows = ass.tasks.map((t, i) => `<tr><td>${escapeHtml(t.n)}</td><td>${escapeHtml(t.title)}</td>${opts.afb ? `<td>${escapeHtml(t.afb || '')}</td>` : ''}<td class="r">${tp[i] === null ? '' : formatPoints(tp[i])}</td><td class="r">${formatPoints(t.max)}</td></tr>`).join('');
+  let key = '';
+  if (opts.key && ass.gradeKey && Array.isArray(ass.gradeKey.thresholds)) {
+    const t = ass.gradeKey.thresholds;
+    const grades = t.length === 15 ? t.map((_, i) => String(15 - i)) : ['1', '2', '3', '4', '5'];
+    key = `<p class="small">Notenschlüssel: ${grades.map((gr, i) => `${gr} ab ${formatPoints(gradeKeyMinPoints(t[i], ass.maxPoints))} P.`).join(' · ')}</p>`;
+  }
+  const school = schoolInfo();
+  return `<section class="fb">
+    <div class="fb-head">${school.logo ? `<img src="${school.logo}" alt="" style="height:36px">` : ''}<div><div class="small">${escapeHtml(school.name || '')}</div><h1>Rückmeldung zur Klassenarbeit</h1></div></div>
+    <table class="meta"><tr><th>Name</th><td>${escapeHtml(stu.name)}</td></tr><tr><th>Kurs</th><td>${escapeHtml(course.name)}</td></tr>
+      <tr><th>Arbeit</th><td>${escapeHtml(ass.title)}${ass.date ? ` vom ${escapeHtml(formatGermanDate(ass.date))}` : ''}</td></tr></table>
+    <table class="grid"><tr><th>Nr.</th><th>Aufgabe</th>${opts.afb ? '<th>AFB</th>' : ''}<th>Punkte</th><th>von</th></tr>${rows}
+      <tr class="sum"><td></td><td>Gesamt</td>${opts.afb ? '<td></td>' : ''}<td class="r">${isNaN(sum) ? '' : formatPoints(sum)}</td><td class="r">${formatPoints(ass.maxPoints)}</td></tr></table>
+    <p class="fb-grade">${course.scale === '1-6' ? 'Note' : 'Notenpunkte'}: <strong>${exFmtGrade(g, course.scale)}</strong></p>
+    ${key}
+    ${good.length ? `<p><b>Das klappt schon gut:</b> ${escapeHtml(good.join('; '))}</p>` : ''}
+    ${work.length ? `<p><b>Daran solltest du noch arbeiten:</b> ${escapeHtml(work.join('; '))}</p>` : ''}
+    <p><b>Bemerkung:</b></p><div class="fb-lines"><div></div><div></div><div></div></div>
+    ${opts.sign ? '<p class="fb-sign">Kenntnis genommen: ______________________________ (Unterschrift einer/eines Erziehungsberechtigten)</p>' : ''}
+  </section>`;
+}
+
+const EX_FEEDBACK_CSS = `${EX_COMPANION_CSS}
+section.fb{page-break-after:always;break-after:page} section.fb:last-child{page-break-after:auto;break-after:auto}
+.fb-head{display:flex;gap:10px;align-items:center;margin-bottom:6px} .fb-grade{font-size:13pt;margin:10px 0}
+.fb-lines div{border-bottom:1px solid #64748b;height:26px} .fb-sign{margin-top:28px}`;
+
+function printExamFeedbackSheets() {
+  const ctx = exCorrCtx();
+  if (!ctx) return;
+  const { course, ass } = ctx;
+  const ids = Array.from(document.querySelectorAll('.ex-sheet-cb:checked')).map(cb => cb.value);
+  const opts = { afb: !!document.getElementById('exSheetAfb')?.checked, key: !!document.getElementById('exSheetKey')?.checked, sign: !!document.getElementById('exSheetSign')?.checked };
+  const list = exStudentsSorted(course).filter(s => ids.includes(s.id) && exGradeOf(s, course, ass) !== null);
+  if (!list.length) return showToast('Bitte mindestens ein Kind mit Ergebnis auswählen.');
+  exPrintFrame(`Rückmeldung ${ass.title}`, list.map(stu => exFeedbackSheetHtml(course, ass, stu, opts)).join(''), EX_FEEDBACK_CSS);
 }

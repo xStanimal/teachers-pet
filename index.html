@@ -603,6 +603,22 @@
   </div>
 </div>
 
+<!-- Klassenarbeit: Korrektur je Aufgabe, Auswertung, Rückmeldebögen (exam.js) -->
+<div class="modal-backdrop" id="examCorrectionModal">
+  <div class="modal modal-xl">
+    <div class="modal-header"><h2 id="exCorrTitle">✍️ Korrektur</h2><button class="icon-btn" onclick="closeExamCorrection()">✕</button></div>
+    <div id="exCorrTabs" class="lp-tabs" style="display:flex;">
+      <button type="button" class="lp-tab" data-tab="points" onclick="switchExamCorrectionTab('points')">✍️ Punkte eintragen</button>
+      <button type="button" class="lp-tab" data-tab="stats" onclick="switchExamCorrectionTab('stats')">📊 Auswertung</button>
+      <button type="button" class="lp-tab" data-tab="sheets" onclick="switchExamCorrectionTab('sheets')">🖨️ Rückmeldebögen</button>
+    </div>
+    <div id="exCorrBody"></div>
+    <div class="modal-footer">
+      <button class="btn btn-primary" onclick="closeExamCorrection()">Fertig</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-backdrop" id="aiSettingsModal">
   <div class="modal">
     <div class="modal-header"><h2>🔑 KI-Einstellungen</h2><button class="icon-btn" onclick="closeModal('aiSettingsModal')">✕</button></div>

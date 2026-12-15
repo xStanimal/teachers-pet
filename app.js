@@ -1198,6 +1198,7 @@ function renderGrades() {
           <span class="th-weight-pill">Gew. ${String(ass.weight).replace('.', ',')}x (~${ass.intraPct} %)</span>
           <div>
             <button class="icon-btn" title="Bearbeiten" onclick="openAssessmentModal('${ass.id}')">✏️</button>
+            ${Array.isArray(ass.tasks) && ass.tasks.length ? `<button class="icon-btn" title="Korrektur je Aufgabe, Auswertung und Rückmeldebögen" onclick="openExamCorrection('${course.id}', '${ass.id}')">✍️</button>` : ''}
           </div>
         </th>
       `).join('')}
@@ -1455,7 +1456,7 @@ function deleteEditingAssessment() {
   if (!editingAssessmentId || !confirm('Diese Spalte inkl. aller Noten löschen?')) return;
   const course = getActiveCourse();
   course.assessments = course.assessments.filter(a => a.id !== editingAssessmentId);
-  course.students.forEach(s => delete s.grades[editingAssessmentId]);
+  course.students.forEach(s => { delete s.grades[editingAssessmentId]; if (s.taskPoints) delete s.taskPoints[editingAssessmentId]; });
   closeModal('assessmentModal');
   commitChange(true);
   renderGrades();
