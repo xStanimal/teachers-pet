@@ -408,7 +408,9 @@
             <option value="exam">🎓 Klassenarbeit mit Erwartungshorizont (nach Klassenprofil und Vorgaben)</option>
             <option value="full_lesson">Komplette nächste Unterrichtsstunde planen</option>
             <option value="lesson_phase">Einzelne Stundenphase (Einstieg / Erarbeitung / Sicherung)</option>
-            <option value="vocab_box">Vokabel- &amp; Merkkasten / Tafelbild-Gerüst</option>
+            <option value="vocab_list">📒 Vokabelliste / Lernliste (Wort, Lautschrift, Deutsch, Beispielsatz)</option>
+            <option value="rule_card">🗂️ Merkkarten zum Ausschneiden (Regel fürs Heft)</option>
+            <option value="board">🖍️ Tafelbild (Folie für Beamer und Hefteintrag)</option>
           </select>
         </div>
       </div>
@@ -529,11 +531,46 @@
     <div id="exCheckPanel" class="ex-check no-print"></div>
     <div id="qtSupportInfo" class="qt-support-info no-print" style="display:none;"></div>
 
+    <div class="editor-toolbar mk-toolbar no-print">
+      <strong style="font-size:12px;">🗂️ Merkkarten:</strong>
+      <select id="mkSizeSelect" class="btn btn-xs" onchange="mkSetSize(this.value)" title="Größe einer Karte">
+        <option value="quarter">📐 ¼ Seite (4 pro Blatt)</option>
+        <option value="half">📐 ½ Seite (2 pro Blatt)</option>
+      </select>
+      <select id="mkCopiesSelect" class="btn btn-xs" onchange="mkSetCopies(this.value)" title="Wie oft jede Karte auf den Ausschneidebogen kommt">
+        <option value="4">🖨️ Jede Karte 4×</option>
+        <option value="2">🖨️ Jede Karte 2×</option>
+        <option value="1">🖨️ Jede Karte 1×</option>
+      </select>
+      <button class="btn btn-xs" onclick="mkAddCard()">+ Karte</button>
+      <span id="mkInfo" class="hint"></span>
+      <button class="btn btn-xs btn-primary" onclick="mkPrint()" title="Ausschneidebogen mit Schnittlinien drucken (als PDF speichern möglich)">✂️ Ausschneidebogen drucken</button>
+    </div>
+
+    <div class="editor-toolbar tb-toolbar no-print">
+      <strong style="font-size:12px;">🖍️ Tafelbild:</strong>
+      <button class="btn btn-xs" onclick="tbAddNode()">+ Kasten</button>
+      <button id="tbArrowBtn" class="btn btn-xs" onclick="tbStartArrow()" title="Pfeil zwischen zwei Kästen ziehen. Einen Pfeil anklicken, um ihn zu beschriften oder zu löschen.">➜ Pfeil</button>
+      <select id="tbLayoutSelect" class="btn btn-xs" onchange="tbRelayout(this.value); this.value='';" title="Alle Kästen neu anordnen">
+        <option value="">▦ Neu anordnen…</option>
+        <option value="flow">Ablauf (Kette)</option>
+        <option value="center">Mindmap (Mitte)</option>
+        <option value="tree">Hierarchie</option>
+        <option value="columns">Spalten (Vergleich)</option>
+        <option value="cycle">Kreislauf</option>
+      </select>
+      <button id="tbThemeBtn" class="btn btn-xs" onclick="tbToggleTheme()" title="Dunkle Tafel mit Kreidefarben oder helles Blatt">🎨 Tafel: dunkel</button>
+      <button class="btn btn-xs btn-purple" onclick="tbPresent(false)" title="Im Vollbild zeigen, z. B. am Beamer oder Smartboard (Esc beendet)">🖥️ Präsentieren</button>
+      <button class="btn btn-xs" onclick="tbPresent(true)" title="Kasten für Kasten aufdecken: Klick, Leertaste oder Pfeiltaste">▶️ Schritt für Schritt</button>
+      <button class="btn btn-xs" onclick="tbPrint('foil')" title="Ein Tafelbild auf A4 quer, z. B. als PDF für das Smartboard">🖨️ Folie (A4 quer)</button>
+      <button class="btn btn-xs btn-primary" onclick="tbPrint('heft')" title="Hell, zweimal auf einer A4-Seite zum Ausschneiden und Einkleben">✂️ Hefteintrag (2 pro Seite)</button>
+    </div>
+
     <div class="editor-toolbar ws-toolbar no-print">
-      <strong style="font-size:12px;">Editor:</strong>
-      <button class="btn btn-xs" onclick="execEditorCmd('bold')"><b>Fett</b></button>
-      <button class="btn btn-xs" onclick="execEditorCmd('italic')"><i>Kursiv</i></button>
-      <button class="btn btn-xs" onclick="execEditorCmd('underline')"><u>Unterstr.</u></button>
+      <strong class="ws-keep" style="font-size:12px;">Editor:</strong>
+      <button class="btn btn-xs ws-keep" onclick="execEditorCmd('bold')"><b>Fett</b></button>
+      <button class="btn btn-xs ws-keep" onclick="execEditorCmd('italic')"><i>Kursiv</i></button>
+      <button class="btn btn-xs ws-keep" onclick="execEditorCmd('underline')"><u>Unterstr.</u></button>
       <button class="btn btn-xs" onclick="insertWritingLines(3)">+ 3 Schreiblinien</button>
       <button class="btn btn-xs" onclick="insertWritingLines(1)">+ 1 Linie</button>
       <button class="btn btn-xs" onclick="insertGridBox()">+ Karo-Feld</button>
@@ -549,7 +586,7 @@
         <option value="numberline">Zahlenstrahl</option>
         <option value="matching">Verbinden (Zuordnung)</option>
       </select>
-      <select id="wsColorSelect" class="btn btn-xs" onchange="setWorksheetColorMode(this.value)" title="Farbe des Blatts (wird im Browser gemerkt)">
+      <select id="wsColorSelect" class="btn btn-xs ws-keep" onchange="setWorksheetColorMode(this.value)" title="Farbe des Blatts (wird im Browser gemerkt)">
         <option value="subject">🎨 Farbe: je Fach</option>
         <option value="petrol">🎨 Farbe: Petrol für alle</option>
         <option value="bw">🎨 Schwarz-Weiß (Tinte sparen)</option>
@@ -596,7 +633,7 @@
 
     <div class="modal-footer no-print">
       <button class="btn btn-sm" onclick="saveWorksheetToLesson()">💾 An Stunde speichern</button>
-      <button class="btn btn-sm" onclick="createAssessmentFromWorksheet()">📊 Als Notenspalte übernehmen</button>
+      <button class="btn btn-sm mat-hide" onclick="createAssessmentFromWorksheet()">📊 Als Notenspalte übernehmen</button>
       <button class="btn btn-sm" onclick="exportWorksheetDoc()">📝 Word (.doc)</button>
       <button class="btn btn-primary" onclick="printCurrentAiView()">🖨️ Als A4-PDF drucken</button>
     </div>
@@ -936,5 +973,6 @@ grant select, insert, update, delete on table public.notenmanager_data to authen
 <script src="lessonplan.js"></script>
 <script src="quicktest.js"></script>
 <script src="exam.js"></script>
+<script src="materials.js"></script>
 </body>
 </html>

@@ -31,6 +31,8 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   Wird nach `lessonplan.js` geladen.
 - `exam.js` – Klassenarbeiten (Typ `exam`): Optionen, Prompt, AFB, Erwartungshorizont, Prüfliste, Begleitblatt, Korrektur je Aufgabe mit Auswertung und Rückmeldebogen.
   Wird nach `quicktest.js` geladen.
+- `materials.js` – Materialarten Vokabelliste, Merkkarten zum Ausschneiden, Tafelbild (eigene Prompts/Schemas, Darstellung im Editor, Druckbögen).
+  Wird nach `exam.js` geladen.
 - `vendor/` – lokal statt CDN, nachgeladen bei Bedarf: `mapdata.js` (Natural Earth, gemeinfrei,
   vereinfacht), `smiles-drawer.min.js` (MIT, Lizenz daneben).
 
@@ -275,3 +277,24 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   `student.taskPoints[assId]` (Array, null = leer), Summe in `student.grades[assId]`, Note über `parseGradeValue` mit `gradeKey`. Löschen der Spalte räumt
   `taskPoints` mit auf. Reiter Auswertung (`exStats`: Notenspiegel, Schnitt, Lösungsquote je Aufgabe/AFB, Genehmigungshinweis ab `courseExamRules().approval`,
   Druck ohne Namen) und Rückmeldebögen (ein Blatt pro Kind, „klappt gut“ ab 80 %, „üben“ unter 50 % je Aufgabe). Druck per iframe, nichts davon geht an die KI.
+
+## Vokabelliste, Merkkarten, Tafelbild (materials.js)
+
+- Typen `vocab_list`, `rule_card`, `board` (`MAT_TYPES`) im Assistenten; `runAiGeneration` → `runMaterialGeneration`, Prompt über
+  `buildAiPromptPayload` (ohne Punkte/Dauer) + `materialSystemInstruction(type)` + `materialContextLines(type)`, Schemas `AI_VOCAB_SCHEMA`,
+  `AI_CARDS_SCHEMA`, `AI_BOARD_SCHEMA`. Alles liegt in `#printArea` und wird wie ein Arbeitsblatt gespeichert (`generatedMaterials` mit `kind: vocab|cards|board`).
+- Modus: `matSetMode('cards'|'board'|null)` setzt `ws-cards-mode`/`ws-board-mode` am Blatt (Kopf und Namenszeile aus) und `mat-cards`/`mat-board`
+  am Modal (eigene Leiste, Editor-Leiste nur noch `.ws-keep`). `ensureWorksheetDecor` ruft `matSyncMode` → nach jedem Laden erkannt am Inhalt.
+- Vokabelliste: `.ws-vocab-block` mit `table.ws-vocab`, Spalten `word|phon|meaning|example` (+ `write` beim Abdecken), Optionen in `data-phon`,
+  `data-example`, `data-cover` (`meaning`|`word`: abgedeckte Spalten rechts hinter der Knicklinie `.v-fold`), Spaltennamen in `data-l-*`.
+  Immer `vocabRead` → ändern → `vocabRender`. Kurztest-Kontrollliste → „📒 Lernliste daraus“ (`vocabFromQuickTestList`, ohne KI);
+  „✨ Ergänzen“ (`vocabAiComplete`) füllt nur leere Lautschrift-/Beispielfelder; „📝 Test daraus“ (`vocabToTest`) setzt `qtList`.
+  Foto/Kontrollliste des Kurztests gibt es auch bei `vocab_list` und `rule_card` (`MAT_PHOTO_TYPES`, `qtPurposeName`).
+- Merkkarten: `.mk-card` (93 × 136 mm bzw. ½ Seite über `#wsBlocksContainer[data-mk-size]`), `mkFit` verkleinert die Schrift bis 72 %,
+  sonst Warnung `.mk-overflow`. Druck `mkPrint` → `matPrintSheets` (Druckpaket `#lpBundle`), jede Karte `mkCopies()`-mal mit Schnittlinien.
+- Tafelbild: `.tb-wrap > .tb-canvas` (273 × 153,5 mm, 16:9), `tb-dark` (Kreide) oder `tb-light`, Kästen `.tb-node` absolut in %
+  (`data-id`, `data-parent`), Pfeile in `data-edges` am Canvas, gezeichnet von `tbDrawArrows` (SVG, nur `createElementNS`, Bogen um Kästen herum).
+  Erste Anordnung `tbLayout(canvas, layout)` (flow|center|tree|columns|cycle|free) mit Schriftanpassung `--tb-node-scale`; `tbAutoEdges`
+  ergänzt die Pfeile des Layouts. Im Editor skaliert `tbFit` per transform, im Druck 1:1 (Folie, A4 quer über `lp-landscape`) bzw. per `zoom`
+  (Hefteintrag 2 pro Seite; transform rechnet Chrome im Druck falsch). `tbPresent(stepwise)` = Vollbild-Overlay, Schritt für Schritt aufdecken.
+- Word-Export Merkkarten/Tafelbild vorerst als Tabelle (`matExportDoc`).
