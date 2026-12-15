@@ -72,7 +72,7 @@ function normalizeCourseProfile(p) {
     textbook: String(p.textbook || ''),
     gradeKey: String(p.gradeKey || ''),
     gradeKeyCustom: custom,
-    exams: { perTerm: Number(exams.perTerm) || 0, minutes: Number(exams.minutes) || 0 },
+    exams: { perTerm: Number(exams.perTerm) || 0, minutes: Number(exams.minutes) || 0, rules: normalizeExamRules(exams.rules) },
     learning: String(p.learning || ''),
     templateId: typeof p.templateId === 'string' ? p.templateId : '',
     updatedAt: Number(p.updatedAt) || 0
@@ -185,6 +185,7 @@ function courseProfilePromptText(course, type) {
     t += `LEHRPLANBEZUG: Richte Inhalte, Fachbegriffe, Kompetenzen und Anforderungsniveau am Lehrplan für ${where} und an den KMK-Bildungsstandards aus. ` +
       'Du kennst Lehrpläne nur ungefähr: Bei Unsicherheit verlass dich auf die Stundeninhalte, erfinde keine Lehrplan-Details, Seitenzahlen oder Unit-Inhalte des Lehrwerks und nenne Annahmen kurz im Feld "notes".\n';
   }
+  if (type === 'exam') t += erPromptLines(course);
   return t;
 }
 
@@ -343,6 +344,7 @@ function fillCourseProfileForm(p, scale) {
   cpSet('cpExamMinutesInput', p.exams.minutes || '');
   cpSet('cpLearningInput', p.learning);
   cpRenderFsSelect(p.templateId);
+  erRenderCourseForm(p.exams.rules);
   cpUpdateGradeKeyState();
   cpRenderLearningChips();
 }
@@ -455,7 +457,7 @@ function readCourseProfileForm(prev) {
       textbook: cpVal('cpTextbookInput'),
       gradeKey,
       gradeKeyCustom: custom,
-      exams: { perTerm: perTerm > 0 ? Math.min(perTerm, 8) : 0, minutes: minutes > 0 ? Math.min(Math.max(minutes, 10), 400) : 0 },
+      exams: { perTerm: perTerm > 0 ? Math.min(perTerm, 8) : 0, minutes: minutes > 0 ? Math.min(Math.max(minutes, 10), 400) : 0, rules: erCourseFormRules() },
       learning: cpVal('cpLearningInput').slice(0, 1200),
       templateId: cpFsSelected() ? cpFsSelected().id : '',
       updatedAt: Date.now()

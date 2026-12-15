@@ -190,6 +190,10 @@
         <div class="form-group"><label>Anteil schriftlich (%)</label><input type="number" id="cpWrittenShareInput" class="form-control" min="0" max="100" step="5" /></div>
       </div>
       <div id="cpWeightHint" class="hint"></div>
+      <details id="cpExamRulesBox" class="er-box">
+        <summary>📋 Vorgaben für Klassenarbeiten<span id="cpExamRulesSummary"></span></summary>
+        <div id="cpExamRulesBody" oninput="erUpdateCourseSummary(erReadForm(erFormRoot('cp')))"></div>
+      </details>
     </fieldset>
 
     <fieldset class="cp-section">
@@ -895,6 +899,7 @@ grant select, insert, update, delete on table public.notenmanager_data to authen
 <script src="support.js"></script>
 <script src="schoolcal.js"></script>
 <script src="school.js"></script>
+<script src="examrules.js"></script>
 <script src="review.js"></script>
 <script src="app.js"></script>
 <script src="lessonplan.js"></script>

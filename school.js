@@ -48,8 +48,8 @@ function normalizeFsTemplate(t) {
   let gradeKey = typeof QT_SCHEMES !== 'undefined' && QT_SCHEMES[t.gradeKey] ? t.gradeKey : '';
   if (gradeKey === 'custom' && !custom) gradeKey = '';
   const exams = (Array.isArray(t.exams) ? t.exams : [])
-    .map(r => ({ from: fsInt(r && r.from, 1, 13), to: fsInt(r && r.to, 1, 13), perTerm: fsInt(r && r.perTerm, 0, 8), minutes: fsInt(r && r.minutes, 0, 400) }))
-    .filter(r => r.from && r.to && r.from <= r.to && (r.perTerm || r.minutes))
+    .map(r => ({ from: fsInt(r && r.from, 1, 13), to: fsInt(r && r.to, 1, 13), perTerm: fsInt(r && r.perTerm, 0, 8), minutes: fsInt(r && r.minutes, 0, 400), rules: normalizeExamRules(r && r.rules) }))
+    .filter(r => r.from && r.to && r.from <= r.to && (r.perTerm || r.minutes || erHasContent(r.rules)))
     .sort((a, b) => a.from - b.from)
     .slice(0, 13);
   const share = t.writtenShare === null || t.writtenShare === undefined || t.writtenShare === '' ? NaN : Number(t.writtenShare);
@@ -110,7 +110,7 @@ function fsGradeKeyText(t) {
 function fsExamsText(t) {
   return t.exams.map(r => {
     const jg = r.from === r.to ? `Jg. ${r.from}` : `Jg. ${r.from}–${r.to}`;
-    return `${jg}: ${[r.perTerm ? `${r.perTerm} pro Hj.` : '', r.minutes ? `${r.minutes} Min.` : ''].filter(Boolean).join(', ')}`;
+    return `${jg}: ${[r.perTerm ? `${r.perTerm} pro Hj.` : '', r.minutes ? `${r.minutes} Min.` : '', erHasContent(r.rules) ? '📋 Vorgaben' : ''].filter(Boolean).join(', ')}`;
   }).join(' · ');
 }
 
@@ -126,7 +126,7 @@ function fsApplyToCourse(course, t) {
     p.gradeKeyCustom = t.gradeKey === 'custom' ? t.gradeKeyCustom.slice() : p.gradeKeyCustom;
   }
   const row = fsExamRow(t, p.grade);
-  if (row) p.exams = { perTerm: row.perTerm || p.exams.perTerm, minutes: row.minutes || p.exams.minutes };
+  if (row) p.exams = { perTerm: row.perTerm || p.exams.perTerm, minutes: row.minutes || p.exams.minutes, rules: erHasContent(row.rules) ? normalizeExamRules(row.rules) : p.exams.rules };
   course.profile = p;
   if (t.writtenShare !== null) {
     const pair = cpWrittenCategories(course);
@@ -272,12 +272,14 @@ function setSchoolBrandMode(v) {
 /* ---------- Dialog „Schule & Fachschaft“ ---------- */
 
 let fsDraft = null;          // Vorlage in Bearbeitung (Kopie) oder null = Liste
+let fsRulesOpen = null;      // Zeile, deren Klassenarbeitsvorgaben aufgeklappt sind
 let fsDraftCourses = null;   // Set der Kurs-IDs, die verknüpft sein sollen
 let fsOpenedFromCourse = false;
 
 function openSchoolModal(fromCourse) {
   fsOpenedFromCourse = fromCourse === 'fromCourse';
   fsDraft = null;
+  fsRulesOpen = null;
   renderSchoolModal();
   openModal('schoolModal');
   document.querySelector('#schoolModal .modal').scrollTop = 0;
@@ -286,6 +288,7 @@ function openSchoolModal(fromCourse) {
 function closeSchoolModal() {
   if (fsDraft && !confirm('Die Vorlage ist noch nicht gespeichert. Trotzdem schließen?')) return;
   fsDraft = null;
+  fsRulesOpen = null;
   closeModal('schoolModal');
   if (fsOpenedFromCourse && document.getElementById('courseModal')?.classList.contains('open')) {
     const sel = document.getElementById('cpFsSelect');
@@ -373,6 +376,7 @@ function newFsTemplate() {
     exams: g && (p.exams.perTerm || p.exams.minutes) ? [{ from: g, to: g, ...p.exams }] : [],
     writtenShare: sum ? Math.round((Number(pair.w.weight) || 0) / sum * 100) : null
   });
+  fsRulesOpen = null;
   fsDraftCourses = new Set(p.subject ? state.courses.filter(c => !fsCourseTemplate(c) && fsSubjectMatches(fsDraft, courseProfile(c).subject)).map(c => c.id) : []);
   renderFsSection();
 }
@@ -382,6 +386,7 @@ function editFsTemplate(id, suggest) {
   const t = fsTemplate(id);
   if (!t) return;
   fsDraft = normalizeFsTemplate(JSON.parse(JSON.stringify(t)));
+  fsRulesOpen = null;
   fsDraftCourses = new Set(fsLinkedCourses(id).map(c => c.id));
   if (suggest) state.courses.filter(c => !fsCourseTemplate(c) && fsSubjectMatches(t, courseProfile(c).subject)).forEach(c => fsDraftCourses.add(c.id));
   renderFsSection();
@@ -389,19 +394,21 @@ function editFsTemplate(id, suggest) {
 
 function cancelFsEdit() {
   fsDraft = null;
+  fsRulesOpen = null;
   renderFsSection();
 }
 
 function renderFsEditor(box) {
   const t = fsDraft;
   const keyOpts = Object.keys(QT_SCHEMES).map(k => `<option value="${k}" ${k === t.gradeKey ? 'selected' : ''}>${escapeHtml(QT_SCHEMES[k].label)}</option>`).join('');
-  const rows = t.exams.map((r, i) => `<tr>
+  const rows = t.exams.map((r, i) => `<tr data-fs-row="${i}">
       <td><input type="number" class="form-control" min="1" max="13" value="${r.from || ''}" data-fs-exam="${i}" data-k="from" /></td>
       <td><input type="number" class="form-control" min="1" max="13" value="${r.to || ''}" data-fs-exam="${i}" data-k="to" /></td>
       <td><input type="number" class="form-control" min="0" max="8" value="${r.perTerm || ''}" data-fs-exam="${i}" data-k="perTerm" /></td>
       <td><input type="number" class="form-control" min="0" max="400" step="5" value="${r.minutes || ''}" data-fs-exam="${i}" data-k="minutes" /></td>
-      <td><button type="button" class="icon-btn" onclick="removeFsExamRow(${i})" title="Zeile löschen">✕</button></td>
-    </tr>`).join('');
+      <td class="fs-row-btns"><button type="button" class="btn btn-xs ${fsRulesOpen === i ? 'btn-primary' : ''}" onclick="toggleFsRules(${i})" title="Vorgaben für diese Jahrgänge: Aufgaben, Anforderungsbereiche, Pflichtteile, Hilfsmittel">📋${erHasContent(r.rules) ? ' ✓' : ''}</button>
+        <button type="button" class="icon-btn" onclick="removeFsExamRow(${i})" title="Zeile löschen">✕</button></td>
+    </tr>${fsRulesOpen === i ? `<tr class="fs-rules-row"><td colspan="5">${erFormHtml(r.rules, 'fs-' + i, { grade: r.from })}</td></tr>` : ''}`).join('');
   const courses = state.courses.map(c => {
     const other = fsCourseTemplate(c);
     const p = courseProfile(c);
@@ -463,6 +470,10 @@ function fsSyncDraft() {
     const row = fsDraft.exams[Number(inp.dataset.fsExam)];
     if (row) row[inp.dataset.k] = parseInt(inp.value, 10) || 0;
   });
+  if (fsRulesOpen !== null && fsDraft.exams[fsRulesOpen]) {
+    const rules = erReadForm(erFormRoot('fs-' + fsRulesOpen));
+    if (rules) fsDraft.exams[fsRulesOpen].rules = rules;
+  }
   document.querySelectorAll('#fsSection [data-fs-course]').forEach(cb => {
     if (cb.checked) fsDraftCourses.add(cb.dataset.fsCourse); else fsDraftCourses.delete(cb.dataset.fsCourse);
   });
@@ -476,8 +487,16 @@ function addFsExamRow() {
   renderFsSection();
 }
 
+/* Vorgaben einer Zeile auf- und zuklappen (immer nur eine offen) */
+function toggleFsRules(i) {
+  fsSyncDraft();
+  fsRulesOpen = fsRulesOpen === i ? null : i;
+  renderFsSection();
+}
+
 function removeFsExamRow(i) {
   fsSyncDraft();
+  fsRulesOpen = null;
   fsDraft.exams.splice(i, 1);
   renderFsSection();
 }
@@ -503,6 +522,7 @@ function saveFsTemplate() {
     else if (linked) fsUnlinkCourse(c);
   });
   fsDraft = null;
+  fsRulesOpen = null;
   commitChange(true);
   renderAll();
   renderFsSection();
@@ -656,6 +676,7 @@ function cpFsApplyToForm() {
     hint.innerHTML = match ? `Für ${escapeHtml(cpVal('cpSubjectInput'))} gibt es die Vorlage „${escapeHtml(fsTemplateTitle(match))}“. <a href="#" onclick="cpFsLink('${match.id}'); return false;">Verknüpfen</a>` : '';
     hint.style.display = match ? 'block' : 'none';
   }
+  erRenderCourseForm();
 }
 
 function cpFsMatchForSubject() {
