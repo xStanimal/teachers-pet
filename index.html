@@ -95,6 +95,7 @@
     <div class="flex-between" style="padding:10px 14px; background:var(--surface-alt); border-bottom:1px solid var(--border);">
       <div style="display:flex; gap:7px; flex-wrap:wrap;">
         <button class="btn btn-sm" onclick="openAddStudentsModal()">+ Schüler hinzufügen</button>
+        <button class="btn btn-sm" onclick="openSupportOverview()" title="Nachteilsausgleich, LRS, Förderbedarf: bleibt nur auf diesem Gerät">🧩 Förderhinweise</button>
         <button class="btn btn-sm" onclick="exportCourseCSV()">📄 CSV-Export</button>
       </div>
       <span class="hint" style="margin:0;">Tipp: Klicke auf ✏️ in einer Spalte, um z. B. Vokabeltests innerhalb von „Mündlich“ geringer zu gewichten.</span>
@@ -253,10 +254,13 @@
 </div>
 
 <div class="modal-backdrop" id="editStudentModal">
-  <div class="modal">
+  <div class="modal modal-student">
     <div class="modal-header"><h2>Schüler bearbeiten</h2><button class="icon-btn" onclick="closeModal('editStudentModal')">✕</button></div>
-    <div class="form-group"><label>Name</label><input type="text" id="editStudentNameInput" class="form-control" /></div>
-    <div class="form-group"><label>Stammklasse</label><input type="text" id="editStudentSubClassInput" class="form-control" /></div>
+    <div class="form-row">
+      <div class="form-group"><label>Name</label><input type="text" id="editStudentNameInput" class="form-control" /></div>
+      <div class="form-group"><label>Stammklasse</label><input type="text" id="editStudentSubClassInput" class="form-control" /></div>
+    </div>
+    <div id="spStudentForm"></div>
     <div class="modal-footer">
       <button class="btn btn-danger" style="margin-right:auto;" onclick="deleteEditingStudent()">Entfernen</button>
       <button class="btn" onclick="closeModal('editStudentModal')">Abbrechen</button>
@@ -486,7 +490,7 @@
       <span id="qtTabs" class="qt-tabs"></span>
       <button id="qtAddBBtn" class="btn btn-xs" onclick="createQuickTestVariant('B')" title="Gleiche Aufgaben mit anderen Wörtern, Zahlen oder anderer Reihenfolge gegen Abschreiben">👥 + Gruppe B</button>
       <button id="qtAddRetakeBtn" class="btn btn-xs" onclick="createQuickTestVariant('N')" title="Neue Items für Schülerinnen und Schüler, die gefehlt haben">🔁 + Nachschreibe-Version</button>
-      <button class="btn btn-xs" onclick="createQuickTestNta()" title="Kopie der aktuellen Version mit größerer Schrift und mehr Platz, Aufgaben lassen sich streichen">♿ + Nachteilsausgleich</button>
+      <button class="btn btn-xs" onclick="createQuickTestNta()" title="Kopie der aktuellen Version mit größerer Schrift und mehr Platz, Aufgaben lassen sich streichen. Fassungen nach den Förderhinweisen der Klasse legt die App selbst an.">♿ + Nachteilsausgleich</button>
       <select id="qtSchemeSelect" class="btn btn-xs" onchange="setQuickTestScheme(this.value)" title="Notenschlüssel (steht auf dem Lösungsblatt)">
         <option value="linear50">📊 Schlüssel: 50 % = 4 (linear)</option>
         <option value="ihk">📊 Schlüssel: IHK</option>
@@ -495,6 +499,7 @@
         <option value="custom">📊 Schlüssel: eigene Grenzen…</option>
       </select>
     </div>
+    <div id="qtSupportInfo" class="qt-support-info no-print" style="display:none;"></div>
 
     <div class="editor-toolbar ws-toolbar no-print">
       <strong style="font-size:12px;">Editor:</strong>
@@ -759,6 +764,20 @@ grant select, insert, update, delete on table public.notenmanager_data to authen
   </div>
 </div>
 
+<div class="modal-backdrop" id="supportModal">
+  <div class="modal modal-support">
+    <div class="modal-header"><h2 id="supportTitle">🧩 Förderhinweise</h2><button class="icon-btn" onclick="closeModal('supportModal')">✕</button></div>
+    <p class="sp-lock-line">🔒 Förderhinweise bleiben nur auf diesem Gerät. Sie gehen nie an die KI und nicht in den Cloud-Sync. Auf ein anderes Gerät nimmst du sie mit dem JSON-Backup mit.</p>
+    <div id="supportSummary" class="sp-summary"></div>
+    <label class="sp-show-all"><input type="checkbox" id="supportShowAll" onchange="toggleSupportOverviewAll(this.checked)" /> Alle Schülerinnen und Schüler zeigen</label>
+    <div id="supportOverviewBody" class="sp-overview"></div>
+    <div class="modal-footer">
+      <span class="hint" style="margin-right:auto;">Beim Kurztest legt die App die Fassungen automatisch an (Reiter über dem Blatt).</span>
+      <button class="btn btn-primary" onclick="closeModal('supportModal')">Fertig</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-backdrop" id="privacyModal">
   <div class="modal privacy-modal">
     <div class="modal-header"><h2>🛡️ Datenschutz in Teacher’s Pet</h2><button class="icon-btn" onclick="closeModal('privacyModal')">✕</button></div>
@@ -768,6 +787,7 @@ grant select, insert, update, delete on table public.notenmanager_data to authen
         <h3>💻 Bleibt nur auf deinem Gerät</h3>
         <ul>
           <li>Schülerlisten, Noten, Mitarbeit und Notizen zu einzelnen Kindern</li>
+          <li>Förderhinweise und Nachteilsausgleiche: nur auf diesem Gerät, auch nicht im Cloud-Sync</li>
           <li>Deine KI-Schlüssel und Einstellungen</li>
         </ul>
       </section>
@@ -790,7 +810,7 @@ grant select, insert, update, delete on table public.notenmanager_data to authen
       <section>
         <h3>🚫 Geht nie an die KI</h3>
         <ul>
-          <li>Noten, Schülerlisten und Mitarbeit</li>
+          <li>Noten, Schülerlisten, Mitarbeit und Förderhinweise</li>
           <li>Schülernamen: Stehen sie in Notizen oder Aufträgen, ersetzt die App sie vor dem Senden durch Kürzel wie [S1] und setzt sie in der Antwort nur bei dir wieder ein. Erkannt werden Vor- und Nachnamen aus deinen Schülerlisten.</li>
         </ul>
       </section>
@@ -816,6 +836,7 @@ grant select, insert, update, delete on table public.notenmanager_data to authen
 <script src="privacy.js"></script>
 <script src="classprofile.js"></script>
 <script src="curriculum.js"></script>
+<script src="support.js"></script>
 <script src="app.js"></script>
 <script src="lessonplan.js"></script>
 <script src="quicktest.js"></script>
