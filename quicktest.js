@@ -826,7 +826,7 @@ function quickTestBlocksSummary(html) {
     const title = head?.querySelector('strong')?.textContent || '';
     const pts = parseFloat((head?.querySelector('.ws-points-tag')?.textContent || '').replace(',', '.')) || 0;
     const body = b.querySelector('.ws-block-body').cloneNode(true);
-    body.querySelectorAll('.ws-task-head, figure, .no-print').forEach(el => el.remove());
+    body.querySelectorAll('.ws-task-head, figure, .no-print, p.ws-ex-hidden, li.ws-ex-hidden, div.ws-ex-hidden, tr.ws-ex-hidden').forEach(el => el.remove());
     const fig = b.querySelector('figure.ws-figure');
     let figure = null;
     try { figure = fig ? JSON.parse(fig.dataset.figure || 'null') : null; } catch (e) { figure = null; }

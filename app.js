@@ -3447,6 +3447,7 @@ function ensureWorksheetDecor() {
     head.appendChild(brand);
   }
   wsApplyBrand(sheet);   // Schulname/-logo statt Teacher’s Pet (school.js)
+  refreshExampleButtons();
   // ältere Blätter: Unterstriche hinter „Name:“ durch die gestaltete Linie ersetzen
   sheet.querySelectorAll('.a4-meta-grid > div').forEach(div => {
     const first = div.firstElementChild;
@@ -3672,7 +3673,130 @@ function addWorksheetBlock(label = 'Neue Aufgabe', innerHtml = '<p>Aufgabenstell
   }
   // vor Selbstcheck und Lob-Fuchs einfügen, damit diese am Ende bleiben
   const closing = container.querySelector('.ws-selfcheck, .ws-block.ws-deco');
-  container.insertBefore(block, closing);
+  container.insertBefore(block, closing);  refreshExampleButtons();
+}
+
+/* ---------- Vorgelöste Beispiele per Klick entfernen und zurückholen (alle Materialarten) ----------
+   Entfernen löscht nichts: Das Original steht in data-ex-cls/data-ex-html am Element und kommt mit dem Blatt
+   in den Speicher. Lücken bleiben als leere Lücke stehen, ☒ wird zu ☐, Beispielsätze werden ausgeblendet
+   (Druck, Seitenschätzung und Word-Export ohne sie). Bei Zuordnungen (Grafik „matching“) entfällt die
+   eingezeichnete Verbindung. */
+
+const WS_EX_BLOCK_TAGS = ['P', 'LI', 'DIV', 'TR', 'UL', 'OL', 'TABLE'];
+
+function wsExampleFigure(block) {
+  const el = block.querySelector('.ws-block-body figure.ws-figure');
+  if (!el) return null;
+  const fig = readFigureData(el);
+  if (!fig || fig.kind !== 'matching' || !fig.spec || !Array.isArray(fig.spec.pairs) || fig.spec.pairs.length < 2) return null;
+  return { el, fig };
+}
+
+/* 'on' = Beispiel sichtbar, 'off' = entfernt, null = Aufgabe hat keins */
+function wsBlockExampleState(block) {
+  const body = block.querySelector('.ws-block-body');
+  if (!body) return null;
+  const mf = wsExampleFigure(block);
+  if (body.querySelector('.ws-ex') || (mf && mf.fig.spec.example !== false && !mf.fig.exHidden)) return 'on';
+  if (body.querySelector('.ws-ex-hidden') || (mf && mf.fig.exHidden)) return 'off';
+  return null;
+}
+
+function wsHideExampleEl(el) {
+  el.dataset.exCls = el.className;
+  el.dataset.exHtml = el.innerHTML;
+  const text = el.textContent.trim();
+  if (WS_EX_BLOCK_TAGS.includes(el.tagName)) {
+    el.className = 'ws-ex-hidden';
+  } else if (el.tagName === 'TD' || el.tagName === 'TH') {
+    el.className = 'ws-ex-hidden';
+    el.innerHTML = '';
+  } else if (/^[☒☑✓✔✗✘xX]$/.test(text)) {
+    el.className = 'ws-ex-hidden';
+    el.textContent = '☐';
+  } else {
+    const long = el.classList.contains('blank-long') || text.length > 14;
+    el.className = `blank-inline${long ? ' blank-long' : ''} ws-ex-hidden`;
+    el.innerHTML = '';
+  }
+}
+
+function wsShowExampleEl(el) {
+  if (el.dataset.exCls === undefined) { el.classList.remove('ws-ex-hidden'); return; }
+  el.className = el.dataset.exCls;
+  el.innerHTML = el.dataset.exHtml || '';
+  delete el.dataset.exCls;
+  delete el.dataset.exHtml;
+}
+
+function setBlockExample(block, on) {
+  const body = block.querySelector('.ws-block-body');
+  if (!body) return;
+  if (on) {
+    body.querySelectorAll('.ws-ex-hidden').forEach(wsShowExampleEl);
+  } else {
+    // nur äußerste Beispiele (ein Beispielsatz kann selbst eine ausgefüllte Lücke enthalten)
+    Array.from(body.querySelectorAll('.ws-ex')).filter(el => !el.parentElement.closest('.ws-ex')).forEach(wsHideExampleEl);
+  }
+  const mf = wsExampleFigure(block);
+  if (mf && (on ? mf.fig.exHidden : mf.fig.spec.example !== false)) {
+    if (on) { mf.fig.spec.example = true; delete mf.fig.exHidden; }
+    else { mf.fig.spec.example = false; mf.fig.exHidden = true; }
+    mf.el.dataset.figure = JSON.stringify(mf.fig);
+    renderFigureInto(mf.el);
+  }
+}
+
+function toggleBlockExample(btn) {
+  const block = btn.closest('.ws-block');
+  const st = wsBlockExampleState(block);
+  if (!st) return;
+  setBlockExample(block, st === 'off');
+  refreshExampleButtons();
+}
+
+/* Alle Aufgaben auf einmal: Sind noch Beispiele zu sehen, werden alle entfernt, sonst alle zurückgeholt */
+function toggleAllExamples() {
+  const blocks = Array.from(document.querySelectorAll('#wsBlocksContainer .ws-block'));
+  const states = blocks.map(wsBlockExampleState);
+  if (!states.some(Boolean)) return showToast('Dieses Blatt hat keine vorgelösten Beispiele.');
+  const anyOn = states.includes('on');
+  blocks.forEach((b, i) => { if (states[i]) setBlockExample(b, !anyOn); });
+  refreshExampleButtons();
+  showToast(anyOn
+    ? 'Alle vorgelösten Beispiele entfernt. Die Lücken bleiben leer stehen. Punkte bitte ggf. anpassen.'
+    : 'Alle vorgelösten Beispiele sind wieder da.');
+}
+
+/* Knopf „− Beispiel“ / „+ Beispiel“ an jeder Aufgabe mit Beispiel (auch bei älteren gespeicherten Blättern) */
+function refreshExampleButtons() {
+  let anyOn = false, any = false;
+  document.querySelectorAll('#wsBlocksContainer .ws-block').forEach(block => {
+    const bar = block.querySelector('.ws-block-controls > div');
+    if (!bar) return;
+    const st = wsBlockExampleState(block);
+    let btn = bar.querySelector('.ws-ex-toggle');
+    if (!st) { if (btn) btn.remove(); return; }
+    any = true;
+    if (st === 'on') anyOn = true;
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn-xs ws-ex-toggle';
+      btn.setAttribute('onclick', 'toggleBlockExample(this)');
+      bar.insertBefore(btn, bar.firstChild);
+    }
+    btn.textContent = st === 'on' ? '− Beispiel' : '+ Beispiel';
+    btn.title = st === 'on'
+      ? 'Vorgelöstes Beispiel entfernen (Lücke bleibt leer, lässt sich zurückholen)'
+      : 'Vorgelöstes Beispiel wieder einfügen';
+    btn.classList.toggle('ws-ex-off', st === 'off');
+  });
+  const all = document.getElementById('wsAllExamplesBtn');
+  if (all) {
+    all.style.display = any ? '' : 'none';
+    all.textContent = anyOn ? '💡 Alle Beispiele entfernen' : '💡 Alle Beispiele zurück';
+  }
 }
 
 /* Beispieldaten für eine von Hand eingefügte Grafik; anpassen über „Bearbeiten" */
@@ -3918,6 +4042,7 @@ function downloadWorksheetDoc(title, content, withPoints, withSolutions, extraCs
   tpl.content.querySelectorAll('.no-print, .ws-block-controls').forEach(el => el.remove());
   if (!showSelfCheck) tpl.content.querySelectorAll('.ws-selfcheck').forEach(el => el.remove());
   wsSchoolLogoForDoc(tpl.content);
+  tpl.content.querySelectorAll('p.ws-ex-hidden, li.ws-ex-hidden, div.ws-ex-hidden, tr.ws-ex-hidden, ul.ws-ex-hidden, ol.ws-ex-hidden, table.ws-ex-hidden').forEach(el => el.remove());   // entfernte Beispielsätze
   // Bilder (Logo, Fuchs) mit voller Adresse, damit Word sie findet
   tpl.content.querySelectorAll('img[src]').forEach(img => {
     if (img.dataset.keepSize) return;   // Schullogo: eingebettet, Größe passt schon
