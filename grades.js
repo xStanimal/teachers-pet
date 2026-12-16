@@ -196,6 +196,13 @@ function renderGrades() {
     });
   });
 
+  // „Mitarbeit (aus den Stunden)“ lässt sich zu allen einzelnen Stunden ausklappen (courses.js)
+  const oralLes = csOralColLessons(course);
+  const isOralAuto = ass => ass.auto === 'lessons';
+  const oralHeads = () => oralLes.map(l => `<th class="cs-gt-les${l.partToGrades ? '' : ' cs-om-off'}" title="${escapeHtml((l.topic || 'ohne Thema') + (l.partToGrades ? '' : ' · zählt nicht in die Note'))}">
+      <div style="font-weight:700;">${formatGermanDate(l.date).slice(0, 6)}</div><div class="cs-gt-topic">${escapeHtml(l.topic || '–')}</div></th>`).join('');
+  const oralCells = stu => oralLes.map(l => { const c = csOralCell(l, stu.id); return `<td class="cs-gt-les${l.partToGrades ? '' : ' cs-om-off'}"${c.title ? ` title="${escapeHtml(c.title)}"` : ''}>${c.html}</td>`; }).join('');
+
   document.getElementById('gradeTableHead').innerHTML = `
     <tr>
       <th class="sticky-col">Name ${subClasses.length ? '(Stammklasse)' : ''}</th>
@@ -209,7 +216,8 @@ function renderGrades() {
             <button class="icon-btn" title="Bearbeiten" onclick="openAssessmentModal('${ass.id}')">✏️</button>
             ${Array.isArray(ass.tasks) && ass.tasks.length ? `<button class="icon-btn" title="Korrektur je Aufgabe, Auswertung und Rückmeldebögen" onclick="openExamCorrection('${course.id}', '${ass.id}')">✍️</button>` : ''}
           </div>
-        </th>
+          ${isOralAuto(ass) ? `<button class="cs-gt-toggle" onclick="csToggleOralCols()" aria-expanded="${csOralColsOpen}">${csOralColsOpen ? '◂ Stunden zu' : 'Alle Stunden ▸'}</button>` : ''}
+        </th>${isOralAuto(ass) ? oralHeads() : ''}
       `).join('')}
       ${course.categories.map(cat => `
         <th class="cat-avg-col">
@@ -223,7 +231,7 @@ function renderGrades() {
 
   const tbody = document.getElementById('gradeTableBody');
   if (visibleStudents.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="${orderedAssessments.length + course.categories.length + 2}" style="padding:24px; color:var(--muted);">Keine Einträge vorhanden.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="${orderedAssessments.length + oralLes.length + course.categories.length + 2}" style="padding:24px; color:var(--muted);">Keine Einträge vorhanden.</td></tr>`;
   } else {
     tbody.innerHTML = visibleStudents.map(stu => {
       const res = computeStudentResults(course, stu);
@@ -248,7 +256,7 @@ function renderGrades() {
                 <input type="text" class="grade-input" value="${escapeHtml(rawVal)}" placeholder="${ass.mode === 'points' ? 'Pkt' : '–'}"
                   oninput="handleGradeInput('${stu.id}', '${ass.id}', this.value)" onchange="renderGrades()" />
                 <span id="hint_${stu.id}_${ass.id}">${computedHint}</span>
-              </td>
+              </td>${isOralAuto(ass) ? oralCells(stu) : ''}
             `;
           }).join('')}
           ${course.categories.map(cat => {
@@ -267,7 +275,7 @@ function renderGrades() {
       ${orderedAssessments.map(ass => {
         const vals = visibleStudents.map(s => parseGradeValue(s.grades[ass.id], course.scale, ass)).filter(v => v !== null);
         const avg = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
-        return `<td>${formatGrade(avg, course.scale)}</td>`;
+        return `<td>${formatGrade(avg, course.scale)}</td>${isOralAuto(ass) ? oralLes.map(() => '<td class="cs-gt-les"></td>').join('') : ''}`;
       }).join('')}
       ${course.categories.map(cat => {
         const vals = visibleStudents.map(s => computeStudentResults(course, s).catAverages[cat.id]).filter(v => v !== null);
@@ -320,6 +328,7 @@ function switchCourse(courseId) {
   state.subClassFilter = 'ALL';
   saveLocalOnly();
   renderGrades();
+  if (typeof renderCourses === 'function') renderCourses();
 }
 
 /* Kurs anlegen/bearbeiten mit Klassenprofil: openCourseModal, saveCourse in classprofile.js */

@@ -46,7 +46,7 @@
 <nav id="appNav" class="tp-nav no-print" aria-label="Hauptbereiche">
   <img class="tp-nav-logo" src="icons/logo-head.png" alt="Teacher’s Pet" width="52" height="52" />
   <button id="navToday" class="tp-nav-btn active" data-nav="today" onclick="switchMainTab('today')" aria-current="page"><span class="tp-nav-ic"><svg class="tp-ic"><use href="#i-home"/></svg></span><span class="tp-nav-l">Heute</span></button>
-  <button id="tabBtnGrades" class="tp-nav-btn" data-nav="grades" onclick="switchMainTab('grades')"><span class="tp-nav-ic"><svg class="tp-ic"><use href="#i-users"/></svg></span><span class="tp-nav-l">Kurse</span></button>
+  <button id="tabBtnGrades" class="tp-nav-btn" data-nav="grades" onclick="csOpenHome()"><span class="tp-nav-ic"><svg class="tp-ic"><use href="#i-users"/></svg></span><span class="tp-nav-l">Kurse</span></button>
   <button id="tabBtnPlanner" class="tp-nav-btn" data-nav="planner" onclick="switchMainTab('planner')"><span class="tp-nav-ic"><svg class="tp-ic"><use href="#i-file"/></svg></span><span class="tp-nav-l">Material</span></button>
   <button id="navMore" class="tp-nav-btn" data-nav="more" onclick="switchMainTab('more')"><span class="tp-nav-ic"><svg class="tp-ic"><use href="#i-grid"/></svg></span><span class="tp-nav-l">Mehr</span></button>
   <button class="tp-nav-note" onclick="openQuickNote()" aria-label="Notiz"><svg class="tp-ic"><use href="#i-mic"/></svg></button>
@@ -120,7 +120,18 @@
 </div>
 
 <!-- ==================== ANSICHT 1: NOTENRECHNER ==================== -->
-<div id="gradesView" class="container" style="display:none;">
+<div id="gradesView" style="display:none;">
+<!-- Kursübersicht bzw. Kursseite (courses.js) -->
+<main id="csRoot" class="tp-page cs-page no-print"></main>
+<div id="csSheetBackdrop" class="cs-sheet-backdrop no-print" onclick="csCloseSheet()"></div>
+<aside id="csSheet" class="cs-sheet no-print" aria-label="Details"></aside>
+
+<!-- Volle Notentabelle (bisheriger Notenrechner, grades.js) -->
+<div id="csTableView" class="container" style="display:none;">
+  <div class="cs-tablebar no-print">
+    <button class="tp-btn tp-btn-plain tp-btn-small" onclick="csBackFromTable()"><svg class="tp-ic ck-flip"><use href="#i-next"/></svg> Zur Kursseite</button>
+    <b id="csTableTitle"></b>
+  </div>
   <div class="card flex-between">
     <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
       <select id="courseSelect" class="course-select" onchange="switchCourse(this.value)"></select>
@@ -178,6 +189,7 @@
       </table>
     </div>
   </div>
+</div>
 </div>
 
 <!-- ==================== ANSICHT 2: WOCHEN- & KI-PLANER ==================== -->
@@ -1121,6 +1133,7 @@ grant select, insert, update, delete on table public.notenmanager_data to authen
 <script src="review.js"></script>
 <script src="today.js"></script>
 <script src="cockpit.js"></script>
+<script src="courses.js"></script>
 <script src="app.js"></script>
 <script src="grades.js"></script>
 <script src="planner.js"></script>

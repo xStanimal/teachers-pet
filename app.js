@@ -1189,7 +1189,7 @@ function retryLocalSave() {
 function switchMainTab(tab) {
   tdApplyView(tab);
   if (tab === 'planner') renderPlanner();
-  else if (tab === 'grades') renderGrades();
+  else if (tab === 'grades') { renderGrades(); renderCourses(); }
   else if (tab === 'more') renderMoreView();
   else if (tab === 'lesson') renderCockpit();
   else renderToday();
@@ -1220,6 +1220,7 @@ function getCourseColor(courseId) {
 
 function renderAll() {
   renderGrades();
+  renderCourses();       // Kursübersicht/Kursseite (courses.js)
   renderPlanner();
   renderToday();
   renderMoreView();

@@ -748,6 +748,7 @@ function tdApplyView(tab) {
     });
   });
   if (tab !== 'lesson' && typeof ckStopDictation === 'function') ckStopDictation();
+  if (tab !== 'grades' && typeof csCloseSheet === 'function') csCloseSheet();
   if (tab === 'today') tdSetTop(tdDateLong(toISODate(tdNowDate())), tdGreeting());
   else tdSetTop('', TD_VIEWS[tab].title);
   document.body.dataset.view = tab;
