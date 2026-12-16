@@ -112,7 +112,8 @@ function renderGrades() {
   renderCourseProfileBanner(course);
 
   const privBtn = document.getElementById('privacyToggleBtn');
-  privBtn.textContent = state.privacyMode ? '🙈 Blickschutz: An' : '👁️ Blickschutz: Aus';
+  privBtn.innerHTML = state.privacyMode ? '🙈<span class="tp-hide-sm"> Blickschutz: An</span>' : '👁️<span class="tp-hide-sm"> Blickschutz: Aus</span>';
+  privBtn.setAttribute('aria-pressed', state.privacyMode ? 'true' : 'false');
   privBtn.className = state.privacyMode ? 'btn btn-sm btn-active-privacy' : 'btn btn-sm';
 
   const select = document.getElementById('courseSelect');

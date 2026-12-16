@@ -465,6 +465,7 @@ function setSyncPill(mode, text) {
   const label = document.getElementById('syncStatusText');
   pill.className = 'save-status ' + (mode || '');
   label.textContent = text;
+  pill.title = text + ' – klicken für sofortigen Cloud-Abgleich';
 }
 
 function showCloudError(msg) {
@@ -1184,13 +1185,14 @@ function retryLocalSave() {
 /* =========================================================
    TAB NAVIGATION & BLICKSCHUTZ
    ========================================================= */
+/* Hauptbereiche: today (Heute), grades (Kurse), planner (Woche & Material), more (Mehr); Navigation in today.js */
 function switchMainTab(tab) {
-  document.getElementById('gradesView').style.display = tab === 'grades' ? 'block' : 'none';
-  document.getElementById('plannerView').style.display = tab === 'planner' ? 'block' : 'none';
-  document.getElementById('tabBtnGrades').classList.toggle('active', tab === 'grades');
-  document.getElementById('tabBtnPlanner').classList.toggle('active', tab === 'planner');
+  tdApplyView(tab);
   if (tab === 'planner') renderPlanner();
-  else renderGrades();
+  else if (tab === 'grades') renderGrades();
+  else if (tab === 'more') renderMoreView();
+  else renderToday();
+  window.scrollTo(0, 0);
 }
 
 function formatDisplayName(fullName) {
@@ -1218,6 +1220,8 @@ function getCourseColor(courseId) {
 function renderAll() {
   renderGrades();
   renderPlanner();
+  renderToday();
+  renderMoreView();
   applySchoolBranding();
   if (typeof renderDraftIndicators === 'function') renderDraftIndicators();   // drafts.js
 }

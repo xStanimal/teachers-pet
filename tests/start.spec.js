@@ -30,14 +30,21 @@ test('jeder Dialog lässt sich öffnen und schließen', async ({ context, page }
   expect(errors).toEqual([]);
 });
 
-test('beide Hauptbereiche zeichnen sich ohne Fehler', async ({ context, page }) => {
+test('alle Hauptbereiche zeichnen sich ohne Fehler', async ({ context, page }) => {
   await serveApp(context);
   await seedStorage(context, { [KEYS.state]: sampleState() });
   const errors = await openApp(page);
+  await expect(page.locator('#navToday')).toHaveClass(/active/);
+  await expect(page.locator('#todayView')).toBeVisible();
+  await page.click('#tabBtnGrades');
+  await expect(page.locator('#tabBtnGrades')).toHaveClass(/active/);
   await expect(page.getByText('Zebrowski, Quirinus').first()).toBeVisible();
   await page.click('#tabBtnPlanner');
   await expect(page.locator('#tabBtnPlanner')).toHaveClass(/active/);
-  await page.click('#tabBtnGrades');
-  await expect(page.locator('#tabBtnGrades')).toHaveClass(/active/);
+  await expect(page.locator('#weekGrid')).toBeVisible();
+  await page.click('#navMore');
+  await expect(page.locator('#moreView')).toBeVisible();
+  await page.click('#navToday');
+  await expect(page.locator('#todayView')).toBeVisible();
   expect(errors).toEqual([]);
 });
