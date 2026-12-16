@@ -143,7 +143,32 @@ function downloadBlob(blob, fileName) {
 function openModal(id) { document.getElementById(id).classList.add('open'); }
 function closeModal(id) { document.getElementById(id).classList.remove('open'); }
 
+/* Reine Speicher-Bestätigungen („… gespeichert.“) zeigen nur ein kurzes Häkchen statt einer Textmeldung.
+   Meldungen mit Hinweis (fehlt, nicht, ⚠️, Anleitung danach) bleiben Text. */
+const SAVE_ONLY_RE = /(gespeichert|aktualisiert|gesichert)(\s+und als gehalten markiert)?[.!]?$/i;
+function isSaveOnlyMessage(msg) {
+  const m = String(msg || '').trim();
+  return m.length < 160 && !/⚠️|❌|fehlt|nicht|Fehler/i.test(m) && SAVE_ONLY_RE.test(m);
+}
+function flashSaved(msg) {
+  const live = document.getElementById('savedLive');
+  if (live) live.textContent = String(msg || 'Gespeichert');
+  const pill = document.getElementById('syncStatusPill');
+  const modalOpen = !!document.querySelector('.modal-backdrop.open');
+  const pillVisible = pill && !modalOpen && pill.offsetParent !== null && pill.getBoundingClientRect().width > 0;
+  const el = pillVisible ? pill : document.getElementById('savedFlash');
+  if (!el) return;
+  el.dataset.savedMsg = String(msg || '');
+  if (pillVisible) pill.title = `${String(msg || 'Gespeichert')} – klicken für sofortigen Cloud-Abgleich`;
+  el.classList.remove('just-saved');
+  void el.offsetWidth;   // Animation neu starten
+  el.classList.add('just-saved');
+  clearTimeout(el._savedTimer);
+  el._savedTimer = setTimeout(() => el.classList.remove('just-saved'), 1600);
+}
+
 function showToast(msg) {
+  if (isSaveOnlyMessage(msg)) return flashSaved(msg);
   const t = document.getElementById('toast');
   t.textContent = msg;
   t.classList.add('show');
@@ -158,6 +183,15 @@ function escapeHtml(str) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 }
+
+/* Passwortmanager nur beim Cloud-Login: normale Felder ohne eigenes autocomplete bekommen „off“ */
+function noAutofill(el) {
+  if (!el || el.tagName !== 'INPUT' || el.hasAttribute('autocomplete')) return;
+  const type = (el.getAttribute('type') || 'text').toLowerCase();
+  if (['text', 'search', 'number', 'tel', 'url', 'email', ''].includes(type)) el.setAttribute('autocomplete', 'off');
+}
+document.querySelectorAll('input').forEach(noAutofill);
+document.addEventListener('focusin', ev => noAutofill(ev.target), true);
 
 loadLocalState();
 renderAll();

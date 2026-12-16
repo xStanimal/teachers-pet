@@ -183,7 +183,7 @@
       </div>
       <span class="hint" style="margin:0;">Tipp: Klicke auf ✏️ in einer Spalte, um z. B. Vokabeltests innerhalb von „Mündlich“ geringer zu gewichten.</span>
     </div>
-    <div class="table-wrapper">
+    <div class="table-wrapper" id="gradeTableWrap">
       <table>
         <thead id="gradeTableHead"></thead>
         <tbody id="gradeTableBody"></tbody>
@@ -781,7 +781,8 @@
       </div>
     </div>
 
-    <div id="aiStatusBanner" class="ed-status no-print" style="display:none;"></div>
+    <div class="ed-status-row no-print"><button type="button" id="aiStatusChip" class="ed-status-chip" hidden onclick="edToggleAiStatus()" aria-expanded="false" aria-controls="aiStatusBanner"></button></div>
+    <div id="aiStatusBanner" class="ed-status no-print" style="display:none;" role="status"></div>
     <div id="exCheckPanel" class="ex-check no-print"></div>
     <div id="qtSupportInfo" class="qt-support-info no-print" style="display:none;"></div>
 
@@ -861,8 +862,8 @@
     <div class="modal-header"><h2>🔑 KI-Einstellungen</h2><button class="icon-btn" onclick="closeModal('aiSettingsModal')">✕</button></div>
     <p class="hint" style="margin-bottom:10px;">Schlüssel werden nur lokal in diesem Browser gespeichert und direkt an den jeweiligen Anbieter geschickt. Schülernamen ersetzt die App vor dem Senden durch Kürzel. <a href="#" onclick="openPrivacyInfo(); return false;">Datenschutz</a></p>
     <div class="form-group"><label>Modell</label><select id="geminiModelSelect" class="form-control"></select></div>
-    <div class="form-group"><label>Claude API-Schlüssel (Anthropic)</label><input type="password" id="anthropicApiKeyInput" class="form-control" placeholder="sk-ant-..." autocomplete="off" /><div class="hint">Auf <strong>platform.claude.com</strong> unter „API Keys“ erstellen (Guthaben nötig). Tipp: eigenen Schlüssel nur für diese App anlegen und ein Ausgabelimit setzen.</div></div>
-    <div class="form-group"><label>Google AI Studio API-Key (Gemini)</label><input type="password" id="geminiApiKeyInput" class="form-control" placeholder="AIzaSy..." autocomplete="off" /><div class="hint">Auf <strong>aistudio.google.com</strong> holen. Achtung: Im kostenlosen Tarif darf Google Eingaben zur Produktverbesserung nutzen.</div></div>
+    <div class="form-group"><label>Claude API-Schlüssel (Anthropic)</label><input type="text" class="form-control secret-input" autocomplete="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore id="anthropicApiKeyInput" placeholder="sk-ant-..." /><div class="hint">Auf <strong>platform.claude.com</strong> unter „API Keys“ erstellen (Guthaben nötig). Tipp: eigenen Schlüssel nur für diese App anlegen und ein Ausgabelimit setzen.</div></div>
+    <div class="form-group"><label>Google AI Studio API-Key (Gemini)</label><input type="text" class="form-control secret-input" autocomplete="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore id="geminiApiKeyInput" placeholder="AIzaSy..." /><div class="hint">Auf <strong>aistudio.google.com</strong> holen. Achtung: Im kostenlosen Tarif darf Google Eingaben zur Produktverbesserung nutzen.</div></div>
     <div class="form-group"><label>Standard-Denktiefe</label><select id="geminiThinkingSelect" class="form-control"></select><div class="hint">Höher = gründlicher, aber langsamer und teurer. „Mittel“ reicht meist; für Mathe/Naturwissenschaften, Klassenarbeiten und ganze Stunden wird „Hoch“ empfohlen. Im KI-Assistenten lässt sie sich pro Auftrag ändern.</div></div>
     <div class="form-group"><label>Allgemeines für alle Kurse (optional)</label><textarea id="aiProfileInput" rows="2" class="form-control" placeholder="z. B. Ganztagsschule mit 60-Minuten-Stunden, Tablets in allen Klassen"></textarea><div class="hint">Bundesland, Schulform, Jahrgang, Lehrwerk und Lernstand stellst du jetzt pro Kurs ein (📊 Notenrechner → „⚙️ Kurs &amp; Profil“). Keine Namen eintragen, der Text geht bei jeder Generierung an die KI.</div></div>
     <div class="modal-footer"><button class="btn" onclick="closeModal('aiSettingsModal')">Abbrechen</button><button class="btn btn-primary" onclick="saveAiSettings()">Speichern</button></div>
@@ -892,14 +893,14 @@
         <div class="form-group"><label>Supabase Project URL</label><input type="text" id="sbUrlInput" class="form-control" /></div>
         <div class="form-group"><label>Publishable / Anon Public Key</label><input type="text" id="sbKeyInput" class="form-control" /></div>
         <div class="form-row">
-          <div class="form-group"><label>E-Mail</label><input type="email" id="sbEmailInput" class="form-control" /></div>
-          <div class="form-group"><label>Login-Passwort</label><input type="password" id="sbPassInput" class="form-control" /></div>
+          <div class="form-group"><label>E-Mail</label><input type="email" id="sbEmailInput" class="form-control" autocomplete="username" /></div>
+          <div class="form-group"><label>Login-Passwort</label><input type="password" id="sbPassInput" class="form-control" autocomplete="current-password" /></div>
         </div>
-        <div class="form-group"><label>🔑 Geheimes Daten-Passwort (Master-Key)</label><input type="password" id="e2ePassInput" class="form-control" /></div>
+        <div class="form-group"><label>🔑 Geheimes Daten-Passwort (Master-Key)</label><input type="text" class="form-control secret-input" autocomplete="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore id="e2ePassInput" /></div>
         <div style="display:flex; gap:7px;"><button class="btn btn-primary" onclick="cloudLogin()">Anmelden</button><button class="btn" onclick="cloudSignUp()">Registrieren</button></div>
       </div>
       <div id="cloudConnectedActions" style="display:none; flex-direction:column; gap:8px; margin-top:8px;">
-        <div style="display:flex; gap:6px;"><input type="password" id="e2ePassConnectedInput" class="form-control" placeholder="Master-Key" /><button class="btn btn-primary btn-sm" onclick="updateMasterKeyAndSync()">Übernehmen</button></div>
+        <div style="display:flex; gap:6px;"><input type="text" class="form-control secret-input" autocomplete="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore id="e2ePassConnectedInput" placeholder="Master-Key" /><button class="btn btn-primary btn-sm" onclick="updateMasterKeyAndSync()">Übernehmen</button></div>
         <div style="display:flex; gap:7px; flex-wrap:wrap;"><button class="btn btn-primary btn-sm" onclick="forcePushToCloud()">⬆️ Hochladen</button><button class="btn btn-sm" onclick="forcePullFromCloud()">⬇️ Laden</button><button class="btn btn-danger btn-sm" onclick="cloudLogout()">Abmelden</button></div>
       </div>
       <div id="cloudErrorBox" class="sync-error-msg"></div>
@@ -927,13 +928,15 @@ grant select, insert, update, delete on table public.notenmanager_data to authen
 <div class="modal-backdrop" id="unlockModal">
   <div class="modal" style="max-width:420px;">
     <div class="modal-header"><h2>🔐 Daten entsperren</h2><button class="icon-btn" onclick="closeModal('unlockModal')">✕</button></div>
-    <div class="form-group"><label>Geheimes Daten-Passwort (Master-Key)</label><input type="password" id="unlockKeyInput" class="form-control" onkeydown="if(event.key==='Enter') submitUnlockKey()" /></div>
+    <div class="form-group"><label>Geheimes Daten-Passwort (Master-Key)</label><input type="text" class="form-control secret-input" autocomplete="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore id="unlockKeyInput" onkeydown="if(event.key==='Enter') submitUnlockKey()" /></div>
     <div id="unlockErrorMsg" class="sync-error-msg"></div>
     <div class="modal-footer"><button class="btn" onclick="closeModal('unlockModal')">Abbrechen</button><button class="btn btn-primary" onclick="submitUnlockKey()">Entschlüsseln</button></div>
   </div>
 </div>
 
-<div id="toast" class="toast"></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<div id="savedFlash" class="saved-flash no-print" aria-hidden="true"><svg class="tp-ic"><use href="#i-check"/></svg></div>
+<span id="savedLive" class="sr-only" role="status" aria-live="polite"></span>
 
 <!-- Speicherplatz -->
 <div class="modal-backdrop" id="storageModal">

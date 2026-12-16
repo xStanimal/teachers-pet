@@ -109,6 +109,11 @@ function changeSortMode(val) { state.sortMode = val; saveLocalOnly(); renderGrad
 function renderGrades() {
   const course = getActiveCourse();
   if (!course) return;
+  // Cursor und Bildlauf überstehen das Neuzeichnen (sonst springt die Tabelle nach jeder Note zurück)
+  const act = document.activeElement;
+  const keepFocus = act && act.classList && act.classList.contains('grade-input') ? { key: act.dataset.gkey, s: act.selectionStart, e: act.selectionEnd } : null;
+  const wrap = document.getElementById('gradeTableWrap');
+  const keepScroll = wrap ? { x: wrap.scrollLeft, y: wrap.scrollTop } : null;
   renderCourseProfileBanner(course);
 
   const privBtn = document.getElementById('privacyToggleBtn');
@@ -253,8 +258,9 @@ function renderGrades() {
               ? `<span class="computed-grade">Note: ${formatGrade(parsed, course.scale)}</span>` : '';
             return `
               <td>
-                <input type="text" class="grade-input" value="${escapeHtml(rawVal)}" placeholder="${ass.mode === 'points' ? 'Pkt' : '–'}"
-                  oninput="handleGradeInput('${stu.id}', '${ass.id}', this.value)" onchange="renderGrades()" />
+                <input type="text" class="grade-input" data-gkey="${stu.id}|${ass.id}" value="${escapeHtml(rawVal)}" placeholder="${ass.mode === 'points' ? 'Pkt' : '–'}"
+                  aria-label="${escapeHtml(formatDisplayName(stu.name))}: ${escapeHtml(ass.title || '')}" enterkeyhint="next"
+                  oninput="handleGradeInput('${stu.id}', '${ass.id}', this.value)" onchange="gradeCellChanged()" onkeydown="gridKeyNav(event, '.grade-input')" />
                 <span id="hint_${stu.id}_${ass.id}">${computedHint}</span>
               </td>${isOralAuto(ass) ? oralCells(stu) : ''}
             `;
@@ -289,6 +295,63 @@ function renderGrades() {
       })()}</td>
     </tr>
   `;
+
+  if (keepScroll && wrap) { wrap.scrollLeft = keepScroll.x; wrap.scrollTop = keepScroll.y; }
+  if (keepFocus && keepFocus.key) {
+    const el = document.querySelector(`#gradeTableBody .grade-input[data-gkey="${CSS.escape(keepFocus.key)}"]`);
+    if (el) {
+      el.focus({ preventScroll: true });
+      try { if (keepFocus.s != null) el.setSelectionRange(keepFocus.s, keepFocus.e); } catch (e) {}
+    }
+  }
+}
+
+/* Nach einer Note neu zeichnen (Schnitte, Sortierung), aber erst, wenn der Cursor schon im nächsten Feld ist */
+let gradeChangeTimer = null;
+function gradeCellChanged() {
+  clearTimeout(gradeChangeTimer);
+  gradeChangeTimer = setTimeout(renderGrades, 0);
+}
+
+/* Mit Pfeiltasten und Enter von Feld zu Feld wie in einer Tabellenkalkulation.
+   ↑/↓ und Enter (Umschalt+Enter nach oben): gleiche Spalte, nächste Zeile; ←/→ nur am Anfang bzw. Ende des Textes. */
+function gridKeyNav(ev, selector) {
+  const el = ev.target;
+  if (ev.altKey || ev.ctrlKey || ev.metaKey) return;
+  let dir = null;
+  if (ev.key === 'ArrowDown' || (ev.key === 'Enter' && !ev.shiftKey)) dir = 'down';
+  else if (ev.key === 'ArrowUp' || (ev.key === 'Enter' && ev.shiftKey)) dir = 'up';
+  else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') {
+    let atEdge = true;
+    try {
+      const len = el.value.length;
+      if (el.selectionStart !== el.selectionEnd) atEdge = false;
+      else atEdge = ev.key === 'ArrowLeft' ? el.selectionStart === 0 : el.selectionEnd === len;
+    } catch (e) { /* type=number kennt keine Auswahl: immer springen */ }
+    if (atEdge) dir = ev.key === 'ArrowLeft' ? 'left' : 'right';
+  }
+  if (!dir) return;
+  const row = el.closest('tr, [data-grid-row]');
+  const scope = el.closest('tbody, [data-grid]') || document;
+  const rows = Array.from(scope.querySelectorAll(row && row.tagName === 'TR' ? 'tr' : '[data-grid-row]'))
+    .filter(r => r.querySelector(selector));
+  const ri = rows.indexOf(row);
+  const cells = r => Array.from(r.querySelectorAll(selector)).filter(x => !x.disabled && x.offsetParent !== null);
+  const ci = cells(row).indexOf(el);
+  let target = null;
+  if (dir === 'left' || dir === 'right') {
+    const list = cells(row);
+    target = list[ci + (dir === 'left' ? -1 : 1)];
+  } else {
+    for (let i = ri + (dir === 'down' ? 1 : -1); i >= 0 && i < rows.length && !target; i += (dir === 'down' ? 1 : -1)) {
+      const list = cells(rows[i]);
+      target = list[Math.min(ci, list.length - 1)];
+    }
+  }
+  if (ev.key === 'Enter' || target) ev.preventDefault();
+  if (!target) { if (ev.key === 'Enter') el.blur(); return; }
+  target.focus();
+  try { target.select(); } catch (e) {}
 }
 
 function handleGradeInput(studentId, assId, value) {
