@@ -1,6 +1,9 @@
 /* Arbeitsblatt-Editor: Seitenschätzung, Darstellung des KI-Blatts, Punkte, Gestaltung (Fach, Fuchs, Selbstcheck,
    Schrift), Kästen bearbeiten, Speichern an der Stunde, Word-Rückfall. Wird nach ai.js geladen. */
 
+/* Wo das offene Arbeitsblatt (ohne Fassungen) gespeichert ist: { lessonId, matId } oder null */
+let wsSavedTo = null;
+
 function formatPoints(n) {
   return String(n).replace('.', ',');
 }
@@ -118,6 +121,7 @@ function renderGeneratedSheetInEditor(parsed, course, presetType) {
     refreshFigureWarnings(container);
     ensureWorksheetDecor();
     finishQuickTestRender(parsed);
+    wsPrepareAnswers();
     return { totalPoints, totalMinutes };
   }
   const selfCheck = (Array.isArray(parsed.selfCheck) ? parsed.selfCheck : [])
@@ -182,6 +186,7 @@ function copySmartPromptFallback() {
 }
 
 function createBlankWorksheet() {
+  wsSavedTo = null;
   const container = document.getElementById('wsBlocksContainer');
   container.innerHTML = '';
   matSetMode(null);
@@ -342,6 +347,7 @@ function ensureWorksheetDecor() {
     head.appendChild(brand);
   }
   wsApplyBrand(sheet);   // Schulname/-logo statt Teacher’s Pet (school.js)
+  wsPrepareAnswers(sheet);   // Lösungen in die Antwortfelder
   refreshExampleButtons();
   if (typeof matSyncMode === 'function') matSyncMode();   // Merkkarten/Tafelbild erkennen (materials.js)
   // ältere Blätter: Unterstriche hinter „Name:“ durch die gestaltete Linie ersetzen
@@ -785,12 +791,90 @@ function insertHtmlAtCursorOrLastBlock(html) {
 }
 
 function toggleSolutionsView() {
-  showSolutions = !showSolutions;
+  setSolutionsVisible(!showSolutions);
+}
+
+/* Lösungen fürs ganze Material ein/aus (alle Fassungen, Druck, Word). Einzelne Aufgaben: data-sol="off" (wsToggleBlockSolution) */
+function setSolutionsVisible(on) {
+  showSolutions = !!on;
   const sheet = document.getElementById('printArea');
   const btn = document.getElementById('toggleSolBtn');
-  sheet.classList.toggle('hide-solutions', !showSolutions);
-  btn.textContent = showSolutions ? '👁️ Lösungen: Sichtbar' : '🙈 Lösungen: Ausgeblendet (Schülerdruck)';
-  btn.className = showSolutions ? 'btn btn-xs btn-success' : 'btn btn-xs';
+  if (sheet) sheet.classList.toggle('hide-solutions', !showSolutions);
+  if (btn) {
+    btn.textContent = showSolutions ? '👁️ Lösungen: Sichtbar' : '🙈 Lösungen: Ausgeblendet (Schülerdruck)';
+    btn.className = showSolutions ? 'btn btn-xs btn-success' : 'btn btn-xs';
+  }
+  if (typeof edSyncSwitches === 'function') edSyncSwitches();
+}
+
+/* ---------- Lösungen im Antwortfeld ----------
+   Lücke: Die Antwort steht in der Lücke (.ws-fill). Auf dem Schülerblatt unsichtbar (Platz bleibt gleich), auf dem
+   Lösungsblatt rot in Lehrerschrift. Ankreuzen: richtiges Kästchen .ws-mark (Lösung: rotes Kreuz darüber).
+   Schreiblinien: Der Lösungskasten liegt auf den Linien (.ws-sol-lines, Linien laufen weiter, wenn die Lösung länger ist).
+   Alles andere (Grafik, Erwartungshorizont der Klassenarbeit) behält den Kasten unter der Aufgabe.
+   Idempotent: läuft nach jedem Erzeugen und Laden (ensureWorksheetDecor), auch für ältere Blätter. */
+function wsSolutionText(sol) {
+  const c = sol.cloneNode(true);
+  c.querySelectorAll(':scope > strong:first-child').forEach(el => el.remove());
+  return c.textContent.replace(/\s+/g, ' ').trim();
+}
+
+function wsPrepareAnswers(root) {
+  root = root || document.getElementById('printArea');
+  if (!root) return;
+  root.querySelectorAll('.blank-inline').forEach(el => {
+    if (el.classList.contains('ws-ex') || el.classList.contains('ws-ex-hidden') || el.querySelector('.ws-fill')) return;
+    if (el.closest('.ws-ex, .ws-ex-hidden, .ws-solution-box')) return;
+    if (!el.textContent.replace(/\u00a0/g, ' ').trim()) return;
+    const fill = document.createElement('span');
+    fill.className = 'ws-fill';
+    while (el.firstChild) fill.appendChild(el.firstChild);
+    el.appendChild(fill);
+  });
+  root.querySelectorAll('.ws-block').forEach(block => {
+    const body = block.querySelector(':scope > .ws-block-body');
+    if (!body) return;
+    const sol = block.querySelector('.ws-solution-box');
+    const eh = sol && sol.querySelector('.ws-eh');
+    const wrap = body.querySelector('.writing-lines-wrap');
+    const text = sol ? wsSolutionText(sol) : '';
+    const onLines = !!(sol && wrap && !eh && text && !/^Musterlösung hier eingeben/.test(text));
+    if (onLines) {
+      if (sol.parentElement !== wrap) wrap.appendChild(sol);
+      sol.classList.add('ws-sol-lines');
+    } else if (sol && sol.classList.contains('ws-sol-lines')) {
+      sol.classList.remove('ws-sol-lines');
+      block.appendChild(sol);
+    }
+    if (sol) sol.classList.toggle('ws-sol-empty', !text);
+    if (wrap) wrap.style.setProperty('--n', String(Math.max(1, wrap.querySelectorAll('.writing-line').length)));
+    const inline = !!body.querySelector('.ws-fill, .ws-mark');
+    block.classList.toggle('ws-ans-in', inline && !eh && !onLines);
+  });
+}
+
+/* Text einer Aufgabe ohne Lösungen (für Prompts: Fassungen, Gruppe B, Grafik-Reparatur) */
+function wsStripAnswers(clone) {
+  clone.querySelectorAll('.ws-solution-box').forEach(el => el.remove());
+  clone.querySelectorAll('.ws-fill').forEach(el => { el.textContent = ''; });
+  return clone;
+}
+
+/* Antworten aus den Feldern (für „loesung“ in Prompts) */
+function wsFieldAnswers(block) {
+  const out = [];
+  block.querySelectorAll('.ws-block-body .ws-fill').forEach(f => { const t = f.textContent.replace(/\s+/g, ' ').trim(); if (t) out.push(t); });
+  block.querySelectorAll('.ws-block-body .ws-mark').forEach(m => {
+    const t = (m.parentElement ? m.parentElement.textContent : '').replace(/[☐☒]/g, '').replace(/\s+/g, ' ').trim();
+    if (t) out.push('richtig: ' + t.slice(0, 80));
+  });
+  return out.join(' | ');
+}
+
+/* Lösung einer einzelnen Aufgabe ausblenden, auch wenn die Lösungen sonst an sind */
+function wsToggleBlockSolution(block) {
+  if (!block) return;
+  if (block.dataset.sol === 'off') delete block.dataset.sol; else block.dataset.sol = 'off';
 }
 
 /* KI-Differenzierung als weitere Fassung: versions.js (differentiateCurrentSheet) */
@@ -853,15 +937,25 @@ function saveWorksheetToLesson() {
   const courseId = document.getElementById('aiCourseSelect').value;
   const entry = buildWorksheetEntry(false);
   const title = entry.title;
-  const targetLesson = findOrCreateAiTargetLesson(courseId, title);
-
-  if (!targetLesson.generatedMaterials) targetLesson.generatedMaterials = [];
-  targetLesson.generatedMaterials.push(entry);
+  // schon gespeichert (oder aus der Bibliothek geöffnet): denselben Eintrag aktualisieren statt einen zweiten anzulegen
+  let targetLesson = wsSavedTo ? state.lessons.find(l => l.id === wsSavedTo.lessonId) : null;
+  const prevIdx = targetLesson ? (targetLesson.generatedMaterials || []).findIndex(m => m.id === wsSavedTo.matId) : -1;
+  if (prevIdx > -1) {
+    const prev = targetLesson.generatedMaterials[prevIdx];
+    entry.id = prev.id;
+    if (prev.createdAt) entry.createdAt = prev.createdAt;
+    targetLesson.generatedMaterials[prevIdx] = entry;
+  } else {
+    targetLesson = findOrCreateAiTargetLesson(courseId, title);
+    if (!targetLesson.generatedMaterials) targetLesson.generatedMaterials = [];
+    targetLesson.generatedMaterials.push(entry);
+  }
+  wsSavedTo = { lessonId: targetLesson.id, matId: entry.id };
 
   commitChange(true);
   renderPlanner();
   draftOnSaved();   // Entwurf ist jetzt an der Stunde (drafts.js)
-  showToast(`„${title}“ an Stunde (${formatGermanDate(targetLesson.date)}) & ins KI-Gedächtnis gespeichert!`);
+  showToast(`„${title}“ an Stunde (${formatGermanDate(targetLesson.date)}) ${prevIdx > -1 ? 'aktualisiert' : '& ins KI-Gedächtnis gespeichert'}!`);
 }
 
 function loadSavedMaterialIntoEditor(matIdx) {
@@ -882,12 +976,14 @@ function loadSavedMaterialIntoEditor(matIdx) {
 function openMaterialInEditor(mat, lId) {
   if (mat.kind === 'lessonplan') {
     openStoredLessonPlan(mat, lId);
+    if (activeLessonPlan && typeof edSetMode === 'function') edSetMode('edit');
     return !!activeLessonPlan;
   }
   if (activeLessonPlan && !closeLessonPlan()) return false;
   if (!closeQuickTest()) return false;
   if (mat.kind === 'quicktest' || mat.kind === 'exam') {
     openStoredQuickTest(mat, lId);
+    if (typeof edSetMode === 'function') edSetMode('edit');
     return true;
   }
   const sheet = document.getElementById('printArea');
@@ -897,6 +993,8 @@ function openMaterialInEditor(mat, lId) {
   ensureWorksheetDecor();
   setSelfCheckVisible(!!sheet.querySelector('.ws-selfcheck') && showSelfCheck);
   wvAfterOpenStored(mat, lId);   // Fassungen als Reiter (versions.js)
+  wsSavedTo = mat.id && lId && !(mat.versions || []).length ? { lessonId: lId, matId: mat.id } : null;
+  if (typeof edSetMode === 'function') edSetMode('edit');
   return true;
 }
 
@@ -992,7 +1090,7 @@ function downloadWorksheetDoc(title, content, withPoints, withSolutions, extraCs
   const docHtml = themeCss(`
     <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
     <head><meta charset='utf-8'><title>${escapeHtml(title)}</title>
-    <style>body{font-family:Arial,sans-serif; font-size:11pt;} .ws-block{margin-bottom:16px;} .no-print{display:none;} .writing-line{border-bottom:1px solid #555; height:28px;} .blank-inline{border-bottom:1px solid #111;} .ws-task-head{border-bottom:1px solid #8cc9d3; color:#08606f; font-weight:bold; margin-bottom:6px;} .ws-num{background:#0c7f92; color:#fff; padding:0 6px; font-weight:bold;} .ws-level{color:#e8592a;} .ws-ex{color:#08606f; font-style:italic;} .ws-block[data-type="info"]{background:#e6f3f5; padding:8px;} .ws-fox-bubble{border:1px solid #f26b38; padding:4px 8px;} .ws-selfcheck td{border-bottom:1px solid #ddd; padding:4px;} .ws-brand span{font-size:8pt; color:#08606f; font-weight:bold;} table.ws-vocab{border-collapse:collapse; width:100%;} .ws-vocab th{background:#0c7f92; color:#fff; font-size:9pt; text-align:left;} .ws-vocab th,.ws-vocab td{border:1px solid #8cc9d3; padding:3px 6px; vertical-align:top;} .ws-vocab td.v-word{font-weight:bold; color:#08606f;} .ws-vocab td.v-example{font-style:italic;} .ws-vocab .v-fold{border-left:2px dashed #555;} .vocab-del,.v-scissors{display:none;}${withPoints ? '' : ' .ws-points{display:none;}'}${withSolutions ? '' : ' .ws-solution-box{display:none;}'}${extraCss}</style>
+    <style>body{font-family:Arial,sans-serif; font-size:11pt;} .ws-block{margin-bottom:16px;} .no-print{display:none;} .writing-line{border-bottom:1px solid #555; height:28px;} .blank-inline{border-bottom:1px solid #111;} .ws-task-head{border-bottom:1px solid #8cc9d3; color:#08606f; font-weight:bold; margin-bottom:6px;} .ws-num{background:#0c7f92; color:#fff; padding:0 6px; font-weight:bold;} .ws-level{color:#e8592a;} .ws-ex{color:#08606f; font-style:italic;} .ws-block[data-type="info"]{background:#e6f3f5; padding:8px;} .ws-fox-bubble{border:1px solid #f26b38; padding:4px 8px;} .ws-selfcheck td{border-bottom:1px solid #ddd; padding:4px;} .ws-brand span{font-size:8pt; color:#08606f; font-weight:bold;} table.ws-vocab{border-collapse:collapse; width:100%;} .ws-vocab th{background:#0c7f92; color:#fff; font-size:9pt; text-align:left;} .ws-vocab th,.ws-vocab td{border:1px solid #8cc9d3; padding:3px 6px; vertical-align:top;} .ws-vocab td.v-word{font-weight:bold; color:#08606f;} .ws-vocab td.v-example{font-style:italic;} .ws-vocab .v-fold{border-left:2px dashed #555;} .vocab-del,.v-scissors{display:none;}${withPoints ? '' : ' .ws-points{display:none;}'}${withSolutions ? ' .ws-fill,.ws-sol-lines{color:#c8102e; font-family:"Segoe Print",cursive;}' : ' .ws-solution-box{display:none;} .ws-fill{visibility:hidden;}'}${extraCss}</style>
     </head><body>${tpl.innerHTML}</body></html>
   `);
   const blob = new Blob(['\ufeff', docHtml], { type: 'application/msword' });

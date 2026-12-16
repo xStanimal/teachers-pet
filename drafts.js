@@ -39,6 +39,8 @@ function liveDrafts() {
 function draftNewSession(opts = {}) {
   if (draftTimer) draftSaveNow();   // offene Änderungen des vorigen Materials zuerst sichern
   draftSession = { id: opts.id || uid('drf'), armed: false, baseline: '' };
+  if (!opts.baseline) wsSavedTo = null;   // neues KI-Material: noch an keiner Stunde
+  if (typeof edOnNewSession === 'function') edOnNewSession(opts);   // Editor zeigen (studio.js)
   if (opts.baseline) setTimeout(() => { draftSession.baseline = draftSignature(draftBuildPayload()); }, 0);
 }
 
@@ -96,6 +98,7 @@ function draftBuildPayload() {
       savedTo = wsVersions.savedTo || null;
     } else {
       entry = buildWorksheetEntry(true);
+      savedTo = wsSavedTo || null;
     }
     return {
       mode, entry, list, savedTo: savedTo ? { lessonId: savedTo.lessonId, matId: savedTo.matId } : null,
@@ -161,6 +164,8 @@ async function draftSaveInner() {
   if (!draftHasContent(payload)) return;
   const sig = draftSignature(payload);
   if (sig === draftSession.baseline) return;
+  // Gehört das Material zu einer Stunde, wird es dort automatisch gespeichert statt als Entwurf (studio.js)
+  if (typeof edAutoSaveToLesson === 'function' && edAutoSaveToLesson()) return;
   const existing = stateDrafts().find(d => d.id === id);
   if (existing && existing.sig === sig) return;
   draftSaving++;
@@ -376,10 +381,12 @@ async function openDraft(id) {
   if (p.mode === 'versions' || p.mode === 'worksheet') {
     wvLoadedFrom = saved ? { ...saved } : null;
     if (wsVersions) wsVersions.savedTo = saved ? { ...saved } : null;
+    wsSavedTo = p.mode === 'worksheet' && saved ? { ...saved } : null;
   }
   draftSession = { id: d.id, armed: false, baseline: '' };
   setTimeout(() => { draftSession.baseline = draftSignature(draftBuildPayload()); renderDraftIndicators(); }, 0);
-  showToast(`Entwurf „${d.title}“ geöffnet. Mit „💾 An Stunde speichern“ behältst du ihn dauerhaft.`);
+  showToast(`Entwurf „${d.title}“ geöffnet. Über ⋯ → „An Stunde speichern“ behältst du ihn dauerhaft.`);
+  if (typeof edSyncChrome === 'function') edSyncChrome();
 }
 
 async function saveDraftToLesson(id) {

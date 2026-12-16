@@ -52,10 +52,12 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - `versions.js` – Fassungen eines Arbeitsblatts (KI-Differenzierung: leichter, schwerer, einfache Sprache) als Reiter am Original.
   Wird nach `materials.js` geladen.
 - `docx.js` – Word-Export als echte .docx im Drucklayout (eigenes Zip/OOXML, keine Bibliothek). Wird nach `versions.js` geladen.
-- `drafts.js` – Entwürfe: ungespeichertes KI-Material automatisch sichern, „🕓 Zuletzt erstellt“. Wird als letztes geladen.
+- `drafts.js` – Entwürfe: ungespeichertes KI-Material automatisch sichern, „🕓 Zuletzt erstellt“. Wird nach `docx.js` geladen.
+- `studio.js` – Erstellen in 3 Schritten und Editor-Rahmen (Kopf, Schalter, ⋯, Werkzeuge an der Aufgabe, Autospeichern). Wird nach `drafts.js` geladen.
+- `library.js` – Material-Bibliothek (Liste mit Vorschau, Filter, Suche, Entwürfe). Wird als letztes geladen.
 - `vendor/` – lokal statt CDN: `supabase-2.120.1.min.js` (MIT), nachgeladen bei Bedarf `pdf-3.11.174.min.js` + Worker (Apache-2.0),
   `mammoth-1.6.0.browser.min.js` (BSD-2), `mapdata.js` (Natural Earth, gemeinfrei, vereinfacht), `smiles-drawer.min.js` (MIT),
-  `fonts/` Fredoka + Nunito (variabel, nur Latin, OFL, aus @fontsource-variable). Lizenzen daneben.
+  `fonts/` Fredoka + Nunito + Caveat (Handschrift der Lösungen; variabel, nur Latin, OFL, aus @fontsource-variable). Lizenzen daneben.
 - `tests/` – automatische Tests (Playwright, `npm test`, auf GitHub bei jedem PR über `.github/workflows/tests.yml`).
   Die App wird ohne Server aus den Dateien geladen (`tests/support/app.js`, Adresse `https://app.test`), KI und Cloud sind
   simuliert (`support/ai.js`, `support/cloud.js`), alles andere im Netz ist gesperrt. `package.json` gibt es nur für die Tests,
@@ -64,7 +66,7 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 ## Navigation und Heute (today.js)
 
 - Hauptbereiche `today | grades | planner | more` über `switchMainTab(tab)` (app.js) → `tdApplyView` (Sichtbarkeit, `data-nav`-Knöpfe,
-  Kopfzeile `#topKicker`/`#topTitle`, `body[data-view]`). Kurse = Übersicht/Kursseite (courses.js), Material = bisheriger Wochen-&KI-Planer (Umbau folgt).
+  Kopfzeile `#topKicker`/`#topTitle`, `body[data-view]`). Kurse = Übersicht/Kursseite (courses.js), Material = Bibliothek (library.js) mit Umschalter zur bisherigen Woche (`#mtWeek`).
   Ab 761 px Seitenleiste `.tp-nav` links (body `padding-left`), darunter Leiste unten mit Notiz-Knopf (`.tp-nav-note`). IDs `tabBtnGrades`/`tabBtnPlanner` bleiben.
 - Design: Klassen `tp-*`, Farben `--cream-*`, `--ink-*`, `--fox-*`, `--mint-*` (oben in style.css), Überschriften/Knöpfe/Zahlen Fredoka, Text Nunito
   (nur App-Oberfläche; Blätter behalten Arial über `.a4-sheet`). Petrol = primär, Fuchs-Orange (`--fox-600`) nur für Erstellen/Notiz/Fehlt-Hinweise,
@@ -100,6 +102,30 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - Folgestunde: `ckNextLesson` (angelegt oder aus der Vorlage), Vorschlag `ckSuggestTopic` (Prüfung/Test bzw. nächstes noch nicht behandeltes Thema
   der Einheit aus Stoffverteilung + Inhaltsverzeichnis, sonst „… – Fortsetzung“), Übergabe = `lesson.handover`. „Folgestunde planen“ legt die
   Stunde an, setzt das Thema und öffnet den KI-Assistenten.
+
+## Material, Erstellen, Editor (library.js, studio.js)
+
+- `#plannerView` = `.mt-page` mit Umschalter Bibliothek/Woche (`mtSetMode('lib'|'week')`, `#mtRoot` bzw. `#mtWeek` = alter Wochenplaner).
+  Bibliothek `renderLibrary` (aus `switchMainTab('planner')` und `renderAll`): `mtItems` = alle `generatedMaterials` aller Stunden, Filter
+  `mtFilter { course, kind, q }` (nur im Speicher), Vorschau `mtThumbHtml` über `wdSheetCopy`, Entwürfe als eigene Reihe oben, Öffnen `mtOpen`.
+- `#aiAssistantModal` ist Vollbild mit zwei Modi (`edSetMode('create'|'edit')`, Klassen `ed-create`/`ed-edit`). Erstellen: Schritt 1 Kacheln
+  (`CR_KINDS`, `crPick(type)` setzt `#aiPresetType`), Schritt 2 Kurs/Stunde/Thema/Wunsch (`#crLessonSelect`, auch virtuelle `tt:`-Stunden, angelegt
+  erst beim Erstellen über `edOnNewSession`), „Mehr Optionen“ (`#crMore`: Dauer, Denktiefe, Kontext, Prompt kopieren). Letzte Wahl je Kurs lokal
+  unter `notenmanager_create_v1` (`crRemember`/`crApplyRemembered`). `openAiAssistantModal` ruft `crOnOpen`, alte IDs und Funktionen bleiben.
+- Editor-Kopf: Zurück (`edClose`), Titel/Speicherstand (`edSyncChrome`), Schalter Beispiele (`edSetExamples`, alle Aufgaben aller Fassungen) und
+  Lösungen (`setSolutionsVisible`), Drucken, Word, ⋯ (`#edMore`: Speichern, Aussehen, die alten Werkzeugleisten, Neu). `edSyncSwitches` setzt
+  einen Schalter nicht zurück, während er gerade umgelegt wird. Aussehen schlicht = `ws-plain` (`notenmanager_ws_plain`).
+- Werkzeuge an der angetippten Aufgabe: `#edTaskBar` (unten, sichtbar per `:has(:focus-within)`), `edCurBlock` aus `focusin`.
+- Autospeichern: gehört das Material zu einer Stunde (`edSaveTarget`/`activeAiLessonId`), speichert `draftSaveInner` über `edAutoSaveToLesson`
+  direkt an der Stunde (gleicher Eintrag über `wsSavedTo` bzw. `savedTo`, keine Doppelten), sonst bleibt es ein Entwurf.
+
+## Lösungen im Antwortfeld (editor.js)
+
+- Lücken tragen die Lösung als Text (`<span class="blank-inline">played</span>`), `wsPrepareAnswers` macht daraus `.ws-fill` (rote Handschrift
+  Caveat, im Schülerblatt `visibility: hidden`, Lücke bleibt gleich lang). Ankreuzen: `.ws-mark` (Lösung = rotes ✗). Musterlösung zu Schreiblinien
+  steht auf den Linien (`.ws-sol-lines` in `.writing-lines-wrap`, `--n` Linien). Blöcke, deren Lösung ganz in den Feldern steht, bekommen
+  `ws-ans-in` (kein Lösungskasten darunter); `data-sol="off"` blendet eine Aufgabe einzeln aus. Für Prompts `wsStripAnswers`.
+- Word: `.ws-fill` → rote Schrift 'Segoe Print' in der unterstrichenen Lücke, `.ws-mark` → ☒, Lösung auf Linien → `wdSolutionLines`.
 
 ## Kurse (courses.js)
 

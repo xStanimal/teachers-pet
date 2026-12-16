@@ -173,7 +173,8 @@ BEISPIELE
 - Keine Tipps, keine Hilfen, kein Selbstcheck, kein Infokasten (type "info" nur für einen Lese- oder Hörtext, ohne Punkte).
 
 FORMAT
-- Lücken: <span class='blank-inline'></span>, für längere Antworten <span class='blank-inline blank-long'></span>. Nie Unterstriche.
+- Lücken: <span class='blank-inline'>Antwort</span> mit der richtigen Antwort darin (die App zeigt sie nur auf dem Lösungsblatt), für längere Antworten <span class='blank-inline blank-long'>…</span>. Nie Unterstriche.
+- Ankreuzen: Kästchen als ☐, vor jeder richtigen Antwort <span class='ws-mark'>☐</span> (wird nur auf dem Lösungsblatt angekreuzt).
 - Multiple Choice: jede Option mit ☐ davor. Richtig/Falsch: Tabelle mit Aussage und "☐ richtig ☐ falsch".
 - Längere Lesetexte als eigener Block mit type "info" vor den Aufgaben dazu (Label z. B. "Text: A day in London"), Zeilen nummerieren ist nicht nötig.
 - "lines" (Schreiblinien) nur bei freitext, fehlersuche und sonstige, sonst 0. Etwa eine Linie pro 8 erwartete Wörter, höchstens 14.

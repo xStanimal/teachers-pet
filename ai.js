@@ -107,7 +107,7 @@ function syncAiAssistantThinking() {
   sel.value = resolveAiThinking(cfg, model);
   sel.disabled = !aiModelOption(model)?.thinking;
   const btn = document.getElementById('aiGenerateBtn');
-  if (btn) btn.textContent = `✨ Mit ${aiModelLabel(model)} generieren`;
+  if (btn) btn.textContent = `✨ Erstellen mit ${aiModelLabel(model)}`;
   updateAiThinkingHint();
 }
 
@@ -169,6 +169,7 @@ function openAiAssistantModal(preselectCourseId = null, preselectLessonId = null
   updateAiPlanOptions();
   updateQuickTestOptions();
   applyCourseProfileToAssistant();
+  if (typeof crOnOpen === 'function') crOnOpen(preselectLessonId);   // Erstellen in 3 Schritten (studio.js)
   openModal('aiAssistantModal');
 }
 
@@ -257,6 +258,8 @@ function buildAiPromptPayload(opts = {}) {
   if (cfg.profile) contextText += `PROFIL DER LEHRKRAFT / SCHULE: ${cfg.profile}\n`;
   contextText += `AUFGABENTYP: ${typeDescriptions[type] || type}\n`;
   if (!isPlan && !isMat) contextText += `PUNKTE UND NOTENFELD: ${withPoints ? 'ja, vergib Punkte pro Aufgabe (Feld "points")' : 'nein, setze "points" bei allen Aufgaben auf 0'}\n`;
+  const topic = (document.getElementById('aiTopic')?.value || '').trim();
+  if (topic) contextText += `THEMA DES MATERIALS: ${topic}\n`;
   if (custom) contextText += `BESONDERER WUNSCH DER LEHRKRAFT: ${custom}\n`;
   if (opts.extra) contextText += `\n${opts.extra}\n`;
   const targetMinutes = opts.minutes !== undefined ? opts.minutes : getAiDurationMinutes();
@@ -297,7 +300,7 @@ function buildAiPromptPayload(opts = {}) {
   }
 
   // Notizen „Was lief gut, was ändern?“ aus früheren Stunden zum selben Thema
-  const reflections = relatedReflections(courseId, selectedLessons, custom);
+  const reflections = relatedReflections(courseId, selectedLessons, [custom, topic].filter(Boolean).join(' '));
   if (reflections.length) {
     contextText += `\n--- NOTIZEN DER LEHRKRAFT AUS FRÜHEREN STUNDEN ZUM THEMA (bitte berücksichtigen) ---\n`;
     reflections.forEach(l => { contextText += `[${formatGermanDate(l.date)} | ${l.topic || '–'}] ${l.reflection}\n`; });
@@ -352,8 +355,10 @@ info = Merkkasten oder Infotext, luecke = Lückentext, zuordnung = Zuordnung/Ver
 FORMAT UND LAYOUT
 - Du machst KEINE Layoutangaben. Das Layout übernimmt die App.
 - "lines" (Schreiblinien) bei freitext, fehlersuche und sonstige, sonst 0. Plane großzügig: etwa eine Zeile pro 8 erwartete Wörter plus eine Reservezeile, mindestens 3 und höchstens 14. Schüler schreiben größer als gedruckter Text.
-- Lücken im Text schreibst du als <span class='blank-inline'></span>. Für Antworten aus mehr als zwei Wörtern nimm <span class='blank-inline blank-long'></span>. Schreib nie Unterstriche (____) als Lücke.
-- Kurze Antworten in Listen oder Tabellen bekommen ebenfalls eine <span class='blank-inline'></span>, damit genug Platz zum Schreiben ist.
+- Lücken im Text schreibst du als <span class='blank-inline'>…</span> und schreibst die richtige Antwort HINEIN, z. B. <span class='blank-inline'>played</span>. Die App blendet sie auf dem Schülerblatt aus und zeigt sie auf dem Lösungsblatt in der Lücke. Für Antworten aus mehr als zwei Wörtern nimm <span class='blank-inline blank-long'>…</span>. Schreib nie Unterstriche (____) als Lücke.
+- Kurze Antworten in Listen oder Tabellen bekommen ebenfalls eine Lücke mit der Antwort darin, damit genug Platz zum Schreiben ist.
+- Ankreuzen: Kästchen als ☐. Das Kästchen vor jeder richtigen Antwort schreibst du als <span class='ws-mark'>☐</span> (nicht beim vorgelösten Beispiel), die App kreuzt es nur auf dem Lösungsblatt an.
+- Lösungen stehen also möglichst direkt im Antwortfeld. solutionHtml enthält dann nur, was nicht in eine Lücke oder ein Kästchen passt. Bei Aufgaben mit Schreiblinien ist solutionHtml die Musterlösung so, wie sie auf den Linien stehen würde (ganze Sätze, ohne Überschrift), bei offenen Aufgaben eine Beispiellösung plus knappe Kriterien.
 - Erlaubtes HTML: p, b, i, u, br, ul, ol, li, table, tr, th, td, span. Keine Skripte, keine Styles, keine Bilder und kein SVG im html. Grafiken nur über das Feld "figure". Wiederhole die Aufgabenüberschrift nicht im html, die App druckt das label als Überschrift.
 - Punkte: Vergib Punkte pro Aufgabe nur, wenn im Kontext "PUNKTE UND NOTENFELD: ja" steht. Sonst überall 0. Die Gesamtpunktzahl berechnet die App.
 - Schreibe keine Namen von Schülerinnen und Schülern in die Materialien.
@@ -770,7 +775,7 @@ function brokenAiFigure(raw) {
 
 /* Text der Aufgabe ohne Bedienelemente und Grafikbeschriftungen */
 function worksheetBlockText(block) {
-  const clone = block.querySelector('.ws-block-body').cloneNode(true);
+  const clone = wsStripAnswers(block.querySelector('.ws-block-body').cloneNode(true));
   clone.querySelectorAll('figure, .no-print').forEach(el => el.remove());
   return clone.innerText.replace(/\s+/g, ' ').trim().slice(0, 1500);
 }

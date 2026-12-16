@@ -42,10 +42,10 @@ function sampleWorksheet() {
     selfCheck: ['Ich kann das Simple Past bilden.', 'Ich erkenne Signalwörter.'],
     blocks: [
       { label: 'Info: Simple Past', type: 'info', points: 0, html: '<p>Regelmäßige Verben bekommen <b>-ed</b>.</p>', lines: 0, minutes: 2, level: 0, tip: '', solutionHtml: '' },
-      { label: 'Aufgabe 1: Lückentext', type: 'luecke', points: 4, html: '<p>Yesterday I ____ (play) football.</p><p>She ____ (watch) TV.</p>', lines: 0, minutes: 5, level: 1, tip: 'Achte auf -ed.', solutionHtml: '<p>played, watched</p>' },
+      { label: 'Aufgabe 1: Lückentext', type: 'luecke', points: 4, html: "<p>Yesterday I <span class='blank-inline'>played</span> (play) football.</p><p>She <span class='blank-inline'>watched</span> (watch) TV.</p><p>„play“ ist <span class='ws-mark'>☐</span> regelmäßig ☐ unregelmäßig.</p>", lines: 0, minutes: 5, level: 1, tip: 'Achte auf -ed.', solutionHtml: '' },
       { label: 'Aufgabe 2: Zahlenstrahl', type: 'sonstige', points: 2, html: '<p>Markiere 0,5 auf dem Zahlenstrahl.</p>', lines: 0, minutes: 3, level: 2, tip: '', solutionHtml: '<p>siehe Markierung</p>',
         figure: { kind: 'numberline', size: 'small', caption: 'Zahlenstrahl', specJson: JSON.stringify({ min: 0, max: 1, step: 0.25, marks: [{ value: 0.5, label: 'A' }] }) } },
-      { label: 'Aufgabe 3: Schreibaufgabe', type: 'freitext', points: 6, html: '<p>Schreibe drei Sätze über dein Wochenende.</p>', lines: 5, minutes: 10, level: 3, tip: '', solutionHtml: '<p>Individuelle Lösung.</p>' }
+      { label: 'Aufgabe 3: Schreibaufgabe', type: 'freitext', points: 6, html: '<p>Schreibe drei Sätze über dein Wochenende.</p>', lines: 5, minutes: 10, level: 3, tip: '', solutionHtml: '<p>On Saturday I visited my grandma. We played cards and baked a cake. On Sunday I watched a film with my friends.</p>' }
     ]
   };
 }

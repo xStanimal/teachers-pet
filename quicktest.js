@@ -509,8 +509,10 @@ PUNKTE UND LÖSUNG
 - "solutionHtml" enthält die vollständige Lösung und die Punkteverteilung mit Teilpunkten, z. B. "je richtige Übersetzung 1 P.; richtiges Wort mit kleinem Rechtschreibfehler ½ P." oder bei Rechnungen "Ansatz 1 P., Rechnung 1 P., Ergebnis mit Einheit 1 P.". Bei der offenen Aufgabe ein knapper Erwartungshorizont mit Punkten.
 
 FORMAT
-- Lücken: <span class='blank-inline'></span>, für längere Antworten <span class='blank-inline blank-long'></span>. Nie Unterstriche.
-- Vokabeln abfragen: Tabelle mit zwei Spalten, links das Wort, rechts eine Lücke <span class='blank-inline blank-long'></span>.
+- Lücken: <span class='blank-inline'>Antwort</span> mit der richtigen Antwort darin (die App zeigt sie nur auf dem Lösungsblatt), für längere Antworten <span class='blank-inline blank-long'>…</span>. Nie Unterstriche.
+- Vokabeln abfragen: Tabelle mit zwei Spalten, links das Wort, rechts eine Lücke mit der Lösung darin <span class='blank-inline blank-long'>…</span>.
+- Ankreuzen: Kästchen als ☐, vor jeder richtigen Antwort <span class='ws-mark'>☐</span> (wird nur auf dem Lösungsblatt angekreuzt).
+- Aufgaben mit Schreiblinien: solutionHtml ist die Musterlösung, wie sie auf den Linien stehen würde.
 - Multiple Choice: jede Option mit ☐ davor, keine Option vorab angekreuzt.
 - Richtig/Falsch: Tabelle mit Aussage, "☐ richtig ☐ falsch" und Platz für Begründung bzw. Korrektur.
 - Zuordnen: figure.kind "matching" mit "example": false (nichts vorab verbunden), kein zusätzliches Raster im html.
@@ -872,7 +874,7 @@ function quickTestBlocksSummary(html) {
     const num = head?.querySelector('.ws-num')?.textContent || '';
     const title = head?.querySelector('strong')?.textContent || '';
     const pts = parseFloat((head?.querySelector('.ws-points-tag')?.textContent || '').replace(',', '.')) || 0;
-    const body = b.querySelector('.ws-block-body').cloneNode(true);
+    const body = wsStripAnswers(b.querySelector('.ws-block-body').cloneNode(true));
     body.querySelectorAll('.ws-task-head, figure, .no-print, p.ws-ex-hidden, li.ws-ex-hidden, div.ws-ex-hidden, tr.ws-ex-hidden').forEach(el => el.remove());
     const fig = b.querySelector('figure.ws-figure');
     let figure = null;
@@ -888,9 +890,10 @@ function quickTestBlocksSummary(html) {
       minuten: parseInt(b.dataset.minutes, 10) || undefined,
       loesung: (() => {
         const sol = b.querySelector('.ws-solution-box')?.cloneNode(true);
-        if (!sol) return '';
+        const fields = wsFieldAnswers(b);
+        if (!sol) return fields.slice(0, 800);
         sol.querySelectorAll('.ws-eh, .ws-eh-meta').forEach(el => el.remove());
-        return sol.textContent.replace(/\s+/g, ' ').trim().slice(0, 800);
+        return [fields, sol.textContent.replace(/\s+/g, ' ').trim()].filter(Boolean).join(' | ').slice(0, 800);
       })()
     };
   });

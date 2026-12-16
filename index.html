@@ -40,6 +40,8 @@
 <symbol id="i-history" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4.5V8h3.5"/><path d="M12 8v4.3l2.8 1.7"/></symbol>
 <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></symbol>
 <symbol id="i-disk" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7.5" ry="2.8"/><path d="M4.5 6v12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8V6M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20 20"/></symbol>
+<symbol id="i-print" viewBox="0 0 24 24"><path d="M7 8V4h10v4"/><rect x="4" y="8" width="16" height="8" rx="2"/><path d="M7 13h10v7H7z"/></symbol>
 <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c.8-4 3.7-6 7.5-6s6.7 2 7.5 6"/></symbol>
 </defs></svg>
 
@@ -193,7 +195,15 @@
 </div>
 
 <!-- ==================== ANSICHT 2: WOCHEN- & KI-PLANER ==================== -->
-<div id="plannerView" class="container" style="display:none;">
+<div id="plannerView" style="display:none;">
+<div class="tp-page mt-page no-print">
+  <div class="mt-seg" role="tablist" aria-label="Ansicht">
+    <button data-mode="lib" class="on" onclick="mtSetMode('lib')">Bibliothek</button>
+    <button data-mode="week" onclick="mtSetMode('week')">Woche</button>
+  </div>
+  <div id="mtRoot"></div>
+</div>
+<div id="mtWeek" class="container" style="display:none;">
   <div class="card flex-between">
     <div style="display:flex; flex-wrap:wrap; align-items:center; gap:7px;">
       <button class="btn btn-sm" onclick="shiftWeek(-1)">◀ Vorherige</button>
@@ -209,11 +219,12 @@
       <button class="btn btn-sm" onclick="openSchoolCalendarModal()" title="Schuljahr, Halbjahre, Ferien, Feiertage und eigene freie Tage">📆 Schuljahr &amp; Ferien</button>
       <button class="btn btn-sm" onclick="openAiSettingsModal()">🔑 KI-Einstellungen</button>
       <button class="btn btn-sm" onclick="openDraftsModal()" title="Ungespeichertes KI-Material der letzten 14 Tage, auf allen Geräten">🕓 Zuletzt erstellt<span class="draft-count"></span></button>
-      <button class="btn btn-purple btn-sm" onclick="openAiAssistantModal()">✨ KI-Assistent &amp; Editor</button>
+      <button class="btn btn-purple btn-sm" onclick="openAiAssistantModal()">✨ Erstellen</button>
     </div>
   </div>
   <div id="plannerStoffBar" class="cu-stoff-bar" style="display:none;"></div>
   <div class="week-grid" id="weekGrid"></div>
+</div>
 </div>
 
 <!-- ==================== MODALS HEUTE ==================== -->
@@ -499,34 +510,57 @@
 </div>
 
 <!-- KI-Assistent & A4 Live-Editor -->
-<div class="modal-backdrop" id="aiAssistantModal">
-  <div class="modal modal-xl">
-    <div class="modal-header no-print"><h2>✨ KI-Unterrichtsassistent &amp; Live-Arbeitsblatt-Editor</h2><button class="icon-btn" onclick="closeModal('aiAssistantModal')">✕</button></div>
+<div class="modal-backdrop ed-backdrop ed-create" id="aiAssistantModal">
+  <div class="modal modal-xl ed-modal">
 
-    <div class="no-print" style="background:var(--purple-s); border:1px solid var(--purple-300); padding:12px; border-radius:10px; margin-bottom:12px;">
-      <div class="form-row">
-        <div class="form-group">
-          <label>1. Kurs auswählen</label>
-          <select id="aiCourseSelect" class="form-control" onchange="renderAiContextLessons(); applyCourseProfileToAssistant(); updateAiThinkingHint()"></select>
-          <div id="aiCourseProfileLine" class="ai-profile-line"></div>
-        </div>
-        <div class="form-group">
-          <label>2. Was soll erstellt werden?</label>
-          <select id="aiPresetType" class="form-control" onchange="updateAiThinkingHint(); updateAiPlanOptions(); updateQuickTestOptions(); applyCourseProfileToAssistant()">
-            <option value="worksheet">Übungs- &amp; Arbeitsblatt (inkl. Lösungen)</option>
-            <option value="diff_worksheet">Differenziertes Arbeitsblatt (Basis + ★-Aufgabe)</option>
-            <option value="test">📝 Kurztest / HÜ / Vokabel- &amp; Grammatiktest (mit Buchseiten-Foto)</option>
-            <option value="exam">🎓 Klassenarbeit mit Erwartungshorizont (nach Klassenprofil und Vorgaben)</option>
-            <option value="full_lesson">Komplette nächste Unterrichtsstunde planen</option>
-            <option value="lesson_phase">Einzelne Stundenphase (Einstieg / Erarbeitung / Sicherung)</option>
-            <option value="vocab_list">📒 Vokabelliste / Lernliste (Wort, Lautschrift, Deutsch, Beispielsatz)</option>
-            <option value="rule_card">🗂️ Merkkarten zum Ausschneiden (Regel fürs Heft)</option>
-            <option value="board">🖍️ Tafelbild (Folie für Beamer und Hefteintrag)</option>
-          </select>
-        </div>
-      </div>
+    <!-- ===== Erstellen in 3 Schritten (studio.js): Was? · Wofür? · Mehr Optionen ===== -->
+    <div class="cr-head no-print">
+      <button id="crBackBtn" class="tp-btn tp-btn-plain tp-btn-small" onclick="crBack()"><svg class="tp-ic ck-flip"><use href="#i-next"/></svg><span>Zurück</span></button>
+      <div class="cr-head-title"><div id="crStepLbl" class="tp-lbl">Neues Material</div><h2 id="crTitle">Was möchtest du erstellen?</h2></div>
+      <button id="crToSheetBtn" class="tp-btn tp-btn-plain tp-btn-small" onclick="edSetMode('edit')" style="display:none;">Zum offenen Blatt <svg class="tp-ic"><use href="#i-next"/></svg></button>
+      <button class="tp-btn tp-btn-plain tp-btn-small tp-btn-square" onclick="closeModal('aiAssistantModal')" aria-label="Schließen">✕</button>
+    </div>
 
-      <div id="aiLessonPlanOptions" class="form-group lp-mode-box" style="display:none;">
+    <div id="crPanel" class="cr-panel no-print">
+      <section class="cr-step cr-step1">
+        <div id="crTiles" class="cr-tiles"></div>
+        <details class="cr-more-kinds"><summary>Weitere Arten</summary><div id="crTilesMore" class="cr-tiles cr-tiles-small"></div></details>
+        <select id="aiPresetType" class="cr-hidden-select" tabindex="-1" aria-hidden="true" onchange="updateAiThinkingHint(); updateAiPlanOptions(); updateQuickTestOptions(); applyCourseProfileToAssistant(); crSyncType()">
+          <option value="worksheet">Übungs- &amp; Arbeitsblatt (inkl. Lösungen)</option>
+          <option value="diff_worksheet">Differenziertes Arbeitsblatt (Basis + ★-Aufgabe)</option>
+          <option value="test">Kurztest / HÜ / Vokabel- &amp; Grammatiktest</option>
+          <option value="exam">Klassenarbeit mit Erwartungshorizont</option>
+          <option value="full_lesson">Komplette nächste Unterrichtsstunde planen</option>
+          <option value="lesson_phase">Einzelne Stundenphase</option>
+          <option value="vocab_list">Vokabelliste / Lernliste</option>
+          <option value="rule_card">Merkkarten zum Ausschneiden</option>
+          <option value="board">Tafelbild</option>
+        </select>
+      </section>
+
+      <section class="cr-step cr-step2">
+        <button class="cr-kind" onclick="crGoStep(1)" title="Andere Art wählen"><span id="crKindIcon" class="cr-kind-ic"></span><span><small class="tp-lbl">Was</small><b id="crKindName">Arbeitsblatt</b></span><em>ändern</em></button>
+        <div class="cr-card">
+          <div class="cr-row">
+            <div class="form-group">
+              <label for="aiCourseSelect">Kurs</label>
+              <select id="aiCourseSelect" class="form-control" onchange="crCourseChanged(); renderAiContextLessons(); applyCourseProfileToAssistant(); updateAiThinkingHint()"></select>
+              <div id="aiCourseProfileLine" class="ai-profile-line"></div>
+            </div>
+            <div class="form-group">
+              <label for="crLessonSelect">Für die Stunde</label>
+              <select id="crLessonSelect" class="form-control" onchange="crLessonChanged()"></select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="aiTopic">Thema</label>
+            <input type="text" id="aiTopic" class="form-control" maxlength="200" placeholder="z. B. Simple Past – unregelmäßige Verben" />
+          </div>
+          <div class="form-group">
+            <label for="aiCustomPrompt">Was soll drin sein? <span class="tp-meta">(optional)</span></label>
+            <textarea id="aiCustomPrompt" rows="2" class="form-control" oninput="updateAiThinkingHint()" placeholder="z. B. Lückentext und kurze Schreibaufgabe zu den unregelmäßigen Verben."></textarea>
+          </div>
+          <div id="aiLessonPlanOptions" class="form-group lp-mode-box" style="display:none;">
         <label>Art der Planung</label>
         <div class="lp-mode-choice">
           <label><input type="radio" name="aiPlanMode" value="simple" checked /> <span><strong>Normale Stunde</strong><br><small>Schlichter Verlaufsplan: Zeit, Phase, Ablauf, Material</small></span></label>
@@ -535,7 +569,7 @@
         <div class="hint">Der Plan ist nur für dich. Das Material für die Schüler erstellt die KI danach im gewohnten Arbeitsblatt-Design (M1, M2, …) und alles lässt sich zusammen drucken und speichern.</div>
       </div>
 
-      <div id="aiExamOptions" class="form-group cu-exam-box" style="display:none;">
+          <div id="aiExamOptions" class="form-group cu-exam-box" style="display:none;">
         <label>📝 Stoff der Klassenarbeit</label>
         <div class="cu-exam-row">Alles, was seit <input type="date" id="aiExamSince" class="form-control" onchange="renderAiExamScope()" /> behandelt wurde
           <button type="button" class="btn btn-xs" onclick="openCurriculumModal(document.getElementById('aiCourseSelect').value, 'covered')">📚 Übersicht</button></div>
@@ -552,7 +586,7 @@
         </div>
       </div>
 
-      <div id="aiQuickTestOptions" class="form-group qt-box" style="display:none;">
+          <div id="aiQuickTestOptions" class="form-group qt-box" style="display:none;">
         <label id="qtPhotoLabel">📷 Inhalte von der Buchseite (empfohlen)</label>
         <div class="qt-photo-row">
           <label class="btn btn-sm btn-purple qt-file-btn">📷 Buchseite fotografieren<input type="file" accept="image/*" capture="environment" onchange="addQuickTestPhotos(this)" /></label>
@@ -569,48 +603,99 @@
           <div id="qtDirectionRow" style="display:none;"><strong>Abfragerichtung</strong><select id="qtDirectionSelect" class="form-control"></select></div>
         </div>
       </div>
-
-      <div class="form-group">
-        <label>3. Stunden &amp; Materialien als KI-Gedächtnis einbeziehen:</label>
-        <div id="aiContextLessonsList" onchange="updateAiThinkingHint()" style="max-height:125px; overflow-y:auto; background:#fff; padding:7px; border-radius:8px; border:1px solid var(--purple-300); display:flex; flex-direction:column; gap:4px;"></div>
-      </div>
-
-      <div class="form-group">
-        <label>4. Freier Auftrag / Besonderer Fokus (optional)</label>
-        <textarea id="aiCustomPrompt" rows="2" class="form-control" oninput="updateAiThinkingHint()" placeholder="z. B. Erstelle ein Arbeitsblatt mit Lückentext und kurzer Schreibaufgabe zu den unregelmäßigen Verben."></textarea>
-      </div>
-
-      <div class="form-group">
-        <label>5. Bearbeitungsdauer in Minuten (optional)</label>
-        <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
-          <input type="number" id="aiDurationInput" class="form-control" min="5" max="180" step="5" placeholder="leer = KI wählt passend" style="max-width:200px;" />
-          <button type="button" class="btn btn-xs" onclick="setAiDuration(15)">15</button>
-          <button type="button" class="btn btn-xs" onclick="setAiDuration(30)">30</button>
-          <button type="button" class="btn btn-xs" onclick="setAiDuration(45)">45</button>
-          <button type="button" class="btn btn-xs" onclick="setAiDuration(90)">90</button>
-          <button type="button" class="btn btn-xs" onclick="setAiDuration('')">Automatisch</button>
         </div>
-        <div class="hint">Je länger die Dauer, desto mehr Aufgaben und Seiten. Richtwert: ca. 20 Minuten pro A4-Seite. Bei einer Stundenplanung: Länge der Stunde.</div>
-      </div>
 
-      <div class="form-group">
-        <label>6. Denktiefe für diesen Auftrag</label>
-        <select id="aiThinkingSelect" class="form-control" onchange="updateAiThinkingHint()" style="max-width:200px;"></select>
-        <div id="aiThinkingHint" class="hint"></div>
-      </div>
+        <details id="crMore" class="cr-card cr-more">
+          <summary>Mehr Optionen <span id="crMoreSummary" class="tp-meta"></span></summary>
+          <div class="form-group">
+            <label>Bearbeitungsdauer in Minuten</label>
+            <div class="cr-dur">
+              <input type="number" id="aiDurationInput" class="form-control" min="5" max="180" step="5" placeholder="automatisch" />
+              <button type="button" class="btn btn-xs" onclick="setAiDuration(15)">15</button>
+              <button type="button" class="btn btn-xs" onclick="setAiDuration(30)">30</button>
+              <button type="button" class="btn btn-xs" onclick="setAiDuration(45)">45</button>
+              <button type="button" class="btn btn-xs" onclick="setAiDuration(90)">90</button>
+              <button type="button" class="btn btn-xs" onclick="setAiDuration('')">Automatisch</button>
+            </div>
+            <div class="hint">Richtwert: ca. 20 Minuten pro A4-Seite. Bei einer Stundenplanung: Länge der Stunde.</div>
+          </div>
+          <div class="form-group">
+            <label for="aiThinkingSelect">Denktiefe</label>
+            <select id="aiThinkingSelect" class="form-control" onchange="updateAiThinkingHint()" style="max-width:220px;"></select>
+            <div id="aiThinkingHint" class="hint"></div>
+          </div>
+          <div class="form-group">
+            <label>Diese Stunden kennt die KI (Gedächtnis)</label>
+            <div id="aiContextLessonsList" class="cr-ctx" onchange="updateAiThinkingHint()"></div>
+          </div>
+          <button type="button" class="btn btn-sm" onclick="copySmartPromptFallback()">📋 Prompt kopieren (ohne API-Schlüssel)</button>
+          <div class="hint">Deine Wahl wird pro Kurs gemerkt.</div>
+        </details>
 
-      <div style="display:flex; flex-wrap:wrap; gap:7px; align-items:center;">
-        <button id="aiGenerateBtn" class="btn btn-purple" onclick="runAiGeneration()">✨ Mit KI generieren</button>
-        <button class="btn btn-sm" onclick="copySmartPromptFallback()">📋 Prompt kopieren (ohne API-Key)</button>
-        <button class="btn btn-sm" onclick="if (closeLessonPlan() &amp;&amp; closeQuickTest() &amp;&amp; closeWsVersions()) createBlankWorksheet()">📄 Leeres Blatt</button>
-      </div>
-      <div class="ai-privacy-line">🛡️ Schülernamen werden vor dem Senden durch Kürzel ersetzt, Noten und Schülerlisten nie gesendet. <a href="#" onclick="openPrivacyInfo(); return false;">Mehr zum Datenschutz</a><span id="aiPrivacyNote"></span></div>
-      <div id="aiStatusBanner" style="margin-top:7px; font-size:12.5px; color:var(--purple); font-weight:600; display:none;"></div>
+        <div class="cr-go">
+          <button id="aiGenerateBtn" class="tp-btn tp-btn-fox tp-btn-xl" onclick="runAiGeneration()">✨ Erstellen</button>
+        </div>
+        <div class="ai-privacy-line">🛡️ Schülernamen werden vor dem Senden durch Kürzel ersetzt, Noten und Schülerlisten nie gesendet. <a href="#" onclick="openPrivacyInfo(); return false;">Mehr zum Datenschutz</a><span id="aiPrivacyNote"></span></div>
+      </section>
     </div>
 
-    <div id="lpTabs" class="lp-tabs no-print"></div>
+    <!-- ===== Editor (studio.js): oben nur Drucken, Word, ⋯ ===== -->
+    <div class="ed-head no-print">
+      <button class="tp-btn tp-btn-plain tp-btn-small ed-back" onclick="edClose()" title="Zurück zum Material"><svg class="tp-ic ck-flip"><use href="#i-next"/></svg><span>Material</span></button>
+      <div class="ed-titlebox"><b id="edTitle">Material</b><span class="ed-sub"><span id="edSub"></span> <span id="draftStatus" class="draft-status" title="Alles, was die KI erstellt, wird automatisch gesichert: an der Stunde, sonst als Entwurf."></span></span></div>
+      <div class="ed-actions">
+        <label class="ed-switch" id="edExSwitchWrap" title="Vorgelöste Beispiele im ganzen Material. Einzelne Aufgaben: Aufgabe antippen, „− Beispiel“."><input type="checkbox" id="edExSwitch" onchange="edSetExamples(this.checked)" /><span class="ed-sw"></span><span class="ed-sw-l">Beispiele</span></label>
+        <label class="ed-switch" title="Lösungsblatt: Lösungen stehen in den Antwortfeldern. Gilt für alle Fassungen, Druck und Word."><input type="checkbox" id="edSolSwitch" onchange="setSolutionsVisible(this.checked)" /><span class="ed-sw"></span><span class="ed-sw-l">Lösungen</span></label>
+        <button class="tp-btn tp-btn-petrol tp-btn-small" onclick="printCurrentAiView()" title="Als A4 drucken oder als PDF speichern"><svg class="tp-ic"><use href="#i-print"/></svg><span>Drucken</span></button>
+        <button class="tp-btn tp-btn-plain tp-btn-small" onclick="exportWorksheetDoc()" title="Word-Datei im Drucklayout"><span class="ed-w">W</span><span>Word</span></button>
+        <button id="edMoreBtn" class="tp-btn tp-btn-plain tp-btn-small tp-btn-square" onclick="edToggleMore()" aria-label="Weitere Funktionen" aria-expanded="false">⋯</button>
+      </div>
+    </div>
 
-    <div class="editor-toolbar lp-toolbar no-print">
+    <div class="ed-tabsrow no-print">
+      <div id="lpTabs" class="lp-tabs"></div>
+      <span id="qtTabs" class="qt-tabs"></span>
+      <span id="wvTabs" class="qt-tabs"></span>
+      <span id="edSingleTab" class="ed-tab ed-tab-on">Original</span>
+      <button class="ed-tab-add ed-add-wv" onclick="differentiateCurrentSheet()" title="Weitere Fassung desselben Blatts (leichter, schwerer, einfache Sprache) mit gleichen Aufgabennummern">+ Fassung</button>
+      <button class="ed-tab-add ed-add-qt" onclick="createQuickTestVariant('B')" title="Gleiche Aufgaben mit anderen Wörtern, Zahlen oder anderer Reihenfolge gegen Abschreiben">+ Gruppe B</button>
+    </div>
+
+    <div id="edMore" class="ed-more no-print" hidden>
+      <div class="ed-more-sec">
+        <div class="tp-lbl">Speichern</div>
+        <div id="edSaveInfo" class="tp-meta"></div>
+        <div class="ed-more-row">
+          <button class="btn btn-sm" onclick="saveWorksheetToLesson(); edSyncChrome()">💾 An Stunde speichern</button>
+          <button class="btn btn-sm mat-hide" onclick="createAssessmentFromWorksheet()">📊 Als Notenspalte übernehmen</button>
+          <button class="btn btn-sm" onclick="openDraftsModal()" title="Ungespeicherte Entwürfe der letzten 14 Tage">🕓 Entwürfe<span class="draft-count"></span></button>
+        </div>
+      </div>
+      <div class="ed-more-sec">
+        <div class="tp-lbl">Aussehen</div>
+        <div class="ed-more-row">
+          <label class="ed-switch ed-switch-s" title="Fuchs, Fachfarbe und Kopfgrafik an oder schlicht in Schwarz-Weiß"><input type="checkbox" id="edLookSwitch" onchange="edSetLook(this.checked)" /><span class="ed-sw"></span><span class="ed-sw-l">Gestaltet (Fuchs, Farbe, Logo)</span></label>
+        </div>
+        <div class="ed-more-row">
+          <select id="wsColorSelect" class="btn btn-xs ws-keep" onchange="setWorksheetColorMode(this.value)" title="Farbe des Blatts (wird im Browser gemerkt)">
+            <option value="subject">🎨 Farbe: je Fach</option>
+            <option value="petrol">🎨 Farbe: Petrol für alle</option>
+            <option value="bw">🎨 Schwarz-Weiß (Tinte sparen)</option>
+          </select>
+          <select id="wsFontSizeSelect" class="btn btn-xs" onchange="setWorksheetFontSize(this.value)" title="Schriftgröße im Blatt und im Druck">
+            <option value="s">🔠 Schrift: Klein</option>
+            <option value="m">🔠 Schrift: Normal</option>
+            <option value="l">🔠 Schrift: Groß</option>
+            <option value="xl">🔠 Schrift: Sehr groß</option>
+          </select>
+          <button id="togglePointsBtn" class="btn btn-xs" onclick="togglePointsView()">🔢 Punkte & Note: Ausgeblendet</button>
+          <button id="toggleSelfCheckBtn" class="btn btn-xs btn-success" onclick="toggleSelfCheckView()">✅ Selbstcheck: Sichtbar</button>
+          <button id="toggleSolBtn" class="btn btn-xs btn-success" onclick="toggleSolutionsView()" hidden>👁️ Lösungen: Sichtbar</button>
+          <button id="wsAllExamplesBtn" class="btn btn-xs" onclick="toggleAllExamples()" hidden>💡 Alle Beispiele entfernen</button>
+        </div>
+      </div>
+      <div class="ed-more-sec ed-more-tools">
+        <div class="editor-toolbar lp-toolbar no-print">
       <strong style="font-size:12px;">Verlaufsplan:</strong>
       <button id="lpVisitBtn" class="btn btn-xs" onclick="toggleLessonPlanVisit()" title="Zwischen schlichtem Plan und ausführlicher Tabelle für den Unterrichtsbesuch wechseln">🎓 Unterrichtsbesuch</button>
       <button id="lpLandscapeBtn" class="btn btn-xs" onclick="toggleLessonPlanLandscape()" title="Plan im Querformat drucken">↔️ Querformat</button>
@@ -619,11 +704,9 @@
       <button id="lpBundleSolBtn" class="btn btn-xs" onclick="toggleLessonPlanBundleSolutions()" title="Im Paket nach jedem Material eine Lösungsseite drucken">🔑 Lösungen im Paket</button>
       <button class="btn btn-xs btn-primary" onclick="printLessonPlanBundle()" title="Verlaufsplan, Tafelbild und alle Materialien in einem Druckauftrag (als PDF speichern möglich)">📦 Alles drucken / PDF</button>
     </div>
-
-    <div class="editor-toolbar qt-toolbar no-print">
-      <strong id="qtToolbarLabel" style="font-size:12px;">Kurztest:</strong>
-      <span id="qtTabs" class="qt-tabs"></span>
-      <button id="qtAddBBtn" class="btn btn-xs" onclick="createQuickTestVariant('B')" title="Gleiche Aufgaben mit anderen Wörtern, Zahlen oder anderer Reihenfolge gegen Abschreiben">👥 + Gruppe B</button>
+        <div class="editor-toolbar qt-toolbar no-print">
+      <strong id="qtToolbarLabel" class="ed-sec-l">Kurztest:</strong>
+            <button id="qtAddBBtn" class="btn btn-xs" onclick="createQuickTestVariant('B')" title="Gleiche Aufgaben mit anderen Wörtern, Zahlen oder anderer Reihenfolge gegen Abschreiben">👥 + Gruppe B</button>
       <button id="qtAddRetakeBtn" class="btn btn-xs" onclick="createQuickTestVariant('N')" title="Neue Items für Schülerinnen und Schüler, die gefehlt haben">🔁 + Nachschreibe-Version</button>
       <button class="btn btn-xs" onclick="createQuickTestNta()" title="Kopie der aktuellen Version mit größerer Schrift und mehr Platz, Aufgaben lassen sich streichen. Fassungen nach den Förderhinweisen der Klasse legt die App selbst an.">♿ + Nachteilsausgleich</button>
       <select id="qtSchemeSelect" class="btn btn-xs" onchange="setQuickTestScheme(this.value)" title="Notenschlüssel (steht auf dem Lösungsblatt)">
@@ -639,10 +722,7 @@
         <button class="btn btn-xs" onclick="exportExamCompanionDoc()" title="Begleitblatt als Word-Datei">⬇️ Begleitblatt (Word)</button>
       </span>
     </div>
-    <div id="exCheckPanel" class="ex-check no-print"></div>
-    <div id="qtSupportInfo" class="qt-support-info no-print" style="display:none;"></div>
-
-    <div class="editor-toolbar mk-toolbar no-print">
+        <div class="editor-toolbar mk-toolbar no-print">
       <strong style="font-size:12px;">🗂️ Merkkarten:</strong>
       <select id="mkSizeSelect" class="btn btn-xs" onchange="mkSetSize(this.value)" title="Größe einer Karte">
         <option value="quarter">📐 ¼ Seite (4 pro Blatt)</option>
@@ -657,8 +737,7 @@
       <span id="mkInfo" class="hint"></span>
       <button class="btn btn-xs btn-primary" onclick="mkPrint()" title="Ausschneidebogen mit Schnittlinien drucken (als PDF speichern möglich)">✂️ Ausschneidebogen drucken</button>
     </div>
-
-    <div class="editor-toolbar tb-toolbar no-print">
+        <div class="editor-toolbar tb-toolbar no-print">
       <strong style="font-size:12px;">🖍️ Tafelbild:</strong>
       <button class="btn btn-xs" onclick="tbAddNode()">+ Kasten</button>
       <button id="tbArrowBtn" class="btn btn-xs" onclick="tbStartArrow()" title="Pfeil zwischen zwei Kästen ziehen. Einen Pfeil anklicken, um ihn zu beschriften oder zu löschen.">➜ Pfeil</button>
@@ -676,11 +755,9 @@
       <button class="btn btn-xs" onclick="tbPrint('foil')" title="Ein Tafelbild auf A4 quer, z. B. als PDF für das Smartboard">🖨️ Folie (A4 quer)</button>
       <button class="btn btn-xs btn-primary" onclick="tbPrint('heft')" title="Hell, zweimal auf einer A4-Seite zum Ausschneiden und Einkleben">✂️ Hefteintrag (2 pro Seite)</button>
     </div>
-
-    <div class="editor-toolbar wv-toolbar no-print">
+        <div class="editor-toolbar wv-toolbar no-print">
       <strong style="font-size:12px;">Fassungen:</strong>
-      <span id="wvTabs" class="qt-tabs"></span>
-      <select id="wvSymbolSelect" class="btn btn-xs" onchange="setWsVersionSymbol(this.value)" title="Dezentes Symbol dieser Fassung oben im Blatt">
+            <select id="wvSymbolSelect" class="btn btn-xs" onchange="setWsVersionSymbol(this.value)" title="Dezentes Symbol dieser Fassung oben im Blatt">
         <option value="●">Symbol: ●</option>
         <option value="●●">Symbol: ●●</option>
         <option value="●●●">Symbol: ●●●</option>
@@ -692,46 +769,23 @@
       <button class="btn btn-xs" onclick="differentiateCurrentSheet()" title="Noch eine Fassung erstellen">🪄 + Fassung</button>
       <button class="btn btn-xs btn-primary" onclick="printAllWsVersions()" title="Alle Fassungen nacheinander in einem Druckauftrag (als PDF speichern möglich). Lösungen wie im Editor eingestellt.">🖨️ Alle Fassungen drucken</button>
     </div>
-
-    <div class="editor-toolbar ws-toolbar no-print">
-      <strong class="ws-keep" style="font-size:12px;">Editor:</strong>
-      <button class="btn btn-xs ws-keep" onclick="execEditorCmd('bold')"><b>Fett</b></button>
-      <button class="btn btn-xs ws-keep" onclick="execEditorCmd('italic')"><i>Kursiv</i></button>
-      <button class="btn btn-xs ws-keep" onclick="execEditorCmd('underline')"><u>Unterstr.</u></button>
-      <button class="btn btn-xs" onclick="insertWritingLines(3)">+ 3 Schreiblinien</button>
-      <button class="btn btn-xs" onclick="insertWritingLines(1)">+ 1 Linie</button>
-      <button class="btn btn-xs" onclick="insertGridBox()">+ Karo-Feld</button>
-      <button class="btn btn-xs" onclick="insertBlankInline()">+ Lücke (___)</button>
-      <button class="btn btn-xs" onclick="addWorksheetBlock()">+ Aufgabenkasten</button>
-      <select id="insertFigureSelect" class="btn btn-xs" onchange="insertFigureTemplate(this.value); this.value='';" title="Grafik in die markierte bzw. letzte Aufgabe einfügen">
-        <option value="">+ Grafik…</option>
-        <option value="coordinates">Koordinatensystem</option>
-        <option value="chart">Diagramm</option>
-        <option value="climate">Klimadiagramm</option>
-        <option value="timeline">Zeitstrahl</option>
-        <option value="diagram">Schaubild / Ablauf</option>
-        <option value="numberline">Zahlenstrahl</option>
-        <option value="matching">Verbinden (Zuordnung)</option>
-      </select>
-      <select id="wsColorSelect" class="btn btn-xs ws-keep" onchange="setWorksheetColorMode(this.value)" title="Farbe des Blatts (wird im Browser gemerkt)">
-        <option value="subject">🎨 Farbe: je Fach</option>
-        <option value="petrol">🎨 Farbe: Petrol für alle</option>
-        <option value="bw">🎨 Schwarz-Weiß (Tinte sparen)</option>
-      </select>
-      <button id="toggleSolBtn" class="btn btn-xs btn-success" onclick="toggleSolutionsView()">👁️ Lösungen: Sichtbar</button>
-      <button id="togglePointsBtn" class="btn btn-xs" onclick="togglePointsView()">🔢 Punkte & Note: Ausgeblendet</button>
-      <button id="toggleSelfCheckBtn" class="btn btn-xs btn-success" onclick="toggleSelfCheckView()">✅ Selbstcheck: Sichtbar</button>
-      <select id="wsFontSizeSelect" class="btn btn-xs" onchange="setWorksheetFontSize(this.value)" title="Schriftgröße im Blatt und im Druck">
-        <option value="s">🔠 Schrift: Klein</option>
-        <option value="m">🔠 Schrift: Normal</option>
-        <option value="l">🔠 Schrift: Groß</option>
-        <option value="xl">🔠 Schrift: Sehr groß</option>
-      </select>
-      <button id="wsAllExamplesBtn" class="btn btn-xs" onclick="toggleAllExamples()" style="display:none;" title="Vorgelöste Beispiele aller Aufgaben entfernen bzw. zurückholen. Einzeln geht es über „− Beispiel“ an jeder Aufgabe.">💡 Alle Beispiele entfernen</button>
-      <button class="btn btn-xs" onclick="addFoxTip()" title="Fuchs mit Tipp-Sprechblase in die markierte bzw. letzte Aufgabe einfügen">🦊 + Fuchs-Tipp</button>
-      <button class="btn btn-xs btn-purple wv-btn" onclick="differentiateCurrentSheet()" title="Weitere Fassung desselben Blatts (leichter, schwerer, einfache Sprache) mit gleichen Aufgabennummern. Das Original bleibt.">🪄 KI-Differenzierung</button>
+      </div>
+      <div class="ed-more-sec">
+        <div class="tp-lbl">Neu</div>
+        <div class="ed-more-row">
+          <button class="btn btn-sm" onclick="edToggleMore(false); crOpen(2)">✏️ Auftrag ändern und neu erstellen</button>
+          <button class="btn btn-sm" onclick="edToggleMore(false); crOpen(1)">✨ Anderes Material erstellen</button>
+          <button class="btn btn-sm" onclick="edToggleMore(false); if (closeLessonPlan() &amp;&amp; closeQuickTest() &amp;&amp; closeWsVersions()) { createBlankWorksheet(); edSetMode('edit'); }">📄 Leeres Blatt</button>
+          <button class="btn btn-sm wv-btn" onclick="edToggleMore(false); differentiateCurrentSheet()">🪄 KI-Differenzierung</button>
+        </div>
+      </div>
     </div>
 
+    <div id="aiStatusBanner" class="ed-status no-print" style="display:none;"></div>
+    <div id="exCheckPanel" class="ex-check no-print"></div>
+    <div id="qtSupportInfo" class="qt-support-info no-print" style="display:none;"></div>
+
+    <div class="ed-stage">
     <div id="printArea" class="a4-sheet">
       <div class="a4-header-box">
         <div class="ws-head-art" contenteditable="false" aria-hidden="true"></div>
@@ -757,14 +811,31 @@
 
     <div id="planArea" class="a4-sheet lp-sheet"></div>
     <div id="lpBundle" class="lp-bundle"></div>
+    </div>
 
-    <div class="modal-footer no-print">
-      <span id="draftStatus" class="draft-status" title="Alles, was die KI erstellt, wird automatisch als Entwurf gesichert, bis du es an einer Stunde speicherst."></span>
-      <button class="btn btn-sm" onclick="openDraftsModal()" title="Ungespeicherte Entwürfe der letzten 14 Tage">🕓 Entwürfe<span class="draft-count"></span></button>
-      <button class="btn btn-sm" onclick="saveWorksheetToLesson()">💾 An Stunde speichern</button>
-      <button class="btn btn-sm mat-hide" onclick="createAssessmentFromWorksheet()">📊 Als Notenspalte übernehmen</button>
-      <button class="btn btn-sm" onclick="exportWorksheetDoc()" title="Word-Datei im Drucklayout: Fachfarbe, Kästen, Fuchs bzw. Schullogo, Grafiken als Bilder, Lücken und Linien bearbeitbar">📝 Word (.docx)</button>
-      <button class="btn btn-primary" onclick="printCurrentAiView()">🖨️ Als A4-PDF drucken</button>
+    <!-- Werkzeuge erst an der angetippten Aufgabe -->
+    <div id="edTaskBar" class="editor-toolbar ws-toolbar ed-taskbar no-print" onmousedown="edKeepFocus(event)">
+      <span class="ed-task-l ws-keep" id="edTaskLabel">Aufgabe</span>
+      <button class="btn btn-xs ws-keep" onclick="execEditorCmd('bold')" title="Fett"><b>F</b></button>
+      <button class="btn btn-xs ws-keep" onclick="execEditorCmd('italic')" title="Kursiv"><i>K</i></button>
+      <button class="btn btn-xs ws-keep" onclick="execEditorCmd('underline')" title="Unterstrichen"><u>U</u></button>
+      <button class="btn btn-xs" onclick="insertBlankInline()">+ Lücke</button>
+      <button class="btn btn-xs" onclick="insertWritingLines(1)">+ Linie</button>
+      <button class="btn btn-xs" onclick="insertWritingLines(3)">+ 3 Linien</button>
+      <button class="btn btn-xs" onclick="insertGridBox()">+ Karo-Feld</button>
+      <span class="ed-figmenu"><button class="btn btn-xs" onclick="edToggleFigMenu()">+ Grafik ▾</button>
+        <span id="edFigMenu" class="ed-figmenu-list" hidden>
+          <button onclick="edInsertFigure('coordinates')">Koordinatensystem</button>
+          <button onclick="edInsertFigure('chart')">Diagramm</button>
+          <button onclick="edInsertFigure('climate')">Klimadiagramm</button>
+          <button onclick="edInsertFigure('timeline')">Zeitstrahl</button>
+          <button onclick="edInsertFigure('diagram')">Schaubild / Ablauf</button>
+          <button onclick="edInsertFigure('numberline')">Zahlenstrahl</button>
+          <button onclick="edInsertFigure('matching')">Verbinden (Zuordnung)</button>
+        </span></span>
+      <button class="btn btn-xs" onclick="addFoxTip()" title="Fuchs mit Tipp-Sprechblase in diese Aufgabe">🦊 Tipp</button>
+      <button id="edBlockSolBtn" class="btn btn-xs" onclick="edToggleBlockSolution()" title="Lösung nur bei dieser Aufgabe aus- oder einblenden">🔑 Lösung hier: an</button>
+      <button class="btn btn-xs" onclick="addWorksheetBlock(); edAfterAddBlock()">+ Aufgabe</button>
     </div>
   </div>
 </div>
@@ -1147,5 +1218,7 @@ grant select, insert, update, delete on table public.notenmanager_data to authen
 <script src="versions.js"></script>
 <script src="docx.js"></script>
 <script src="drafts.js"></script>
+<script src="studio.js"></script>
+<script src="library.js"></script>
 </body>
 </html>
