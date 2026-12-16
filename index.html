@@ -73,6 +73,9 @@
   <div id="tdGrid" class="tp-bento"></div>
 </main>
 
+<!-- ==================== STUNDEN-COCKPIT (cockpit.js) ==================== -->
+<main id="cockpitView" class="tp-page ck-page no-print" style="display:none;"></main>
+
 <!-- ==================== MEHR ==================== -->
 <main id="moreView" class="tp-page no-print" style="display:none;">
   <section class="tp-more-group">
@@ -467,7 +470,7 @@
             <option value="points">Punkte (0–15)</option>
             <option value="notes">Nur Kurznotizen</option>
           </select>
-          <button type="button" class="btn btn-xs btn-primary" onclick="pushLessonParticipationToGrades()">📊 Als Einzelnote übernehmen</button>
+          <button type="button" class="btn btn-xs btn-primary" onclick="pushLessonParticipationToGrades()">📊 In die Noten übernehmen</button>
         </div>
       </div>
       <div id="lesParticipationContainer" style="max-height:240px; overflow-y:auto; background:#fff; border:1px solid var(--border); border-radius:8px;"></div>
@@ -1117,6 +1120,7 @@ grant select, insert, update, delete on table public.notenmanager_data to authen
 <script src="examrules.js"></script>
 <script src="review.js"></script>
 <script src="today.js"></script>
+<script src="cockpit.js"></script>
 <script src="app.js"></script>
 <script src="grades.js"></script>
 <script src="planner.js"></script>

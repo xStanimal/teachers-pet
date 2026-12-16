@@ -3890,3 +3890,190 @@ span.tp-todo-t { cursor: default; }
   .tp-badge { left: 38px; top: 2px; }
   .tp-tiles { grid-template-columns: 1fr; }
 }
+
+/* =========================================================
+   STUNDEN-COCKPIT (cockpit.js): Plan-Band oben, Anwesenheit | Mündlich | Notizen, Folgestunde unten
+   ========================================================= */
+body[data-view="lesson"] .tp-top { display: none; }
+.ck-page { padding-top: 22px; }
+.ck-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.ck-back { height: 50px; padding: 0 18px 0 12px; }
+.ck-flip { transform: rotate(180deg); }
+.ck-title { min-width: 0; flex: 1 1 240px; }
+.ck-title h1 { font-family: Fredoka, Nunito, sans-serif; font-weight: 600; font-size: 34px; line-height: 1.1; color: var(--ink-900); letter-spacing: -0.01em; }
+.ck-course { box-shadow: inset 0 -0.22em 0 color-mix(in srgb, var(--c) 28%, transparent); }
+.ck-when { font-size: 22px; color: var(--ink-500); font-weight: 500; }
+.ck-when::before { content: " · "; }
+.ck-topic { display: block; width: 100%; max-width: 640px; margin-top: 2px; border: none; border-radius: 10px; background: transparent; padding: 3px 6px; margin-left: -6px;
+  font-size: 16px; color: var(--ink-500); font-family: inherit; }
+.ck-topic:hover { background: rgba(255, 255, 255, 0.55); }
+.ck-topic:focus { outline: none; background: #fff; color: var(--ink-900); box-shadow: 0 0 0 2px var(--petrol-600); }
+.ck-topic::placeholder { color: var(--fox-700); font-style: italic; }
+.ck-ring { position: relative; width: 76px; height: 76px; flex: none; }
+.ck-ring-in { position: absolute; inset: 0; display: grid; place-items: center; }
+.ck-ring-in b { font-family: Fredoka, Nunito, sans-serif; font-weight: 600; font-size: 22px; color: var(--petrol-700); }
+.ck-more { width: 50px; height: 50px; padding: 0; font-size: 24px; color: var(--ink-500); }
+.ck-end { height: 54px; font-size: 18px; }
+.ck-stop { width: 13px; height: 13px; border-radius: 3px; background: var(--ink-900); }
+
+.ck-grid {
+  display: grid; gap: 18px; margin-top: 18px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-areas: "plan plan plan" "att oral notes" "next next next";
+}
+.ck-plan { grid-area: plan; } .ck-att { grid-area: att; } .ck-oral { grid-area: oral; } .ck-notes { grid-area: notes; } .ck-next { grid-area: next; }
+.ck-att, .ck-oral, .ck-notes { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+@media (min-width: 1181px) {
+  /* Laptop: alles auf einen Blick, Listen scrollen in ihrer Kachel */
+  .ck-att, .ck-oral, .ck-notes { height: clamp(400px, calc(100vh - 470px), 760px); }
+  .ck-kids, .ck-olist { overflow-y: auto; min-height: 0; flex: 1; max-height: none; }
+  .ck-note-list { max-height: none; }
+}
+.ck-missing { margin-top: 40px; max-width: 520px; display: grid; gap: 10px; }
+
+/* Plan-Band */
+.ck-plan { padding: 16px; color: #fff; border-color: rgba(255, 255, 255, 0.5);
+  background: linear-gradient(155deg, #17a0b2 0%, var(--petrol-600) 55%, #0a6d7e 100%); box-shadow: 0 18px 40px rgba(12, 127, 146, 0.22); }
+.ck-handover { font-size: 14px; margin: 0 4px 10px; opacity: 0.95; }
+.ck-plan-row { display: flex; gap: 14px; align-items: center; }
+.ck-phases { flex: 1; min-width: 0; display: flex; gap: 12px; overflow-x: auto; scrollbar-width: thin; padding-bottom: 2px; }
+.ck-phase { flex: 1 0 170px; max-width: 320px; text-align: left; border: 1.5px solid rgba(255, 255, 255, 0.28); background: rgba(255, 255, 255, 0.12); color: #fff;
+  border-radius: 20px; padding: 14px 18px; cursor: pointer; font-family: inherit; display: flex; flex-direction: column; gap: 3px; min-width: 0; transition: transform .1s; }
+button.ck-phase:active { transform: translateY(2px); }
+.ck-phase b { font-family: Fredoka, Nunito, sans-serif; font-weight: 600; font-size: 18px; display: flex; align-items: center; gap: 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ck-phase b small { font-size: 14px; opacity: 0.8; font-weight: 500; }
+.ck-phase b .tp-ic { width: 20px; height: 20px; flex: none; }
+.ck-phase span { font-size: 14px; opacity: 0.88; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ck-phase.past { opacity: 0.5; }
+.ck-phase.cur { background: #fff; color: var(--ink-900); border-color: #fff; box-shadow: 0 5px 0 rgba(0, 40, 50, 0.25); }
+.ck-phase.cur span { color: var(--ink-500); opacity: 1; }
+.ck-info { cursor: default; }
+.ck-info span { white-space: normal; }
+.ck-empty { flex-basis: 260px; max-width: none; }
+.ck-plan-actions { flex: none; display: flex; flex-direction: column; justify-content: center; align-items: stretch; gap: 6px; padding-left: 16px; border-left: 2px solid rgba(255, 255, 255, 0.22); }
+.ck-plan-link { display: inline-flex; align-items: center; gap: 8px; border: none; background: none; color: #fff; font-family: inherit; font-weight: 700; font-size: 14.5px;
+  padding: 6px 10px; border-radius: 12px; cursor: pointer; text-decoration: none; white-space: nowrap; }
+.ck-plan-link:hover { background: rgba(255, 255, 255, 0.14); }
+.ck-plan-link .tp-ic { width: 19px; height: 19px; }
+
+/* Anwesenheit */
+.ck-pill { font-weight: 800; font-size: 14px; padding: 6px 13px; border-radius: 99px; background: #fff; color: var(--mint-700); box-shadow: 0 3px 0 rgba(10, 109, 94, 0.12); white-space: nowrap; }
+.ck-pill.warn { color: var(--fox-700); }
+.ck-kids { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 10px; align-content: flex-start; }
+.ck-kid { min-height: 44px; padding: 0 15px; border: none; border-radius: 15px; background: #fff; color: var(--ink-900); font-family: inherit; font-size: 15.5px; font-weight: 600;
+  cursor: pointer; box-shadow: 0 3px 0 rgba(120, 80, 50, 0.1); transition: transform .1s; }
+.ck-kid:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(120, 80, 50, 0.1); }
+.ck-kid small { font-size: 11.5px; font-weight: 800; margin-left: 3px; }
+.ck-kid.absent { background: var(--red-100); color: var(--red-700); box-shadow: inset 0 0 0 1.5px var(--red-200); }
+.ck-kid.late { background: var(--fox-100); color: var(--fox-700); box-shadow: inset 0 0 0 1.5px var(--peach-200); }
+
+/* Mündlich */
+.ck-mode { height: 34px; border-radius: 11px; border: 1.5px solid var(--ink-line); background: rgba(255, 255, 255, 0.8); font-size: 13px; padding: 0 6px; color: var(--ink-900); }
+.ck-olist { margin-top: 6px; overflow-y: auto; max-height: 560px; padding-right: 4px; flex: 1; }
+.ck-orow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; padding: 6px 0; border-bottom: 2px dotted var(--ink-line); }
+.ck-orow:last-child { border-bottom: none; }
+.ck-oname { min-width: 0; text-align: left; border: none; background: none; font-family: inherit; font-size: 16px; font-weight: 600; color: var(--ink-900);
+  padding: 8px 4px; border-radius: 10px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ck-oname:hover { background: rgba(255, 255, 255, 0.6); }
+.ck-oname small { font-size: 11.5px; color: var(--red-700); font-weight: 800; }
+.ck-has-note { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--fox-500); vertical-align: middle; margin-left: 4px; }
+.ck-orow.absent .ck-oname, .ck-orow.absent .ck-rate { opacity: 0.45; }
+.ck-rate { display: flex; gap: 6px; flex: none; }
+.ck-sym { width: 44px; height: 42px; border: none; border-radius: 13px; background: #fff; color: var(--ink-500); font-family: Fredoka, Nunito, sans-serif; font-weight: 600; font-size: 16px;
+  cursor: pointer; box-shadow: 0 3px 0 rgba(120, 80, 50, 0.1); transition: transform .1s; }
+.ck-sym:active { transform: translateY(2px); }
+.ck-sym.on { background: var(--petrol-600); color: #fff; box-shadow: 0 4px 0 var(--petrol-800); }
+.ck-sym.neg.on { background: var(--red-600); box-shadow: 0 4px 0 var(--red-800); }
+.ck-val { width: 82px; height: 42px; border-radius: 13px; border: 2px solid var(--ink-line); background: #fff; text-align: center; font-size: 16px; font-weight: 700; color: var(--ink-900); }
+.ck-val:focus { outline: none; border-color: var(--petrol-600); }
+.ck-kidnote { grid-column: 1 / -1; }
+.ck-kidnote input { width: 100%; height: 40px; border-radius: 13px; border: 2px solid var(--peach-200); background: var(--fox-100); padding: 0 12px; font-size: 15px; color: var(--ink-900); }
+.ck-kidnote input:focus { outline: none; border-color: var(--fox-500); background: #fff; }
+
+/* Notizen */
+.ck-tabs { display: flex; gap: 4px; padding: 4px; border-radius: 16px; background: rgba(120, 80, 50, 0.07); }
+.ck-tabs button { flex: 1; height: 40px; border: none; border-radius: 13px; background: none; font-family: inherit; font-size: 15px; font-weight: 600; color: var(--ink-500); cursor: pointer; }
+.ck-tabs button.on { background: #fff; color: var(--ink-900); box-shadow: 0 3px 0 rgba(120, 80, 50, 0.08); }
+.ck-note-list { display: flex; flex-direction: column; gap: 9px; margin-top: 8px; overflow-y: auto; max-height: 360px; flex: 0 1 auto; min-height: 0; }
+.ck-note { background: #fff; border-radius: 18px; padding: 11px 15px; font-size: 15px; line-height: 1.45; color: var(--ink-900); box-shadow: 0 3px 0 rgba(120, 80, 50, 0.06); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ck-note time { color: var(--ink-500); font-size: 13.5px; font-weight: 700; margin-right: 4px; }
+.ck-note.kid { background: var(--fox-100); }
+.ck-note.kid b { font-weight: 800; color: var(--fox-800); margin-right: 4px; }
+.ck-note.plain { background: rgba(255, 255, 255, 0.6); }
+.ck-edit { width: 100%; flex: 1; min-height: 180px; border-radius: 16px; border: 2px solid var(--petrol-600); padding: 10px 12px; font-size: 15px; line-height: 1.45; color: var(--ink-900); resize: vertical; }
+.ck-edit:focus { outline: none; }
+.ck-edit-link { align-self: flex-end; }
+.ck-compose { display: flex; flex-direction: column; gap: 8px; margin-top: auto; padding-top: 6px; }
+.ck-compose textarea { width: 100%; border-radius: 16px; border: 2px dashed rgba(120, 80, 50, 0.22); background: rgba(255, 255, 255, 0.6); padding: 10px 12px; font-size: 15.5px;
+  color: var(--ink-900); resize: vertical; min-height: 52px; }
+.ck-compose textarea:focus { outline: none; border-style: solid; border-color: var(--petrol-600); background: #fff; }
+.ck-kidsel { height: 38px; border-radius: 12px; border: 1.5px solid var(--ink-line); background: #fff; padding: 0 8px; font-size: 14px; color: var(--ink-900); }
+.ck-compose-btns { display: flex; gap: 10px; }
+.ck-compose-btns .tp-btn { flex: 1; }
+#ckMicBtn.rec { background: var(--red-600); box-shadow: 0 0 0 6px rgba(220, 38, 38, 0.2); animation: tp-pulse 1.2s infinite; }
+
+/* Folgestunde */
+.ck-next { display: flex; align-items: center; gap: 18px; padding: 16px 22px 16px 16px;
+  background: linear-gradient(120deg, rgba(214, 244, 236, 0.95), rgba(240, 252, 248, 0.7)); }
+.ck-fox { width: 78px; height: auto; flex: none; align-self: flex-end; margin-bottom: -6px; filter: drop-shadow(0 4px 6px rgba(60, 30, 10, 0.15)); }
+.ck-next-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ck-next-title { font-family: Fredoka, Nunito, sans-serif; font-weight: 600; font-size: 23px; line-height: 1.2; color: var(--ink-900); }
+.ck-handover-in { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; font-size: 13.5px; color: var(--mint-700); font-weight: 700; }
+.ck-handover-in input { flex: 1 1 220px; max-width: 460px; height: 38px; border-radius: 12px; border: 2px solid rgba(10, 109, 94, 0.18); background: rgba(255, 255, 255, 0.75); padding: 0 11px; font-size: 14.5px; color: var(--ink-900); }
+.ck-handover-in input:focus { outline: none; border-color: var(--petrol-600); background: #fff; }
+.ck-next-actions { display: flex; gap: 12px; flex: none; flex-wrap: wrap; justify-content: flex-end; }
+
+.ck-sym:focus-visible, .ck-kid:focus-visible, .ck-oname:focus-visible, .ck-phase:focus-visible, .ck-plan-link:focus-visible, .ck-tabs button:focus-visible { outline: 3px solid var(--petrol-600); outline-offset: 2px; }
+.ck-plan .ck-phase:focus-visible, .ck-plan .ck-plan-link:focus-visible { outline-color: #fff; }
+
+/* Tablet: Anwesenheit + Mündlich nebeneinander, Notizen darunter */
+@media (max-width: 1180px) {
+  .ck-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "plan plan" "att notes" "oral oral" "next next"; }
+  .ck-next { flex-wrap: wrap; }
+  .ck-title { order: 5; flex-basis: 100%; }
+  .ck-tabs button { font-size: 14px; padding: 0 6px; }
+  .ck-next-main { flex-basis: calc(100% - 100px); }
+  .ck-next-actions { width: 100%; }
+  .ck-notes { min-height: 0; }
+  .ck-att, .ck-oral { min-height: 0; }
+  .ck-title h1 { font-size: 30px; }
+}
+@media (min-width: 1181px) and (max-width: 1500px) {
+  .ck-sym { width: 38px; height: 40px; font-size: 15px; }
+  .ck-rate { gap: 5px; }
+}
+@media (max-width: 900px) {
+  .ck-plan-row { flex-direction: column; align-items: stretch; }
+  .ck-plan-actions { flex-direction: row; flex-wrap: wrap; padding: 10px 0 0; border-left: none; border-top: 2px solid rgba(255, 255, 255, 0.22); justify-content: flex-start; }
+}
+
+/* Handy: eine Spalte */
+@media (max-width: 760px) {
+  .ck-page { padding-top: 14px; }
+  .ck-head { gap: 10px; }
+  .ck-back { height: 44px; padding: 0 12px 0 8px; }
+  .ck-back span { display: none; }
+  .ck-title { order: 5; flex-basis: 100%; }
+  .ck-title h1 { font-size: 27px; }
+  .ck-when { font-size: 16px; display: block; }
+  .ck-when::before { content: none; }
+  .ck-ring { width: 56px; height: 56px; }
+  .ck-ring svg { width: 56px; height: 56px; }
+  .ck-ring-in b { font-size: 17px; }
+  .ck-more { width: 44px; height: 44px; }
+  .ck-end { height: 44px; font-size: 15.5px; padding: 0 14px; }
+  .ck-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "plan" "att" "notes" "oral" "next"; gap: 14px; margin-top: 12px; }
+  .ck-phase { flex-basis: 150px; padding: 12px 14px; }
+  .ck-phase b { font-size: 16px; }
+  .ck-olist { max-height: none; }
+  .ck-rate { gap: 5px; }
+  .ck-sym { width: 40px; height: 42px; }
+  .ck-oname { font-size: 15.5px; }
+  .ck-next { flex-wrap: wrap; padding: 16px; }
+  .ck-fox { width: 56px; align-self: flex-start; margin: 0; }
+  .ck-next-actions { width: 100%; }
+  .ck-next-actions .tp-btn { flex: 1; }
+}
+@media (max-width: 380px) {
+  .ck-sym { width: 36px; }
+}

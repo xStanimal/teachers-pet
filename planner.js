@@ -582,37 +582,17 @@ function symbolToNumericGrade(sym, scale) {
   }
 }
 
+/* Mitarbeit dieser Stunde zählt in die Notenspalte „Mitarbeit (aus den Stunden)“ (cockpit.js, olSyncGrades).
+   Früher entstand hier je Stunde eine eigene Spalte; jetzt eine Spalte je Kurs mit dem Schnitt aller Stunden. */
 function pushLessonParticipationToGrades() {
+  editingLessonDraft.partToGrades = true;
   saveLesson(false);
   const course = state.courses.find(c => c.id === editingLessonDraft.courseId);
   if (!course) return;
-  const oralCat = course.categories[1] || course.categories[0];
-  const assId = uid('ass');
-  const title = `Mitarbeit ${formatGermanDate(editingLessonDraft.date)}`;
-
-  course.assessments.push({
-    id: assId,
-    title,
-    categoryId: oralCat.id,
-    weight: 0.25,
-    date: editingLessonDraft.date,
-    mode: 'direct',
-    maxPoints: 0
-  });
-
-  course.students.forEach(stu => {
-    const entry = editingLessonDraft.participation?.[stu.id];
-    if (entry && entry.val) {
-      const num = symbolToNumericGrade(entry.val, course.scale);
-      if (num !== null) {
-        stu.grades[assId] = course.scale === '1-6' ? num.toFixed(1).replace('.', ',') : String(Math.round(num));
-      }
-    }
-  });
-
+  olSyncGrades(course.id);
   commitChange(true);
   renderGrades();
-  showToast(`„${title}“ (Gew. 0,25x) in den Notenrechner übernommen!`);
+  showToast('Mitarbeit zählt jetzt in die Spalte „Mitarbeit (aus den Stunden)“.');
 }
 
 function saveLesson(closeAfter = true) {
@@ -629,11 +609,22 @@ function saveLesson(closeAfter = true) {
   editingLessonDraft.reflection = document.getElementById('lesReflectionInput').value.trim();
 
   const idx = state.lessons.findIndex(l => l.id === editingLessonDraft.id);
+  const orig = idx > -1 ? state.lessons[idx] : null;
+  // geänderte Mitarbeit (nur bei Stunden, die schon in die Noten zählen bzw. jetzt neu bewertet wurden) nachrechnen
+  const changed = Object.keys({ ...(orig?.participation || {}), ...(editingLessonDraft.participation || {}) })
+    .filter(id => (orig?.participation?.[id]?.val || '') !== (editingLessonDraft.participation?.[id]?.val || ''));
+  if (changed.length && (!orig || orig.partToGrades || !Object.values(orig.participation || {}).some(p => p && p.val))) editingLessonDraft.partToGrades = true;
+  const moved = orig && (orig.courseId !== editingLessonDraft.courseId || orig.status !== editingLessonDraft.status);
   if (idx > -1) state.lessons[idx] = editingLessonDraft;
   else state.lessons.push(editingLessonDraft);
+  if (editingLessonDraft.partToGrades || orig?.partToGrades) {
+    if (moved) { olSyncGrades(orig.courseId); olSyncGrades(editingLessonDraft.courseId); }
+    else if (changed.length) olSyncGrades(editingLessonDraft.courseId, changed);
+  }
 
   commitChange(true);
   renderPlanner();
+  ckRefresh();
   if (closeAfter) {
     closeModal('lessonModal');
     showToast('Stunde gespeichert.');

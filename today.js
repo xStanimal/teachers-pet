@@ -162,9 +162,9 @@ function tdEnsureLesson(key) {
   return les.id;
 }
 
+/* Jede Stunde öffnet im Stunden-Cockpit (cockpit.js); der ausführliche Dialog bleibt dort über „⋯“ erreichbar */
 function tdOpenLesson(key) {
-  const id = tdEnsureLesson(key);
-  if (id) openLessonModal(id);
+  openCockpit(key);
 }
 function tdCreateMaterial(key) {
   const id = tdEnsureLesson(key);
@@ -636,8 +636,9 @@ function tdDoneCard(entries, todayIso, nowMin) {
 function tdScheduleTick() {
   if (tdTimer) return;
   tdTimer = setInterval(() => {
-    if (document.visibilityState !== 'visible' || tdView !== 'today') return;
+    if (document.visibilityState !== 'visible' || (tdView !== 'today' && tdView !== 'lesson')) return;
     if (document.querySelector('.modal-backdrop.open')) return;
+    if (tdView === 'lesson') return ckTick();
     if (document.activeElement && document.activeElement.id === 'tdTodoInput') return;
     renderToday();
   }, 30000);
@@ -731,19 +732,22 @@ const TD_VIEWS = {
   today: { el: 'todayView', nav: 'navToday', title: '' },
   grades: { el: 'gradesView', nav: 'tabBtnGrades', title: 'Kurse' },
   planner: { el: 'plannerView', nav: 'tabBtnPlanner', title: 'Woche & Material' },
-  more: { el: 'moreView', nav: 'navMore', title: 'Mehr' }
+  more: { el: 'moreView', nav: 'navMore', title: 'Mehr' },
+  lesson: { el: 'cockpitView', nav: 'navToday', title: '' }      // Stunden-Cockpit gehört zu Heute
 };
 function tdApplyView(tab) {
   if (!TD_VIEWS[tab]) tab = 'today';
   tdView = tab;
+  const navKey = tab === 'lesson' ? 'today' : tab;
   Object.entries(TD_VIEWS).forEach(([k, v]) => {
     const view = document.getElementById(v.el);
     if (view) view.style.display = k === tab ? 'block' : 'none';
     document.querySelectorAll(`[data-nav="${k}"]`).forEach(b => {
-      b.classList.toggle('active', k === tab);
-      if (k === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+      b.classList.toggle('active', k === navKey);
+      if (k === navKey) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
   });
+  if (tab !== 'lesson' && typeof ckStopDictation === 'function') ckStopDictation();
   if (tab === 'today') tdSetTop(tdDateLong(toISODate(tdNowDate())), tdGreeting());
   else tdSetTop('', TD_VIEWS[tab].title);
   document.body.dataset.view = tab;

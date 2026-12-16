@@ -39,11 +39,12 @@ test('zeigt die laufende Stunde mit Restzeit und den Tagesweg', async ({ context
   expect(errors).toEqual([]);
 });
 
-test('Stunde starten legt eine Stunde aus der Vorlage an und öffnet sie', async ({ context, page }) => {
+test('Stunde starten legt eine Stunde aus der Vorlage an und öffnet das Cockpit', async ({ context, page }) => {
   await openAt(context, page, '2026-12-16T09:00:00+01:00');
   await expect(page.locator('.tp-hero')).toContainText('Jetzt · 2. Stunde');
   await page.locator('.tp-hero').getByRole('button', { name: /Stunde starten/ }).click();
-  await expect(page.locator('#lessonModal')).toBeVisible();
+  await expect(page.locator('#cockpitView')).toBeVisible();
+  await expect(page.locator('.ck-head')).toContainText('Englisch 7c');
   const les = await page.evaluate(() => state.lessons.filter(l => l.date === '2026-12-16').map(l => l.slot).sort());
   expect(les).toEqual(['1. Std.', '2. Std.']);
 });
