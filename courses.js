@@ -370,7 +370,8 @@ function csToggleOralCols() { csOralColsOpen = !csOralColsOpen; renderGrades(); 
 function csOralColLessons(course) { return csOralColsOpen ? csOralLessons(course) : []; }
 
 /* ---------- Chips ---------- */
-function csOpenMaterial(courseId) {
+function csOpenMaterial(courseId, week) {
+  if (typeof mtFilter !== 'undefined') { mtFilter.course = courseId || ''; mtMode = week ? 'week' : 'lib'; }
   switchMainTab('planner');
   const f = document.getElementById('plannerCourseFilter');
   if (f && [...f.options].some(o => o.value === courseId)) { f.value = courseId; renderPlanner(); }
@@ -378,8 +379,7 @@ function csOpenMaterial(courseId) {
 function csNewExam(courseId) {
   csCloseSheet();
   openAiAssistantModal(courseId);
-  const sel = document.getElementById('aiPresetType');
-  if (sel) { sel.value = 'exam'; sel.dispatchEvent(new Event('change')); }
+  crPick('exam');
 }
 
 /* ---------- Seitenblatt ---------- */
@@ -516,7 +516,7 @@ function csLessonsSheet(course) {
   };
   return csSheetHead('Stunden', `${course.name} · ${past.filter(l => l.status !== 'cancelled').length} gehalten`) + `
     <div class="cs-sheet-actions cs-sheet-actions-top">
-      <button class="tp-btn tp-btn-plain tp-btn-small" onclick="csCloseSheet(); csOpenMaterial('${course.id}')">${csIcon('cal')} Wochenplaner</button>
+      <button class="tp-btn tp-btn-plain tp-btn-small" onclick="csCloseSheet(); csOpenMaterial('${course.id}', true)">${csIcon('cal')} Wochenplaner</button>
       <button class="tp-btn tp-btn-plain tp-btn-small" onclick="csCloseSheet(); csOralOpen = true; renderCourses(); document.querySelector('.cs-oral')?.scrollIntoView({ behavior: 'smooth' })">Mitarbeit je Stunde</button>
     </div>
     ${upcoming.length ? `<section class="cs-sec"><div class="tp-lbl">Als Nächstes</div>${upcoming.map(row).join('')}</section>` : ''}

@@ -1188,7 +1188,7 @@ function retryLocalSave() {
 /* Hauptbereiche: today (Heute), grades (Kurse), planner (Woche & Material), more (Mehr); Navigation in today.js */
 function switchMainTab(tab) {
   tdApplyView(tab);
-  if (tab === 'planner') renderPlanner();
+  if (tab === 'planner') { renderPlanner(); if (typeof renderLibrary === 'function') renderLibrary(); }
   else if (tab === 'grades') { renderGrades(); renderCourses(); }
   else if (tab === 'more') renderMoreView();
   else if (tab === 'lesson') renderCockpit();
@@ -1222,6 +1222,7 @@ function renderAll() {
   renderGrades();
   renderCourses();       // Kursübersicht/Kursseite (courses.js)
   renderPlanner();
+  if (typeof renderLibrary === 'function') renderLibrary();   // Material-Bibliothek (library.js)
   renderToday();
   renderMoreView();
   ckRefresh();          // Stunden-Cockpit, falls offen (cockpit.js)

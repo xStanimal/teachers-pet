@@ -143,6 +143,8 @@ function wdRunStyle(cs, ctx) {
   if (cs.verticalAlign === 'super') st.vert = 'superscript';
   else if (cs.verticalAlign === 'sub') st.vert = 'subscript';
   if (/Segoe UI|Lucida Sans Unicode/.test(cs.fontFamily) && !/^\s*Arial/.test(cs.fontFamily)) st.font = 'Segoe UI';
+  // Lehrerschrift der Lösungen: Caveat gibt es in Word nicht, Segoe Print ist breiter → etwas kleiner
+  if (/^\s*"?Caveat/.test(cs.fontFamily)) { st.font = 'Segoe Print'; st.sz = Math.max(8, Math.round(st.sz * 0.78)); }
   return st;
 }
 
@@ -503,14 +505,18 @@ function wdBlankPieces(el, ctx) {
   const px = parseFloat(cs.fontSize) || ctx.basePx;
   const spaceW = px * 0.278;
   const st = { ...wdRunStyle(cs, ctx), u: 'single', uColor: wdHex(cs.borderBottomColor) || undefined };
-  const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
+  // Lösung in der Lücke (.ws-fill): auf dem Schülerblatt unsichtbar = leere Lücke, sonst in Lehrerschrift
+  const fill = el.querySelector('.ws-fill');
+  const fillShown = fill && getComputedStyle(fill).visibility !== 'hidden';
+  if (fillShown) Object.assign(st, wdRunStyle(getComputedStyle(fill), ctx), { u: 'single', uColor: st.uColor });
+  const text = (fill ? (fillShown ? fill.textContent : '') : (el.textContent || '')).replace(/\s+/g, ' ').trim();
   // U+2060 (Wortverbinder, unsichtbar) dahinter: Am Zeilenende unterstreicht LibreOffice Leerzeichen sonst nicht
   if (!text) {
     const n = Math.max(4, Math.round(r.width / spaceW));
     return [{ t: 'text', s: ' '.repeat(n) + '\u2060', st, keep: true }];
   }
   const range = document.createRange();
-  range.selectNodeContents(el);
+  range.selectNodeContents(fill || el);
   const tw = range.getBoundingClientRect().width;
   const pad = Math.max(1, Math.round((r.width - tw) / spaceW / 2));
   return [
@@ -528,6 +534,12 @@ async function wdInline(el, ctx, inh = {}) {
   if (tag === 'SVG') return [await wdSvgPiece(el, ctx)].filter(Boolean);
   if (el.classList.contains('ws-head-art')) return [await wdHeadArtPiece(el, ctx)].filter(Boolean);
   if (el.classList.contains('blank-inline')) return wdBlankPieces(el, ctx);
+  if (el.classList.contains('ws-mark')) {
+    const after = getComputedStyle(el, '::after').content;
+    const csM = getComputedStyle(el);
+    if (after && after !== 'none' && after !== 'normal') return [{ t: 'text', s: '☒', st: { ...wdRunStyle(csM, ctx), color: wdHex(getComputedStyle(el, '::after').color) || 'C8102E', b: true } }];
+    return [{ t: 'text', s: el.textContent || '☐', st: wdRunStyle(csM, ctx) }];
+  }
   const cs = getComputedStyle(el);
   if (cs.visibility === 'hidden') return [];
   const deco = { ...inh };
@@ -581,7 +593,53 @@ async function wdBox(el, cs, ctx) {
 }
 
 /* Schreiblinien: Absätze mit genauer Höhe und Linie dazwischen und darunter */
+/* Lösung auf den Linien: Zeilen so umbrechen wie im Browser (Wörter nach ihrer Höhe gruppieren) */
+function wdVisualLines(el) {
+  const lines = [];
+  const label = el.querySelector(':scope > strong:first-child');
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  let n;
+  while ((n = walker.nextNode())) {
+    const p = n.parentElement;
+    if (!p || (label && label.contains(n)) || getComputedStyle(p).display === 'none') continue;
+    const re = /\S+/g;
+    let m;
+    while ((m = re.exec(n.nodeValue))) {
+      range.setStart(n, m.index);
+      range.setEnd(n, m.index + m[0].length);
+      const r = range.getClientRects()[0];
+      if (!r) continue;
+      const last = lines[lines.length - 1];
+      if (last && Math.abs(last.top - r.top) < r.height * 0.5) last.words.push(m[0]);
+      else lines.push({ top: r.top, words: [m[0]] });
+    }
+  }
+  return lines.map(l => l.words.join(' '));
+}
+
+function wdSolutionLines(wrap, sol, ctx) {
+  const cs = getComputedStyle(sol);
+  const h = parseFloat(cs.lineHeight) || 30;
+  const n = Math.max(parseInt(getComputedStyle(wrap).getPropertyValue('--n'), 10) || 1, 1);
+  const texts = wdVisualLines(sol);
+  const st = wdRunStyle(cs, ctx);
+  const b = { val: 'single', sz: 6, color: '64748B' };
+  const count = Math.max(n, texts.length);
+  const top = parseFloat(getComputedStyle(wrap).marginTop) || 0;
+  let out = '';
+  for (let i = 0; i < count; i++) {
+    out += wdPara(texts[i] ? wdRun(texts[i], st) : '', {
+      line: Math.round(h * WD_TW_PX), lineRule: 'exact', before: i === 0 ? wdTw(top) : 0, after: 0,
+      bdr: { bottom: b, between: b }, sz: st.sz
+    }, ctx);
+  }
+  return out;
+}
+
 function wdWritingLines(wrap, ctx) {
+  const solLines = wrap.querySelector(':scope > .ws-sol-lines');
+  if (solLines && wdShown(solLines) && wdHasSize(solLines)) return wdSolutionLines(wrap, solLines, ctx);
   const lines = wrap.classList.contains('writing-line') ? [wrap] : Array.from(wrap.querySelectorAll('.writing-line')).filter(wdShown);
   if (!lines.length) return '';
   const cs = getComputedStyle(lines[0]);

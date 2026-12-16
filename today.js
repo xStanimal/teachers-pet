@@ -731,7 +731,7 @@ function saveQuickNote() {
 const TD_VIEWS = {
   today: { el: 'todayView', nav: 'navToday', title: '' },
   grades: { el: 'gradesView', nav: 'tabBtnGrades', title: 'Kurse' },
-  planner: { el: 'plannerView', nav: 'tabBtnPlanner', title: 'Woche & Material' },
+  planner: { el: 'plannerView', nav: 'tabBtnPlanner', title: 'Material' },
   more: { el: 'moreView', nav: 'navMore', title: 'Mehr' },
   lesson: { el: 'cockpitView', nav: 'navToday', title: '' }      // Stunden-Cockpit gehört zu Heute
 };
@@ -749,6 +749,8 @@ function tdApplyView(tab) {
   });
   if (tab !== 'lesson' && typeof ckStopDictation === 'function') ckStopDictation();
   if (tab !== 'grades' && typeof csCloseSheet === 'function') csCloseSheet();
+  const ed = document.getElementById('aiAssistantModal');
+  if (ed && ed.classList.contains('open')) closeModal('aiAssistantModal');   // Navigation verlässt den Editor (Entwurf wird gesichert)
   if (tab === 'today') tdSetTop(tdDateLong(toISODate(tdNowDate())), tdGreeting());
   else tdSetTop('', TD_VIEWS[tab].title);
   document.body.dataset.view = tab;

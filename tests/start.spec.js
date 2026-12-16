@@ -44,6 +44,8 @@ test('alle Hauptbereiche zeichnen sich ohne Fehler', async ({ context, page }) =
   await expect(page.getByText('Zebrowski, Quirinus').first()).toBeVisible();
   await page.click('#tabBtnPlanner');
   await expect(page.locator('#tabBtnPlanner')).toHaveClass(/active/);
+  await expect(page.locator('#mtRoot')).toBeVisible();
+  await page.locator('.mt-seg button', { hasText: 'Woche' }).click();
   await expect(page.locator('#weekGrid')).toBeVisible();
   await page.click('#navMore');
   await expect(page.locator('#moreView')).toBeVisible();
