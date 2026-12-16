@@ -635,6 +635,11 @@ function aiErrorText(err, long = false) {
     return long ? 'Zeitüberschreitung, die KI hat zu lange nicht geantwortet. Bitte erneut versuchen oder die Denktiefe senken.'
       : 'Zeitüberschreitung, bitte erneut versuchen.';
   }
+  // Verbindung abgebrochen: Safari meldet „Load failed“, Chrome „Failed to fetch“, Firefox „NetworkError …“
+  if (err && err.name === 'TypeError' && /load failed|failed to fetch|networkerror|network connection/i.test(err.message || '')) {
+    return long ? 'Keine Verbindung zur KI: Die Anfrage ist unterwegs abgebrochen (Internet weg oder Server überlastet). Es wurde nichts gespeichert, bitte erneut versuchen.'
+      : 'Keine Verbindung zur KI, bitte erneut versuchen.';
+  }
   return (err && err.message) || String(err);
 }
 
@@ -727,7 +732,7 @@ async function runAiGeneration() {
   if (!ai) return;
   const { aiCfg, model } = ai;
   const effort = currentAiThinking(aiCfg, model);
-  draftNewSession();   // das neue Blatt wird automatisch als Entwurf gesichert (drafts.js)
+  draftNewSession({ ai: true });   // das neue Blatt wird automatisch als Entwurf gesichert (drafts.js)
 
   const btn = document.getElementById('aiGenerateBtn');
   const status = document.getElementById('aiStatusBanner');
@@ -746,6 +751,7 @@ async function runAiGeneration() {
     const parsed = parseAiJson(text);
     await ensureFigureAssets((parsed.blocks || []).map(b => b && b.figure && b.figure.kind));
     const { totalMinutes } = renderGeneratedSheetInEditor(parsed, course, type);
+    draftAiFinished(true);   // erst jetzt gibt es ein Ergebnis, das gesichert wird (drafts.js)
     const repair = await repairProblemFigures(aiCfg, model, effort, systemInstruction, setStatus);
 
     const pages = estimateWorksheetPages();
@@ -761,6 +767,7 @@ async function runAiGeneration() {
   } catch (err) {
     const msg = aiErrorText(err, true);
     status.textContent = '❌ Fehler: ' + msg;
+    draftAiFinished(false);   // nichts speichern, zurück zum Auftrag (drafts.js)
   } finally {
     btn.disabled = false;
   }

@@ -509,6 +509,10 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   gzip per `CompressionStream`, Base64. Damit geht es über den normalen E2E-Sync auf alle Geräte (kein Klartext, keine eigene Tabelle).
   Grenzen `DRAFT_MAX` (25), `DRAFT_MAX_DAYS` (14), `DRAFT_MAX_CHARS`; aufgeräumt wird nur beim Sichern (`draftPrune`), sonst blendet
   `liveDrafts` Abgelaufenes aus (Aufräumen beim Start würde `updatedAt` hochsetzen und einen neueren Cloud-Stand überschreiben).
+- Fehlgeschlagene KI-Aufträge: die Abläufe rufen `draftNewSession({ ai: true })` (Sitzung `pending`, nichts wird gesichert), nach dem Zeichnen des
+  Ergebnisses `draftAiFinished(true)`, im Fehlerfall `draftAiFinished(false)`: alte Sitzung und `wsSavedTo` zurück, `edAiFailed` (studio.js) zeigt
+  wieder Schritt 2 mit der Meldung in `#crError`. Alte KI-Meldungen löscht `edClearAiStatus` beim Öffnen des Assistenten und von Material.
+  Verbindungsabbrüche („Load failed“, „Failed to fetch“) übersetzt `aiErrorText`.
 - Nicht in Wiederherstellungspunkten (`stateWithoutDrafts`), `restoreSnapshot` behält die aktuellen Entwürfe.
 - Öffnen `openDraft` → `openMaterialInEditor` (wie `loadSavedMaterialIntoEditor`), `savedTo` nur, wenn das Material an der Stunde noch existiert.
   „💾 An Stunde“ ohne Öffnen: `saveDraftToLesson` (ersetzt den gespeicherten Eintrag, sonst Stunde des Auftrags bzw. letzte des Kurses).

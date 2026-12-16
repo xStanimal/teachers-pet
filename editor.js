@@ -991,6 +991,7 @@ function loadSavedMaterialIntoEditor(matIdx) {
 
 /* Gespeichertes Material (oder einen Entwurf) in den offenen Editor laden. false = abgebrochen */
 function openMaterialInEditor(mat, lId) {
+  if (typeof edClearAiStatus === 'function') edClearAiStatus();   // Meldung eines früheren KI-Auftrags gehört nicht zu diesem Material
   if (mat.kind === 'lessonplan') {
     openStoredLessonPlan(mat, lId);
     if (activeLessonPlan && typeof edSetMode === 'function') edSetMode('edit');
