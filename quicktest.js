@@ -591,7 +591,7 @@ async function runQuickTestGeneration() {
   const setStatus = (msg) => { status.textContent = msg; };
   btn.disabled = true;
   status.style.display = 'block';
-  draftNewSession();   // drafts.js
+  draftNewSession({ ai: true });   // drafts.js
   const mode = qtMode();
   setStatus(`⏳ ${aiModelLabel(model)} erstellt ${mode === EX_TYPE ? 'die Klassenarbeit (das dauert ein paar Minuten)' : 'den Kurztest'}…`);
 
@@ -606,6 +606,7 @@ async function runQuickTestGeneration() {
     const { totalPoints, totalMinutes } = renderGeneratedSheetInEditor(parsed, course, mode);
     const repair = await repairProblemFigures(aiCfg, model, effort, systemInstruction, setStatus);
     startQuickTestSession(mode);
+    draftAiFinished(true);   // drafts.js
     const pages = estimateWorksheetPages();
     let info = `✅ ${qtModeName(mode)} fertig: ${formatPoints(totalPoints)} Punkte, ca. ${formatPages(pages.student)} A4-Seite(n)`;
     if (totalMinutes > 0) info += `, geschätzt ${totalMinutes} Min`;
@@ -617,6 +618,7 @@ async function runQuickTestGeneration() {
     setStatus(aiFallbackNote(usedFallback) + info + raisedNote + repairNote + (parsed.notes ? ` Hinweis der KI: ${parsed.notes}` : ''));
   } catch (err) {
     setStatus('❌ Fehler: ' + aiErrorText(err));
+    draftAiFinished(false);   // drafts.js
   } finally {
     btn.disabled = false;
   }

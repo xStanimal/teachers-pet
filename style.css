@@ -4659,6 +4659,11 @@ td.cs-gt-les b { font-size: 15px; }
 .cr-les-empty { font-size: 13px; color: var(--ink-500); font-weight: 600; }
 @media (max-width: 640px) { .cr-les-grid { grid-template-columns: 1fr; gap: 10px; } .cr-les-note { margin-left: 0; } }
 .cr-go { display: flex; margin: 6px 0 10px; }
+/* Fehlgeschlagener KI-Versuch: Meldung direkt über „Erstellen“, nur für diesen Versuch */
+.cr-error { max-width: 520px; margin: 4px auto 8px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--red-200);
+  background: var(--danger-s); color: var(--red-800); font-size: .92rem; line-height: 1.4; }
+.cr-error[hidden] { display: none; }
+#aiAssistantModal.ed-create #aiStatusBanner, #aiAssistantModal.ed-create .ed-status-row { display: none !important; }
 .cr-go .tp-btn { flex: 1; max-width: 520px; margin: 0 auto; }
 .cr-panel .ai-privacy-line { text-align: center; }
 

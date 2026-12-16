@@ -92,6 +92,7 @@ function edHasSheet() {
 /* Aus openAiAssistantModal: Kurs/Stunde stehen schon, jetzt Schritt 1 zeigen */
 function crOnOpen(lessonId) {
   crPendingLessonKey = '';
+  edClearAiStatus();
   const topic = document.getElementById('aiTopic');
   const les = lessonId && state.lessons.find(l => l.id === lessonId);
   if (topic) topic.value = les && les.topic ? les.topic : '';
@@ -237,6 +238,7 @@ document.addEventListener('input', (e) => { if (e.target && e.target.id === 'aiD
 /* drafts.js ruft das am Anfang jedes KI-Auftrags (und beim Öffnen gespeicherten Materials) */
 function edOnNewSession(opts = {}) {
   if (!crModal()?.classList.contains('open')) return;
+  edClearAiError();
   if (!opts.baseline && edMode() === 'create') {
     if (crPendingLessonKey) {
       const id = tdEnsureLesson(crPendingLessonKey);
@@ -247,6 +249,37 @@ function edOnNewSession(opts = {}) {
     crRemember();
   }
   edSetMode('edit');
+}
+
+/* Ein neuer KI-Auftrag ist fehlgeschlagen: Es gibt kein Ergebnis, also zurück zu Schritt 2 (Eingaben bleiben stehen,
+   „Erstellen“ versucht es erneut). Die Fehlermeldung steht darunter und gehört nur zu diesem Versuch. */
+function edAiFailed() {
+  if (!crModal()?.classList.contains('open')) return;
+  edSetMode('create');
+  crGoStep(2);
+  const box = document.getElementById('crError');
+  const text = (document.getElementById('aiStatusBanner')?.textContent || '').trim();
+  if (!box || !text) return;
+  box.textContent = text;
+  box.hidden = false;
+  box.scrollIntoView({ block: 'center' });
+}
+
+/* Alte KI-Meldung weg, sobald anderes Material im Editor erscheint oder der Assistent neu geöffnet wird.
+   Läuft gerade ein Auftrag, bleibt seine Meldung stehen. */
+function edClearAiStatus() {
+  const btn = document.getElementById('aiGenerateBtn');
+  if (btn && btn.disabled) return;
+  edClearAiError();
+  const banner = document.getElementById('aiStatusBanner');
+  if (!banner) return;
+  banner.textContent = '';
+  banner.style.display = 'none';
+}
+
+function edClearAiError() {
+  const box = document.getElementById('crError');
+  if (box) { box.hidden = true; box.textContent = ''; }
 }
 
 /* ---------- Editor-Rahmen ---------- */

@@ -242,7 +242,7 @@ async function runMaterialGeneration(type) {
   if (!ai) return;
   const { aiCfg, model } = ai;
   const effort = currentAiThinking(aiCfg, model);
-  draftNewSession();   // drafts.js
+  draftNewSession({ ai: true });   // drafts.js
 
   const btn = document.getElementById('aiGenerateBtn');
   const status = document.getElementById('aiStatusBanner');
@@ -273,9 +273,11 @@ async function runMaterialGeneration(type) {
       renderBoardSheet(board, course);
       info = '✅ Tafelbild fertig. Kästen lassen sich am Griff ⠿ verschieben, Text direkt anklicken. „🖥️ Präsentieren“ zeigt es als Folie im Vollbild.';
     }
+    draftAiFinished(true);   // drafts.js
     setStatus(aiFallbackNote(usedFallback) + info + (parsed.notes ? ` Hinweis der KI: ${parsed.notes}` : ''));
   } catch (err) {
     setStatus('❌ Fehler: ' + aiErrorText(err));
+    draftAiFinished(false);   // drafts.js
   } finally {
     btn.disabled = false;
   }

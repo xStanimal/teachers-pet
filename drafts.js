@@ -38,10 +38,31 @@ function liveDrafts() {
    baseline: aktueller Inhalt ist schon gesichert, erst Änderungen zählen. */
 function draftNewSession(opts = {}) {
   if (draftTimer) draftSaveNow();   // offene Änderungen des vorigen Materials zuerst sichern
-  draftSession = { id: opts.id || uid('drf'), armed: false, baseline: '' };
+  // KI-Auftrag: bis zum fertigen Ergebnis wird nichts gesichert (draftAiFinished). Schlägt er fehl,
+  // gilt wieder das Material von vorher – sonst landet das leere bzw. alte Blatt als „Ergebnis“ an der Stunde.
+  const prev = opts.ai ? { session: draftSession, wsSavedTo } : null;
+  draftSession = { id: opts.id || uid('drf'), armed: false, baseline: '', pending: !!opts.ai, prev };
   if (!opts.baseline) wsSavedTo = null;   // neues KI-Material: noch an keiner Stunde
   if (typeof edOnNewSession === 'function') edOnNewSession(opts);   // Editor zeigen (studio.js)
   if (opts.baseline) setTimeout(() => { draftSession.baseline = draftSignature(draftBuildPayload()); }, 0);
+}
+
+/* KI-Auftrag zu Ende. ok: das Ergebnis steht im Editor und wird ab jetzt gesichert.
+   Fehlgeschlagen: nichts sichern, die Sitzung von vorher gilt wieder (gleiches Material, gleiche Stunde). */
+function draftAiFinished(ok) {
+  if (!draftSession.pending) return;
+  const prev = draftSession.prev;
+  if (ok) {
+    draftSession = { id: draftSession.id, armed: draftSession.armed, baseline: draftSession.baseline };
+    if (draftSession.armed) draftSchedule();
+    return;
+  }
+  clearTimeout(draftTimer);
+  draftTimer = null;
+  draftSession = prev && prev.session && !prev.session.pending ? prev.session : { id: null, armed: false, baseline: '' };
+  wsSavedTo = prev ? prev.wsSavedTo : null;
+  renderDraftIndicators();
+  if (typeof edAiFailed === 'function') edAiFailed();   // zurück zu „Wofür ist es?“, Fehler dort zeigen (studio.js)
 }
 
 /* Die KI hat geantwortet: was jetzt im Editor erscheint, wird gesichert */
@@ -69,6 +90,7 @@ function draftOnSaved() {
 
 function draftSchedule() {
   clearTimeout(draftTimer);
+  if (draftSession.pending) { draftTimer = null; return; }   // KI-Auftrag läuft noch
   draftTimer = setTimeout(draftSaveNow, DRAFT_DEBOUNCE_MS);
   renderDraftIndicators();
 }
@@ -159,7 +181,7 @@ async function draftSaveInner() {
   clearTimeout(draftTimer);
   draftTimer = null;
   const id = draftSession.id;
-  if (!id) return;
+  if (!id || draftSession.pending) return;
   const payload = draftBuildPayload();   // sofort lesen, solange das Material noch im Editor ist
   if (!draftHasContent(payload)) return;
   const sig = draftSignature(payload);

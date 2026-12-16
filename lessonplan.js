@@ -220,7 +220,7 @@ async function runLessonPlanGeneration() {
   const setStatus = (msg) => { status.textContent = msg; };
   if (activeLessonPlan && !activeLessonPlan.savedTo &&
       !confirm('Der geöffnete Verlaufsplan ist noch nicht an einer Stunde gespeichert und wird ersetzt. Trotzdem neu planen?')) return;
-  draftNewSession();   // drafts.js
+  draftNewSession({ ai: true });   // drafts.js
 
   btn.disabled = true;
   status.style.display = 'block';
@@ -240,6 +240,7 @@ async function runLessonPlanGeneration() {
     });
     activeLessonPlan = plan;
     showLessonPlanView('plan');
+    draftAiFinished(true);   // drafts.js
 
     let made = 0;
     for (let i = 0; i < plan.materials.length; i++) {
@@ -266,6 +267,7 @@ async function runLessonPlanGeneration() {
   } catch (err) {
     const msg = aiErrorText(err, true);
     setStatus('❌ Fehler: ' + msg);
+    draftAiFinished(false);   // drafts.js
   } finally {
     btn.disabled = false;
   }
