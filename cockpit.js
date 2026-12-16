@@ -260,17 +260,17 @@ function ckOralCard(les, course) {
     if (mode === 'symbols') {
       ctl = `<div class="ck-rate" role="group" aria-label="Mitarbeit ${escapeHtml(ckShortName(s.name))}">${CK_SYMBOLS.map(sym => `<button class="ck-sym${e.val === sym ? ' on' : ''}${sym.startsWith('-') ? ' neg' : ''}" aria-pressed="${e.val === sym}" onclick="ckRate('${s.id}', '${sym}')">${CK_SYMBOL_TEXT[sym]}</button>`).join('')}</div>`;
     } else if (mode === 'grades' || mode === 'points') {
-      ctl = `<input class="ck-val" type="${mode === 'points' ? 'number' : 'text'}" ${mode === 'points' ? 'step="0.5" min="0" max="15"' : ''} placeholder="${mode === 'points' ? 'Pkt.' : 'z. B. 2+'}" value="${escapeHtml(e.val || '')}" aria-label="Note ${escapeHtml(ckShortName(s.name))}" onchange="ckRateText('${s.id}', this.value)" />`;
+      ctl = `<input class="ck-val" id="ckVal_${s.id}" enterkeyhint="next" onkeydown="gridKeyNav(event, '.ck-val')" type="${mode === 'points' ? 'number' : 'text'}" ${mode === 'points' ? 'step="0.5" min="0" max="15"' : ''} placeholder="${mode === 'points' ? 'Pkt.' : 'z. B. 2+'}" value="${escapeHtml(e.val || '')}" aria-label="Note ${escapeHtml(ckShortName(s.name))}" onchange="ckRateText('${s.id}', this.value)" />`;
     } else ctl = '';
     const open = ckOpenNote === s.id;
-    return `<div class="ck-orow${abs[s.id] === 'absent' ? ' absent' : ''}">
+    return `<div class="ck-orow${abs[s.id] === 'absent' ? ' absent' : ''}" data-grid-row>
       <button class="ck-oname" onclick="ckToggleKidNote('${s.id}')" aria-expanded="${open}" title="Notiz zu diesem Kind">${escapeHtml(ckShortName(s.name))}${e.note ? ' <i class="ck-has-note" title="hat eine Notiz"></i>' : ''}${abs[s.id] === 'absent' ? ' <small>fehlt</small>' : ''}</button>
       ${ctl}
       ${open ? `<div class="ck-kidnote"><input id="ckKidNote_${s.id}" type="text" value="${escapeHtml(e.note || '')}" placeholder="Notiz zu ${escapeHtml(ckFirstName(s.name))} (bleibt beim Kind)" oninput="ckSetKidNote('${s.id}', this.value)" onkeydown="if(event.key==='Enter')ckToggleKidNote('${s.id}')" /></div>` : ''}
     </div>`;
   }).join('');
   return `<section class="tp-card ck-oral">
-    <div class="tp-row"><h2 class="tp-h">Mündlich</h2><span class="tp-sp"></span><span class="tp-meta">${rated} bewertet</span>
+    <div class="tp-row"><h2 class="tp-h">Mündlich</h2><span class="tp-sp"></span><span class="tp-meta" id="ckRatedCount">${rated} bewertet</span>
       <select class="ck-mode" aria-label="Art der Bewertung" onchange="ckSetMode(this.value)">
         <option value="symbols" ${mode === 'symbols' ? 'selected' : ''}>++ / o / −</option>
         <option value="grades" ${mode === 'grades' ? 'selected' : ''}>Noten</option>
@@ -278,7 +278,7 @@ function ckOralCard(les, course) {
         <option value="notes" ${mode === 'notes' ? 'selected' : ''}>Nur Notizen</option>
       </select></div>
     <p class="tp-meta">${mode === 'notes' ? 'Namen antippen für eine Notiz.' : 'Ein Tipp genügt. Zählt automatisch in die Spalte „Mitarbeit (aus den Stunden)“.'}</p>
-    <div class="ck-olist">${rows || '<p class="tp-empty">Keine Schülerinnen und Schüler im Kurs.</p>'}</div>
+    <div class="ck-olist" data-grid>${rows || '<p class="tp-empty">Keine Schülerinnen und Schüler im Kurs.</p>'}</div>
   </section>`;
 }
 
@@ -416,7 +416,11 @@ function ckRateText(stuId, v) {
   ckPart(les, stuId).val = String(v || '').trim();
   les.partToGrades = true;
   olSyncGrades(les.courseId, [stuId]);
-  ckSave();
+  // nicht neu zeichnen: sonst verliert das nächste Feld den Cursor und die Liste springt nach oben
+  ckSave(false);
+  const course = tdCourse(les.courseId);
+  const cnt = document.getElementById('ckRatedCount');
+  if (cnt && course) cnt.textContent = `${ckStudents(course).filter(s => les.participation[s.id] && les.participation[s.id].val).length} bewertet`;
 }
 function ckSetMode(mode) {
   const les = ckLesson(); if (!les) return;

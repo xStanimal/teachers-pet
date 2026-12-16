@@ -165,6 +165,13 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   `aiTimeoutMs(model, kind)` (`AI_TIMEOUTS`), `aiErrorText(err)`, `aiFallbackNote(usedFallback)`; Fotos `photoAddFiles(list, input, max)` +
   `photoThumbsHtml(list, removeCall)`; Druckpaket `printBundle()` (lessonplan.js), Druck im eigenen Fenster `exPrintFrame` (exam.js);
   Download `downloadBlob(blob, name)` + `safeFileName(text)`.
+- Eingabe-Raster: `gridKeyNav(event, selector)` (grades.js) = Pfeiltasten/Enter von Feld zu Feld (Notentabelle `.grade-input`
+  mit `data-gkey="stuId|assId"`, Cockpit `.ck-val`); `renderGrades` behält Cursor und Bildlauf, Neuzeichnen nach Eingabe über `gradeCellChanged`.
+- Meldungen: `showToast` zeigt reine Speicher-Bestätigungen („… gespeichert.“, `isSaveOnlyMessage`) nur als Häkchen (`flashSaved`: an
+  `#syncStatusPill`, bei offenem Dialog `#savedFlash`), alles andere als Text unten Mitte. KI-Meldung `#aiStatusBanner` wird von `edSyncAiStatus`
+  (studio.js) zum Chip `#aiStatusChip` verkleinert, ganzer Text auf Antippen; Fehler bleiben offen.
+- Passwortmanager: einziges `type="password"` ist das Cloud-Login; Schlüssel/Master-Key sind `.secret-input` (Text mit `-webkit-text-security`),
+  normale Felder bekommen `autocomplete="off"` (`noAutofill`, main.js).
 - Grafik-Achsen: Nachkommastellen immer über `figStepDecimals(step)` (figures.js), nie aus `log10` raten.
 
 ## Supabase-Sync mit E2E-Verschlüsselung (nie brechen!)

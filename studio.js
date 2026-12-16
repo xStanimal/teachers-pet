@@ -440,6 +440,40 @@ function edAutoSaveToLesson() {
   return true;
 }
 
+/* ---------- KI-Meldung: klein als Zeile, ganzer Text auf Antippen ----------
+   Alle Abläufe schreiben weiter in #aiStatusBanner. Läuft die KI noch (⏳), steht die Meldung einzeilig im Chip;
+   danach zeigt der Chip nur den ersten Satz, der Rest öffnet sich per Tipp. Fehler (❌) bleiben offen. */
+let edAiStatusOpen = false;
+function edAiStatusSummary(text) {
+  const t = String(text || '').trim();
+  if (!t) return '';
+  if (/^⏳/.test(t)) return t;
+  const m = t.match(/^.*?[.!?](\s|$)/);
+  const first = (m ? m[0] : t).trim();
+  return first.length > 70 ? first.slice(0, 68).trim() + '…' : first;
+}
+function edSyncAiStatus() {
+  const banner = document.getElementById('aiStatusBanner');
+  const chip = document.getElementById('aiStatusChip');
+  if (!banner || !chip) return;
+  const text = (banner.textContent || '').trim();
+  const shown = banner.style.display !== 'none' && !!text;
+  const busy = /^⏳/.test(text);
+  const error = /^❌|^⚠️/.test(text);
+  const summary = edAiStatusSummary(text);
+  const more = shown && !busy && !error && summary.replace(/…$/, '') !== text;
+  chip.hidden = !shown || error;
+  chip.classList.toggle('busy', busy);
+  chip.classList.toggle('has-more', more);
+  chip.innerHTML = `<span class="ed-status-chip-t">${escapeHtml(summary)}</span>${more ? `<span class="ed-status-chip-more">${edAiStatusOpen ? 'weniger' : 'Details'}</span>` : ''}`;
+  chip.setAttribute('aria-expanded', String(more && edAiStatusOpen));
+  banner.classList.toggle('ed-status-collapsed', shown && !error && !(more && edAiStatusOpen));
+}
+function edToggleAiStatus() {
+  edAiStatusOpen = !edAiStatusOpen;
+  edSyncAiStatus();
+}
+
 /* ---------- Einhängen in bestehende Abläufe ---------- */
 (function edInit() {
   // Toasts beim automatischen Speichern unterdrücken
@@ -456,5 +490,15 @@ function edAutoSaveToLesson() {
   });
   // Titel live
   document.addEventListener('input', (e) => { if (e.target && e.target.id === 'wsHeaderTitle') edSyncChrome(); });
+  // KI-Meldung klein halten (alle Abläufe schreiben in dasselbe Feld)
+  const banner = document.getElementById('aiStatusBanner');
+  if (banner && typeof MutationObserver === 'function') {
+    let lastText = null;
+    new MutationObserver(() => {
+      const t = banner.textContent;
+      if (t !== lastText) { lastText = t; edAiStatusOpen = false; }
+      edSyncAiStatus();
+    }).observe(banner, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['style'] });
+  }
   edApplyLook();
 })();
