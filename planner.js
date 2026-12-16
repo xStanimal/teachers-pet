@@ -14,118 +14,155 @@ function jumpToCurrentWeek() {
   renderPlanner();
 }
 
+/* Woche (Material → Woche): Kopf mit Wochenwahl, Erstellen und ⋯, Kurse als Chips, je Tag schlichte Stundenkarten.
+   Stunden aus dem Stundenplan erscheinen von selbst (tdDayEntries, gestrichelt) und werden erst beim Speichern angelegt.
+   Ein Tipp auf die Karte öffnet das Seitenblatt der Stunde (openLessonModal). Handy: Tagesleiste oben, ein Tag sichtbar. */
+let wkDaySel = null;   // gewählter Tag am Handy (ISO), nur im Speicher
+
+function wkDayCount() { return typeof schDays === 'function' && schDays().length > 5 ? 6 : 5; }
+
+function wkEntries(iso, courseFilter, tagFilter) {
+  let list = typeof tdDayEntries === 'function'
+    ? tdDayEntries(iso)
+    : state.lessons.filter(l => l.date === iso).map(les => ({ key: les.id, les, virtual: false, state: 'ok' }));
+  if (courseFilter !== 'ALL') list = list.filter(e => e.les.courseId === courseFilter);
+  if (tagFilter) list = list.filter(e => !e.virtual && (
+    (e.les.tags || '').toLowerCase().includes(tagFilter) || (e.les.topic || '').toLowerCase().includes(tagFilter) ||
+    (e.les.bookInfo || '').toLowerCase().includes(tagFilter)));
+  return list;
+}
+
 function renderPlanner() {
   const filterSelect = document.getElementById('plannerCourseFilter');
+  if (!filterSelect) return;
   const prevFilterVal = filterSelect.value || 'ALL';
-  filterSelect.innerHTML = `<option value="ALL">Alle Kurse anzeigen</option>` +
+  filterSelect.innerHTML = `<option value="ALL">Alle Kurse</option>` +
     state.courses.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
-  if (state.courses.some(c => c.id === prevFilterVal)) filterSelect.value = prevFilterVal;
+  filterSelect.value = state.courses.some(c => c.id === prevFilterVal) ? prevFilterVal : 'ALL';
 
   const courseFilter = filterSelect.value;
-  const tagFilter = (document.getElementById('plannerTagFilter').value || '').trim().toLowerCase();
+  const tagInput = document.getElementById('plannerTagFilter');
+  const tagFilter = (tagInput.value || '').trim().toLowerCase();
+  if (tagFilter) document.getElementById('wkSearch').hidden = false;
 
+  // Kurse als Chips, Suche hinter der Lupe
+  const searchOpen = !document.getElementById('wkSearch').hidden;
+  document.getElementById('wkChips').innerHTML =
+    `<button class="mt-chip${courseFilter === 'ALL' ? ' on' : ''}" onclick="wkSetCourse('ALL')">Alle</button>` +
+    state.courses.map(c => `<button class="mt-chip${courseFilter === c.id ? ' on' : ''}" onclick="wkSetCourse('${c.id}')"><i class="wk-cdot" style="background:${getCourseColor(c.id)}"></i>${escapeHtml(c.name)}</button>`).join('') +
+    `<button class="mt-chip wk-find${searchOpen ? ' on' : ''}" onclick="wkToggleSearch()" aria-label="Stunden suchen" title="Nach Thema oder #Tag suchen"><svg class="tp-ic"><use href="#i-search"/></svg></button>`;
+
+  const nDays = wkDayCount();
   const monDate = parseISODate(currentMondayStr);
-  const friStr = addDaysISO(currentMondayStr, 4);
+  const lastStr = addDaysISO(currentMondayStr, nDays - 1);
   const kw = getISOWeekNumber(monDate);
-  // Ferien und Feiertage (schoolcal.js), bei gefiltertem Kurs nach dessen Bundesland
   const calCourse = courseFilter !== 'ALL' ? state.courses.find(c => c.id === courseFilter) : undefined;
-  const freeDays = [0, 1, 2, 3, 4].map(i => scDayInfo(addDaysISO(currentMondayStr, i), calCourse));
+  const isos = Array.from({ length: nDays }, (_, i) => addDaysISO(currentMondayStr, i));
+  const freeDays = isos.map(iso => scDayInfo(iso, calCourse));
   const freeNames = [...new Set(freeDays.filter(Boolean).map(f => `${SC_ICONS[f.kind]} ${f.name}`))];
-  document.getElementById('weekTitleBadge').textContent =
-    `KW ${kw} (${formatGermanDate(currentMondayStr).slice(0, 5)} – ${formatGermanDate(friStr)})` + (freeNames.length ? ` · ${freeNames.join(', ')}` : '');
+  const lastDate = parseISODate(lastStr);
+  const month = d => d.toLocaleDateString('de-DE', { month: 'long' });
+  const range = monDate.getMonth() === lastDate.getMonth()
+    ? `${monDate.getDate()}.–${lastDate.getDate()}. ${month(lastDate)}`
+    : `${monDate.getDate()}. ${month(monDate).slice(0, 3)}. – ${lastDate.getDate()}. ${month(lastDate).slice(0, 3)}.`;
+  document.getElementById('weekTitleBadge').innerHTML = `KW ${kw}<span>${escapeHtml(range)}</span>`;
+  const freeLine = document.getElementById('wkFree');
+  freeLine.hidden = !freeNames.length;
+  freeLine.textContent = freeNames.join(' · ');
 
   const todayStr = toISODate(new Date());
-  const dayNames = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag'];
+  document.getElementById('wkTodayBtn').hidden = isos.includes(todayStr);
+  if (!wkDaySel || !isos.includes(wkDaySel)) wkDaySel = isos.includes(todayStr) ? todayStr : isos[0];
+  const dayShort = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+  const dayLong = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
+  const perDay = isos.map(iso => wkEntries(iso, courseFilter, tagFilter));
+
+  document.getElementById('wkDays').innerHTML = isos.map((iso, i) => {
+    const d = parseISODate(iso);
+    return `<button role="tab" aria-selected="${iso === wkDaySel}" class="wk-dtab${iso === wkDaySel ? ' on' : ''}${iso === todayStr ? ' today' : ''}${freeDays[i] ? ' free' : ''}" onclick="wkPickDay('${iso}')">
+      <b>${dayShort[d.getDay()]}</b><small>${d.getDate()}.</small>${perDay[i].length ? '<i></i>' : ''}</button>`;
+  }).join('');
+
   const grid = document.getElementById('weekGrid');
-
-  grid.innerHTML = dayNames.map((dayName, idx) => {
-    const dateStr = addDaysISO(currentMondayStr, idx);
-    const isToday = dateStr === todayStr;
+  grid.style.setProperty('--wk-n', nDays);
+  grid.innerHTML = isos.map((iso, idx) => {
+    const d = parseISODate(iso);
+    const isToday = iso === todayStr;
     const free = freeDays[idx];
-
-    let dayLessons = state.lessons.filter(l => l.date === dateStr);
-    if (courseFilter !== 'ALL') dayLessons = dayLessons.filter(l => l.courseId === courseFilter);
-    if (tagFilter) {
-      dayLessons = dayLessons.filter(l =>
-        (l.tags || '').toLowerCase().includes(tagFilter) ||
-        (l.topic || '').toLowerCase().includes(tagFilter)
-      );
-    }
-    dayLessons.sort((a, b) => (a.slot || '').localeCompare(b.slot || '', 'de'));
-
+    const entries = perDay[idx];
     return `
-      <div class="day-col ${isToday ? 'today' : ''} ${free ? `day-free day-free-${free.kind}` : ''}">
-        <div class="day-header">
-          <div>
-            <strong style="font-size:13.5px;">${dayName}</strong>
-            <span style="font-size:12px; color:var(--muted); margin-left:4px;">${formatGermanDate(dateStr).slice(0, 5)}</span>
-            ${free ? `<div class="day-free-label">${SC_ICONS[free.kind]} ${escapeHtml(free.name)}</div>` : ''}
-          </div>
-          <button class="btn btn-xs btn-primary" onclick="openLessonModal(null, '${dateStr}')">+ Stunde</button>
+      <section class="tp-card wk-day${isToday ? ' today' : ''}${iso === wkDaySel ? ' sel' : ''}${free ? ` wk-free wk-free-${free.kind}` : ''}" aria-label="${dayLong[d.getDay()]} ${formatGermanDate(iso)}">
+        <div class="wk-dh"><b>${dayShort[d.getDay()]}</b><span>${formatGermanDate(iso).slice(0, 6)}${isToday ? ' · heute' : ''}</span></div>
+        ${free ? `<div class="wk-free-label">${SC_ICONS[free.kind]} ${escapeHtml(free.name)}</div>` : ''}
+        <div class="wk-list">
+          ${entries.length ? entries.map(e => wkCard(e)).join('') : `<div class="wk-empty">${free ? 'unterrichtsfrei' : (tagFilter ? 'Nichts gefunden' : 'Keine Stunden')}</div>`}
         </div>
-        <div class="day-lessons">
-          ${dayLessons.length === 0
-            ? (free ? `<div class="day-free-empty">${SC_ICONS[free.kind]}<br>${escapeHtml(free.name)}<br><small>unterrichtsfrei</small></div>` : `<div style="text-align:center; color:var(--muted); font-size:12px; padding:24px 8px;">Keine Stunden geplant</div>`)
-            : dayLessons.map(les => renderLessonCard(les)).join('')}
-        </div>
-      </div>
-    `;
+        <button class="wk-add" onclick="openLessonModal(null, '${iso}')">+ Stunde</button>
+      </section>`;
   }).join('');
   renderPlannerStoffBar();
 }
 
-function renderLessonCard(les) {
+/* Schlichte Stundenkarte: Kurs · Stunde, Thema, kleine Infos und ein Statuspunkt. Ein Tipp öffnet das Seitenblatt. */
+function wkCard(e) {
+  const les = e.les;
   const course = state.courses.find(c => c.id === les.courseId);
-  const cName = course ? course.name : 'Kurs';
-  const cColor = getCourseColor(les.courseId);
-
-  const statusLabels = { planned: 'Geplant', done: '✓ Gehalten', cancelled: '✕ Ausgefallen' };
-  const statusClasses = { planned: 'status-planned', done: 'status-done', cancelled: 'status-cancelled' };
-
+  const color = getCourseColor(les.courseId);
+  const range = e.range || (typeof tdSlotRange === 'function' ? tdSlotRange(les.slot) : null);
+  const time = range && typeof tdHHMM === 'function' ? tdHHMM(range.from) : '';
+  const slot = String(les.slot || '');
+  const st = les.status === 'cancelled' ? 'off' : les.status === 'done' ? 'done' : (e.state === 'ok' ? 'ok' : 'miss');
+  const stTitle = { off: 'Ausgefallen', done: 'Gehalten', ok: 'Bereit', miss: e.state === 'notopic' ? 'Thema fehlt' : 'Material fehlt' }[st];
+  const stIcon = { off: '✕', done: '✓', ok: '✓', miss: '!' }[st];
+  const nMat = (les.generatedMaterials || []).length + (les.attachments || []).length + (les.cloudLink ? 1 : 0);
+  const nPart = Object.keys(les.participation || {}).filter(k => les.participation[k]?.val || les.participation[k]?.note).length;
   const openChecks = (les.checklist || []).filter(c => !c.done).length;
-  const totalChecks = (les.checklist || []).length;
-  const attCount = (les.attachments || []).length;
-  const aiCount = (les.generatedMaterials || []).length;
-  const partCount = Object.keys(les.participation || {}).filter(k => les.participation[k]?.val || les.participation[k]?.note).length;
-
-  const tags = (les.tags || '').split(/[\s,]+/).filter(Boolean);
-
-  return `
-    <div class="lesson-card" style="border-left-color:${cColor};">
-      <div class="flex-between">
-        <div>
-          <span class="lesson-course-tag" style="background:${cColor};">${escapeHtml(cName)}</span>
-          ${les.slot ? `<span style="font-size:11.5px; color:var(--muted); font-weight:600; margin-left:4px;">${escapeHtml(les.slot)}</span>` : ''}
-        </div>
-        <span class="lesson-status-badge ${statusClasses[les.status] || 'status-planned'}" onclick="cycleLessonStatus('${les.id}')" title="Klicken zum Status-Wechsel">
-          ${statusLabels[les.status] || 'Geplant'}
-        </span>
-      </div>
-
-      <div class="lesson-topic" onclick="openLessonModal('${les.id}')">
-        ${escapeHtml(les.topic || 'Unbenannte Stunde')}
-      </div>
-
-      ${les.bookInfo ? `<div class="lesson-book-info">📖 ${escapeHtml(les.bookInfo)}</div>` : ''}
-      ${les.handover ? `<div class="lesson-handover">➡️ ${escapeHtml(les.handover)}</div>` : ''}
-
-      ${tags.length ? `<div style="display:flex; flex-wrap:wrap; gap:4px;">${tags.map(t => `<span class="tag-chip">${escapeHtml(t.startsWith('#') ? t : '#' + t)}</span>`).join('')}</div>` : ''}
-
-      <div style="display:flex; flex-wrap:wrap; gap:4px;">
-        ${attCount > 0 ? `<span class="att-chip" onclick="openLessonModal('${les.id}')">📎 ${attCount} Material(ien)</span>` : ''}
-        ${aiCount > 0 ? `<span class="att-chip ai-mat" onclick="openLessonModal('${les.id}')">✨ ${aiCount} KI-Blatt</span>` : ''}
-        ${totalChecks > 0 ? `<span class="att-chip" style="background:var(--slate-100); color:var(--slate-700); border-color:var(--slate-300);" onclick="openLessonModal('${les.id}')">☑️ ${totalChecks - openChecks}/${totalChecks}</span>` : ''}
-        ${partCount > 0 ? `<span class="att-chip" style="background:var(--green-100); color:var(--green-800); border-color:var(--green-300);" onclick="openLessonModal('${les.id}')">🙋 ${partCount}</span>` : ''}
-      </div>
-
-      <div style="display:flex; gap:5px; margin-top:2px;">
-        <button class="btn btn-xs" onclick="openLessonModal('${les.id}')">✏️ Öffnen / Mitarbeit</button>
-        <button class="btn btn-xs" onclick="quickShiftLesson('${les.id}')" title="Auf nächsten Kurstermin verschieben">⏭️</button>
-        <button class="btn btn-xs btn-purple" onclick="openAiForLessonId('${les.id}')">✨ KI</button>
-      </div>
-    </div>
-  `;
+  const bits = [];
+  if (les.bookInfo) bits.push(`<span class="wk-bit" title="Buch & Seiten">📖 ${escapeHtml(les.bookInfo.length > 22 ? les.bookInfo.slice(0, 21) + '…' : les.bookInfo)}</span>`);
+  if (nMat) bits.push(`<span class="wk-bit" title="Material">${tdIcon('file')} ${nMat}</span>`);
+  if (openChecks) bits.push(`<span class="wk-bit" title="Klassenbuch offen">☑️ ${openChecks}</span>`);
+  if (nPart) bits.push(`<span class="wk-bit" title="Mitarbeit erfasst">🙋 ${nPart}</span>`);
+  if (e.virtual) bits.push(`<span class="wk-bit wk-bit-miss">Thema fehlt</span>`);
+  else if (st === 'miss') bits.push(`<span class="wk-bit wk-bit-miss">${stTitle}</span>`);
+  const call = e.virtual ? `wkOpenVirtual('${les.courseId}', '${les.date}', ${escapeHtml(JSON.stringify(les.slot || ''))})` : `openLessonModal('${les.id}')`;
+  return `<button class="wk-les${e.virtual ? ' virt' : ''}${st === 'off' ? ' off' : ''}" style="--c:${color}" onclick="${call}">
+      <span class="wk-les-t"><i class="wk-cdot"></i><span>${escapeHtml(course ? course.name : 'Kurs')}${slot || time ? `<span class="wk-when">${escapeHtml([slot, time].filter(Boolean).join(' · '))}</span>` : ''}</span></span>
+      <span class="wk-st wk-st-${st}" title="${stTitle}" aria-label="${stTitle}">${stIcon}</span>
+      <b class="wk-les-topic">${escapeHtml(e.virtual ? 'aus dem Stundenplan' : (les.topic || 'Ohne Thema'))}</b>
+      ${bits.length ? `<span class="wk-bits">${bits.join('')}</span>` : ''}
+    </button>`;
 }
+
+function wkSetCourse(id) {
+  document.getElementById('plannerCourseFilter').value = id;
+  renderPlanner();
+}
+function wkToggleSearch() {
+  const box = document.getElementById('wkSearch');
+  const inp = document.getElementById('plannerTagFilter');
+  if (box.hidden) { box.hidden = false; renderPlanner(); inp.focus(); }
+  else { inp.value = ''; box.hidden = true; renderPlanner(); }
+}
+function wkPickDay(iso) { wkDaySel = iso; renderPlanner(); }
+function wkCreate() {
+  const f = document.getElementById('plannerCourseFilter').value;
+  openAiAssistantModal(f && f !== 'ALL' ? f : null, null);
+}
+function wkOpenVirtual(courseId, date, slot) { openLessonModal(null, date, { courseId, slot }); }
+function wkToggleMore(open) {
+  const menu = document.getElementById('wkMoreMenu');
+  const btn = document.getElementById('wkMoreBtn');
+  if (!menu || !btn) return;
+  const show = typeof open === 'boolean' ? open : menu.hidden;
+  menu.hidden = !show;
+  btn.setAttribute('aria-expanded', String(show));
+}
+document.addEventListener('click', ev => {
+  const wm = document.getElementById('wkMoreMenu');
+  if (wm && !wm.hidden && !ev.target.closest('.wk-more')) wkToggleMore(false);
+  const lm = document.getElementById('lsMoreMenu');
+  if (lm && !lm.hidden && !ev.target.closest('.ls-more')) lsToggleMore(false);
+});
 
 function cycleLessonStatus(lessonId) {
   const les = state.lessons.find(l => l.id === lessonId);
@@ -258,7 +295,10 @@ function quickShiftLesson(lessonId) {
 /* =========================================================
    STUNDEN-DETAIL-MODAL, MATERIAL-UPLOAD & MITARBEIT
    ========================================================= */
-function openLessonModal(lessonId, defaultDate = null) {
+/* Seitenblatt der Stunde (auf dem Handy von unten): Kopf mit Kurs · Tag · Stunde (antippen = ändern), Thema, Status,
+   „Stunde öffnen“ (Cockpit) und „Material erstellen“, Vorbereitung offen, alles andere eingeklappt mit kurzer Vorschau.
+   fields: Vorgaben für eine neue Stunde (z. B. Kurs und Stunde aus dem Stundenplan). */
+function openLessonModal(lessonId, defaultDate = null, fields = null) {
   const courseSel = document.getElementById('lesCourseInput');
   courseSel.innerHTML = state.courses.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
 
@@ -266,15 +306,16 @@ function openLessonModal(lessonId, defaultDate = null) {
     const orig = state.lessons.find(l => l.id === lessonId);
     if (!orig) return;
     editingLessonDraft = JSON.parse(JSON.stringify(orig));
-    document.getElementById('lessonModalTitle').textContent = 'Stunde bearbeiten & Mitarbeit erfassen';
+    document.getElementById('lessonModalTitle').textContent = 'Stunde';
     document.getElementById('deleteLessonBtn').style.display = 'inline-flex';
     document.getElementById('shiftLessonBtn').style.display = 'inline-flex';
   } else {
     editingLessonDraft = blankLesson({
       courseId: getActiveCourse()?.id || state.courses[0]?.id,
-      date: defaultDate || toISODate(new Date())
+      date: defaultDate || toISODate(new Date()),
+      ...(fields || {})
     });
-    document.getElementById('lessonModalTitle').textContent = 'Neue Unterrichtsstunde anlegen';
+    document.getElementById('lessonModalTitle').textContent = fields ? 'Aus dem Stundenplan' : 'Neue Stunde';
     document.getElementById('deleteLessonBtn').style.display = 'none';
     document.getElementById('shiftLessonBtn').style.display = 'none';
   }
@@ -295,19 +336,98 @@ function openLessonModal(lessonId, defaultDate = null) {
   renderLessonChecklist();
   renderLessonAttachments();
   renderLessonParticipationList();
+  const isNew = !lessonId;
+  document.getElementById('lsMoreWrap').hidden = isNew;
+  lsToggleMore(false);
+  document.getElementById('lsBasics').open = isNew && !fields;
+  document.querySelectorAll('#lessonModal .ls-sec').forEach(d => { d.open = false; });
+  lsSync();
   openModal('lessonModal');
+  const sc = document.querySelector('#lessonModal .ls-scroll');
+  if (sc) sc.scrollTop = 0;
+  if (isNew && !fields) setTimeout(() => document.getElementById('lesCourseInput').focus({ preventScroll: true }), 30);
+}
+
+/* Kopfzeile, Status-Umschalter, Hinweis der Stunde davor und Vorschauen der eingeklappten Abschnitte */
+function lsSync() {
+  if (!editingLessonDraft) return;
+  const courseId = document.getElementById('lesCourseInput').value;
+  const course = state.courses.find(c => c.id === courseId);
+  const date = document.getElementById('lesDateInput').value;
+  const slot = document.getElementById('lesSlotInput').value.trim();
+  const range = slot && typeof tdSlotRange === 'function' ? tdSlotRange(slot) : null;
+  const d = date ? parseISODate(date) : null;
+  const day = d ? `${['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][d.getDay()]} ${formatGermanDate(date).slice(0, 6)}` : 'ohne Datum';
+  document.getElementById('lsMeta').textContent = [course ? course.name : 'Kurs wählen', day, slot, range && typeof tdHHMM === 'function' ? tdHHMM(range.from) : '']
+    .filter(Boolean).join(' · ');
+  document.getElementById('lsDot').style.background = course ? getCourseColor(course.id) : 'var(--ink-500)';
+  lsSetStatus(document.getElementById('lesStatusInput').value || 'planned');
+  // Hinweis der letzten Stunde des Kurses davor (Übergabe)
+  const prev = state.lessons.filter(l => l.courseId === courseId && l.handover && l.id !== editingLessonDraft.id && (!date || l.date < date))
+    .sort((a, b) => b.date.localeCompare(a.date))[0];
+  const hint = document.getElementById('lsPrevHint');
+  hint.hidden = !prev;
+  hint.textContent = prev ? `💡 Von letzter Stunde (${formatGermanDate(prev.date).slice(0, 6)}): ${prev.handover}` : '';
+  lsSyncSummaries();
+}
+
+function lsSetStatus(v) {
+  document.getElementById('lesStatusInput').value = v;
+  document.querySelectorAll('#lessonModal .ls-status button').forEach(b => {
+    const on = b.dataset.v === v;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-checked', String(on));
+  });
+}
+
+function lsSyncSummaries() {
+  if (!editingLessonDraft) return;
+  const set = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+  const items = editingLessonDraft.checklist || [];
+  const open = items.filter(c => !c.done).length;
+  set('lsSumCheck', !items.length ? 'leer' : open ? `${open} offen` : 'alles erledigt');
+  const content = document.getElementById('lesContentInput').value.trim();
+  const lines = content ? content.split('\n').filter(l => l.trim()).length : 0;
+  set('lsSumContent', !lines ? 'leer' : lines === 1 ? (content.length > 34 ? content.slice(0, 33) + '…' : content) : `${lines} Einträge`);
+  const part = editingLessonDraft.participation || {};
+  const rated = Object.keys(part).filter(k => part[k]?.val).length;
+  const noted = Object.keys(part).filter(k => part[k]?.note && !part[k]?.val).length;
+  set('lsSumPart', rated || noted ? [rated ? `${rated} bewertet` : '', noted ? `${noted} Notiz${noted === 1 ? '' : 'en'}` : ''].filter(Boolean).join(', ') : 'noch nichts');
+  const ho = document.getElementById('lesHandoverInput').value.trim();
+  const rf = document.getElementById('lesReflectionInput').value.trim();
+  set('lsSumAfter', ho || rf ? [ho ? 'Übergabe' : '', rf ? 'Reflexion' : ''].filter(Boolean).join(', ') : 'leer');
+  const tags = document.getElementById('lesTagsInput').value.trim();
+  const link = document.getElementById('lesLinkInput').value.trim();
+  set('lsSumMore', tags || link ? [tags, link ? 'Cloud-Link' : ''].filter(Boolean).join(' · ') : 'Tags, Cloud-Link');
+}
+
+function lsToggleMore(open) {
+  const menu = document.getElementById('lsMoreMenu');
+  const btn = document.getElementById('lsMoreBtn');
+  if (!menu || !btn) return;
+  const show = typeof open === 'boolean' ? open : menu.hidden;
+  menu.hidden = !show;
+  btn.setAttribute('aria-expanded', String(show));
+}
+
+/* Speichert und öffnet die Stunde im Stunden-Cockpit */
+function lsOpenCockpit() {
+  saveLesson(false);
+  closeModal('lessonModal');
+  if (typeof openCockpit === 'function') openCockpit(editingLessonDraft.id);
 }
 
 function renderLessonChecklist() {
   const c = document.getElementById('lesChecklistContainer');
   const items = editingLessonDraft.checklist || [];
   c.innerHTML = items.map((item, idx) => `
-    <div style="display:flex; align-items:center; gap:8px; margin-bottom:4px; font-size:13px;">
-      <input type="checkbox" ${item.done ? 'checked' : ''} onchange="editingLessonDraft.checklist[${idx}].done = this.checked" />
-      <span style="flex:1; ${item.done ? 'text-decoration:line-through; color:var(--muted);' : ''}">${escapeHtml(item.text)}</span>
-      <button type="button" class="icon-btn" onclick="editingLessonDraft.checklist.splice(${idx},1); renderLessonChecklist();">✕</button>
-    </div>
+    <label class="ls-check${item.done ? ' done' : ''}">
+      <input type="checkbox" ${item.done ? 'checked' : ''} onchange="editingLessonDraft.checklist[${idx}].done = this.checked; renderLessonChecklist();" />
+      <span>${escapeHtml(item.text)}</span>
+      <button type="button" class="tp-link" onclick="event.preventDefault(); editingLessonDraft.checklist.splice(${idx},1); renderLessonChecklist();" aria-label="Eintrag löschen">✕</button>
+    </label>
   `).join('');
+  lsSyncSummaries();
 }
 
 function addLessonCheckItem() {
@@ -456,32 +576,33 @@ function resizeImageToBase64(file, maxDim, quality) {
   });
 }
 
+/* Material der Stunde als Kacheln: gespeichertes KI-Material (öffnet im Editor), Anhänge (Text ansehen), Anhang hinzufügen */
 function renderLessonAttachments() {
   const list = document.getElementById('lesAttachmentsList');
   const atts = editingLessonDraft.attachments || [];
   const aiMats = editingLessonDraft.generatedMaterials || [];
+  const kindName = m => m.kind === 'lessonplan' ? `Verlaufsplan, ${(m.plan?.materials || []).length} Material`
+    : (m.kind === 'quicktest' || m.kind === 'exam') ? `${m.kind === 'exam' ? 'Klassenarbeit' : 'Kurztest'}${(m.variants || []).length > 1 ? `, ${m.variants.length} Versionen` : ''}`
+    : `${MAT_KIND_NAMES[m.kind] || 'Arbeitsblatt'}${(m.versions || []).length ? `, ${m.versions.length + 1} Fassungen` : ''}`;
+  const icon = k => tdIcon(k === 'board' ? 'board' : k === 'lessonplan' ? 'cal' : 'file');
 
-  let html = atts.map((att, idx) => `
-    <div class="snapshot-item" style="background:#fff; margin:0;">
-      <span>📄 <strong>${escapeHtml(att.name)}</strong> <span style="color:var(--muted);">(${escapeHtml(att.kind)} &bull; ${Math.max(1, Math.round((att.text?.length || 0) / 1024))} KB)</span></span>
-      <div style="display:flex; gap:5px;">
-        <button type="button" class="btn btn-xs" onclick="openViewAttachment(${idx})">Text ansehen</button>
-        <button type="button" class="btn btn-danger btn-xs" onclick="editingLessonDraft.attachments.splice(${idx},1); renderLessonAttachments();">✕</button>
-      </div>
-    </div>
-  `).join('');
-
-  html += aiMats.map((m, idx) => `
-    <div class="snapshot-item" style="background:var(--purple-s); border-color:var(--purple-300); margin:0;">
-      <span>${MAT_KIND_ICONS[m.kind] || '✨'} <strong>${escapeHtml(m.title)}</strong> <span style="color:var(--purple);">(${m.kind === 'lessonplan' ? `Verlaufsplan mit ${(m.plan?.materials || []).length} Material` : (m.kind === 'quicktest' || m.kind === 'exam' ? `${m.kind === 'exam' ? 'Klassenarbeit' : 'Kurztest'}${(m.variants || []).length > 1 ? `, ${m.variants.length} Versionen` : ''}` : (MAT_KIND_NAMES[m.kind] || 'Gespeichertes KI-Material'))}${(m.versions || []).length ? `, ${m.versions.length + 1} Fassungen` : ''})</span></span>
-      <div style="display:flex; gap:5px;">
-        <button type="button" class="btn btn-xs btn-purple" onclick="loadSavedMaterialIntoEditor(${idx})">Im Editor öffnen</button>
-        <button type="button" class="btn btn-danger btn-xs" onclick="editingLessonDraft.generatedMaterials.splice(${idx},1); renderLessonAttachments();">✕</button>
-      </div>
-    </div>
-  `).join('');
-
-  list.innerHTML = html || '<span class="hint">Noch keine Buchseiten oder Arbeitsblätter hinterlegt.</span>';
+  list.innerHTML = aiMats.map((m, idx) => `
+    <div class="ls-tile">
+      <button type="button" class="ls-tile-main" onclick="loadSavedMaterialIntoEditor(${idx})" title="Im Editor öffnen">
+        <span class="ls-tile-ic">${icon(m.kind)}</span><span><b>${escapeHtml(m.title || 'Material')}</b><small>${escapeHtml(kindName(m))}</small></span>
+      </button>
+      <button type="button" class="ls-tile-x" onclick="if (confirm('Dieses Material von der Stunde entfernen?')) { editingLessonDraft.generatedMaterials.splice(${idx},1); renderLessonAttachments(); }" aria-label="Entfernen">✕</button>
+    </div>`).join('') + atts.map((att, idx) => `
+    <div class="ls-tile">
+      <button type="button" class="ls-tile-main" onclick="openViewAttachment(${idx})" title="Text ansehen">
+        <span class="ls-tile-ic ls-tile-att">📎</span><span><b>${escapeHtml(att.name)}</b><small>${escapeHtml(att.kind)} · ${Math.max(1, Math.round((att.text?.length || 0) / 1024))} KB Text</small></span>
+      </button>
+      <button type="button" class="ls-tile-x" onclick="editingLessonDraft.attachments.splice(${idx},1); renderLessonAttachments();" aria-label="Entfernen">✕</button>
+    </div>`).join('') + `
+    <label class="ls-tile ls-tile-add" title="Buchseite (Foto), PDF oder Word für die KI hinterlegen; gespeichert wird nur der Text">
+      <span class="ls-tile-ic">📎</span><span><b>Anhang</b><small>Foto, PDF, Word</small></span>
+      <input type="file" multiple accept=".pdf,.docx,.txt,image/*" hidden onchange="handleMaterialUpload(event)" />
+    </label>`;
 }
 
 function openViewAttachment(idx) {
@@ -563,16 +684,19 @@ function setStudentPartVal(stuId, sym) {
   if (!editingLessonDraft.participation[stuId]) editingLessonDraft.participation[stuId] = { val: '', note: '' };
   editingLessonDraft.participation[stuId].val = (editingLessonDraft.participation[stuId].val === sym) ? '' : sym;
   renderLessonParticipationList();
+  lsSyncSummaries();
 }
 
 function setStudentPartText(stuId, val) {
   if (!editingLessonDraft.participation[stuId]) editingLessonDraft.participation[stuId] = { val: '', note: '' };
   editingLessonDraft.participation[stuId].val = val.trim();
+  lsSyncSummaries();
 }
 
 function setStudentPartNote(stuId, note) {
   if (!editingLessonDraft.participation[stuId]) editingLessonDraft.participation[stuId] = { val: '', note: '' };
   editingLessonDraft.participation[stuId].note = note;
+  lsSyncSummaries();
 }
 
 function symbolToNumericGrade(sym, scale) {

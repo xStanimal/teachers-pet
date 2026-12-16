@@ -175,6 +175,7 @@ test('Nachbereiten öffnet das Cockpit; alter Dialog über ⋯ rechnet Mitarbeit
   await page.locator('.ck-orow', { hasText: 'Bela A.' }).getByRole('button', { name: '+', exact: true }).click();
   await page.locator('.ck-more').click();
   await expect(page.locator('#lessonModal')).toBeVisible();
+  await page.locator('#lsSecPart summary').click();             // Mitarbeit ist eingeklappt
   await page.locator('#lesParticipationContainer .part-row', { hasText: 'Ahrendt' }).getByRole('button', { name: '--' }).click();
   await page.locator('#lessonModal').getByRole('button', { name: 'Speichern' }).click();
   expect(await page.evaluate(() => state.courses[0].students[2].grades.ass_mdl_course_t1)).toBe('5,0');

@@ -131,6 +131,18 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - Autospeichern: gehört das Material zu einer Stunde (`edSaveTarget`/`activeAiLessonId`), speichert `draftSaveInner` über `edAutoSaveToLesson`
   direkt an der Stunde (gleicher Eintrag über `wsSavedTo` bzw. `savedTo`, keine Doppelten), sonst bleibt es ein Entwurf.
 
+## Woche und Stunde als Seitenblatt (planner.js)
+
+- Woche (`#mtWeek`, `renderPlanner`): Kopf mit Wochenwahl (`#weekTitleBadge`), „Heute“ nur außerhalb der aktuellen Woche, Erstellen (`wkCreate`) und ⋯
+  (`#wkMoreMenu`: Woche aus Stundenplan füllen, Stundenplan bearbeiten, Schuljahr & Ferien, Zuletzt erstellt). Kurse als Chips (`wkSetCourse`, Wert im
+  versteckten `#plannerCourseFilter`), Suche hinter 🔍 (`#plannerTagFilter`). Stunden je Tag über `tdDayEntries` (Vorlage-Stunden gestrichelt `.virt`,
+  angelegt erst beim Speichern: `wkOpenVirtual` → `openLessonModal(null, iso, { courseId, slot })`). Karte `wkCard` ohne Knöpfe, Statuspunkt aus `tdLessonState`.
+  Handy: Tagesleiste `#wkDays`, nur `.wk-day.sel` sichtbar (`wkDaySel`). Samstag nur, wenn der Stundenplan ihn hat (`wkDayCount`).
+- Stunde (`#lessonModal` = `.ls-sheet`, rechts bzw. am Handy von unten): Kopf `#lsMeta` (antippen öffnet Kurs/Datum/Stunde `#lsBasics`), Thema `#lesTopicInput`,
+  Status-Umschalter (`lsSetStatus`, Wert im versteckten `#lesStatusInput`), „Stunde öffnen“ (`lsOpenCockpit`) und „Material erstellen“, Vorbereitung offen
+  (Hinweis der Stunde davor, Buch & Seiten, Material/Anhänge als Kacheln in `#lesAttachmentsList`), Rest eingeklappt (`.ls-sec`, Vorschau über `lsSyncSummaries`).
+  Verschieben/Löschen hinter ⋯ (`#lsMoreMenu`). Alle alten Feld-IDs und `saveLesson` bleiben.
+
 ## Lösungen im Antwortfeld (editor.js)
 
 - Lücken tragen die Lösung als Text (`<span class="blank-inline">played</span>`), `wsPrepareAnswers` macht daraus `.ws-fill` (rote Handschrift
