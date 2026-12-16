@@ -84,6 +84,7 @@ function renderLibrary() {
   document.querySelectorAll('.mt-seg button').forEach(b => b.classList.toggle('on', b.dataset.mode === mtMode));
   root.style.display = mtMode === 'lib' ? '' : 'none';
   week.style.display = mtMode === 'week' ? '' : 'none';
+  root.closest('.mt-page')?.classList.toggle('mt-week-on', mtMode === 'week');
   if (typeof tdView !== 'undefined' && tdView === 'planner') tdSetTop('', mtMode === 'lib' ? 'Material' : 'Woche');
   if (mtMode !== 'lib') return;
   if (mtFilter.course && !state.courses.some(c => c.id === mtFilter.course)) mtFilter.course = '';

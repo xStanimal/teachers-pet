@@ -200,27 +200,36 @@
   </div>
   <div id="mtRoot"></div>
 </div>
-<div id="mtWeek" class="container" style="display:none;">
-  <div class="card flex-between">
-    <div style="display:flex; flex-wrap:wrap; align-items:center; gap:7px;">
-      <button class="btn btn-sm" onclick="shiftWeek(-1)">◀ Vorherige</button>
-      <span id="weekTitleBadge" style="font-weight:700; padding:5px 11px; background:var(--primary-s); color:var(--primary-h); border-radius:8px; font-size:13.5px;">KW</span>
-      <button class="btn btn-sm" onclick="jumpToCurrentWeek()">Heute</button>
-      <button class="btn btn-sm" onclick="shiftWeek(1)">Nächste ▶</button>
-      <select id="plannerCourseFilter" class="btn btn-sm" onchange="renderPlanner()"></select>
-      <input type="text" id="plannerTagFilter" class="form-control" style="width:140px; padding:5px 9px; font-size:12.5px;" placeholder="Filter #Tag/Thema" oninput="renderPlanner()" />
+<div id="mtWeek" class="tp-page wk-page no-print" style="display:none;">
+  <div class="wk-bar">
+    <div class="wk-nav">
+      <button class="tp-btn tp-btn-plain tp-btn-small tp-btn-square" onclick="shiftWeek(-1)" aria-label="Vorherige Woche" title="Vorherige Woche"><svg class="tp-ic ck-flip"><use href="#i-next"/></svg></button>
+      <h2 id="weekTitleBadge" class="wk-title">KW</h2>
+      <button class="tp-btn tp-btn-plain tp-btn-small tp-btn-square" onclick="shiftWeek(1)" aria-label="Nächste Woche" title="Nächste Woche"><svg class="tp-ic"><use href="#i-next"/></svg></button>
     </div>
-    <div style="display:flex; flex-wrap:wrap; gap:7px;">
-      <button class="btn btn-sm" onclick="openTimetableModal()">⚙️ Stundenplan-Vorlage</button>
-      <button class="btn btn-sm" onclick="applyTimetableToWeek()" title="Stunden aus der Vorlage eintragen, Ferien und Feiertage bleiben frei">🗓️ Woche füllen</button>
-      <button class="btn btn-sm" onclick="openSchoolCalendarModal()" title="Schuljahr, Halbjahre, Ferien, Feiertage und eigene freie Tage">📆 Schuljahr &amp; Ferien</button>
-      <button class="btn btn-sm" onclick="openAiSettingsModal()">🔑 KI-Einstellungen</button>
-      <button class="btn btn-sm" onclick="openDraftsModal()" title="Ungespeichertes KI-Material der letzten 14 Tage, auf allen Geräten">🕓 Zuletzt erstellt<span class="draft-count"></span></button>
-      <button class="btn btn-purple btn-sm" onclick="openAiAssistantModal()">✨ Erstellen</button>
+    <button id="wkTodayBtn" class="tp-btn tp-btn-plain tp-btn-small" onclick="jumpToCurrentWeek()">Heute</button>
+    <span class="tp-sp"></span>
+    <button class="tp-btn tp-btn-fox tp-btn-small wk-create" onclick="wkCreate()" aria-label="Erstellen"><svg class="tp-ic"><use href="#i-plus"/></svg><span>Erstellen</span></button>
+    <div class="gt-more wk-more">
+      <button class="tp-btn tp-btn-plain tp-btn-small tp-btn-square" id="wkMoreBtn" onclick="wkToggleMore()" aria-haspopup="true" aria-expanded="false" aria-label="Weitere Aktionen" title="Weitere Aktionen">⋯</button>
+      <div id="wkMoreMenu" class="gt-menu" hidden onclick="if (event.target.closest('button')) wkToggleMore(false)">
+        <button onclick="applyTimetableToWeek()" title="Stunden aus dem Stundenplan fest eintragen, Ferien und Feiertage bleiben frei">🗓️ Woche aus Stundenplan füllen</button>
+        <button onclick="openTimetableModal()">▦ Stundenplan bearbeiten</button>
+        <button onclick="openSchoolCalendarModal()" title="Schuljahr, Halbjahre, Ferien, Feiertage und eigene freie Tage">📆 Schuljahr &amp; Ferien</button>
+        <hr>
+        <button onclick="openDraftsModal()" title="Ungespeichertes KI-Material der letzten 14 Tage, auf allen Geräten">🕓 Zuletzt erstellt<span class="draft-count"></span></button>
+      </div>
     </div>
   </div>
+  <div class="wk-filters">
+    <div id="wkChips" class="wk-chips"></div>
+    <label id="wkSearch" class="mt-search wk-search" hidden><svg class="tp-ic"><use href="#i-search"/></svg><input type="search" id="plannerTagFilter" placeholder="Thema oder #Tag" oninput="renderPlanner()" aria-label="Stunden filtern" /></label>
+    <select id="plannerCourseFilter" class="wk-hidden" tabindex="-1" aria-hidden="true" onchange="renderPlanner()"></select>
+  </div>
+  <div id="wkFree" class="wk-free-line" hidden></div>
   <div id="plannerStoffBar" class="cu-stoff-bar" style="display:none;"></div>
-  <div class="week-grid" id="weekGrid"></div>
+  <div id="wkDays" class="wk-days" role="tablist" aria-label="Tag"></div>
+  <div class="wk-grid" id="weekGrid"></div>
 </div>
 </div>
 
@@ -432,76 +441,106 @@
   </div>
 </div>
 
-<div class="modal-backdrop" id="lessonModal">
-  <div class="modal modal-xl">
-    <div class="modal-header"><h2 id="lessonModalTitle">Stunde bearbeiten</h2><button class="icon-btn" onclick="closeModal('lessonModal')">✕</button></div>
-    <div class="form-row" style="grid-template-columns:1.2fr 1fr .8fr .9fr;">
-      <div class="form-group"><label>Kurs</label><select id="lesCourseInput" class="form-control" onchange="renderLessonParticipationList()"></select></div>
-      <div class="form-group"><label>Datum</label><input type="date" id="lesDateInput" class="form-control" /></div>
-      <div class="form-group"><label>Stunde</label><input type="text" id="lesSlotInput" class="form-control" placeholder="3./4. Std." /></div>
-      <div class="form-group"><label>Status</label><select id="lesStatusInput" class="form-control"><option value="planned">Geplant</option><option value="done">Gehalten</option><option value="cancelled">Ausgefallen</option></select></div>
-    </div>
-
-    <div class="form-row">
-      <div class="form-group"><label>Stundenthema</label><input type="text" id="lesTopicInput" class="form-control" placeholder="z. B. Simple Past &amp; Unregelmäßige Verben" /></div>
-      <div class="form-group"><label>Themen-Tags</label><input type="text" id="lesTagsInput" class="form-control" placeholder="#SimplePast, #Unit2" /></div>
-    </div>
-
-    <div class="form-row">
-      <div class="form-group"><label>📖 Lehrwerk &amp; Seiten / Aufgaben</label><input type="text" id="lesBookInput" class="form-control" placeholder="z. B. Access 2, S. 38 Nr. 1–3; WB S. 24" /></div>
-      <div class="form-group"><label>🔗 Cloud-Link zum Original-PDF (optional)</label><input type="url" id="lesLinkInput" class="form-control" placeholder="https://drive.google.com/..." /></div>
-    </div>
-
-    <div class="form-group">
-      <label>📝 Verlaufsplan / Inhalt / Tafelbild</label>
-      <textarea id="lesContentInput" rows="4" class="form-control" placeholder="Einstieg, Erarbeitung, Sicherung..."></textarea>
-    </div>
-
-    <div class="form-row">
-      <div class="form-group"><label>➡️ Übergabe / Merkzettel für nächste Stunde</label><input type="text" id="lesHandoverInput" class="form-control" placeholder="Was blieb liegen? Was im Test abfragen?" /></div>
-      <div class="form-group"><label>💭 Reflexion / Notiz an mich</label><input type="text" id="lesReflectionInput" class="form-control" placeholder="Hat gut geklappt / nächstes Jahr anpassen..." /></div>
-    </div>
-
-    <div class="form-group" style="background:var(--surface-alt); padding:11px; border-radius:10px; border:1px solid var(--border);">
-      <label>📎 Buchseite (Foto), PDF oder Word-Arbeitsblatt für KI hinterlegen (datensparend)</label>
-      <label class="upload-zone">
-        📤 Hier tippen, um PDF, Word (.docx), Text oder abfotografierte Buchseite auszuwählen
-        <input type="file" multiple accept=".pdf,.docx,.txt,image/*" style="display:none;" onchange="handleMaterialUpload(event)" />
-      </label>
-      <div id="lesAttachmentsList" style="display:flex; flex-direction:column; gap:5px; margin-top:8px;"></div>
-    </div>
-
-    <div class="form-group" style="background:var(--surface-alt); padding:10px; border-radius:10px; border:1px solid var(--border);">
-      <label>☑️ Klassenbuch-Checkliste (Hausaufgaben / Organisatorisches)</label>
-      <div style="display:flex; gap:6px; margin-bottom:6px;">
-        <input type="text" id="newCheckItemInput" class="form-control" placeholder="z. B. Hausaufgabe kontrollieren..." onkeydown="if(event.key==='Enter'){event.preventDefault(); addLessonCheckItem();}" />
-        <button type="button" class="btn btn-sm" onclick="addLessonCheckItem()">+</button>
-      </div>
-      <div id="lesChecklistContainer"></div>
-    </div>
-
-    <div class="form-group" style="background:var(--surface-alt); padding:11px; border-radius:10px; border:1px solid var(--border);">
-      <div class="flex-between" style="margin-bottom:8px;">
-        <label style="margin:0;">🙋 Mündliche Mitarbeit &amp; Beobachtungen in dieser Stunde</label>
-        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-          <select id="lesPartModeSelect" class="btn btn-xs" onchange="changeLessonPartMode(this.value)">
-            <option value="symbols">Symbole (++ / + / o / - / --)</option>
-            <option value="grades">Direkte Noten (1+ bis 6)</option>
-            <option value="points">Punkte (0–15)</option>
-            <option value="notes">Nur Kurznotizen</option>
-          </select>
-          <button type="button" class="btn btn-xs btn-primary" onclick="pushLessonParticipationToGrades()">📊 In die Noten übernehmen</button>
+<div class="modal-backdrop ls-backdrop" id="lessonModal" onclick="if (event.target === this) closeModal('lessonModal')">
+  <div class="modal ls-sheet" role="dialog" aria-modal="true" aria-labelledby="lessonModalTitle">
+    <div class="cs-sheet-grip"></div>
+    <div class="ls-scroll">
+      <div class="ls-head">
+        <span id="lessonModalTitle" class="tp-lbl">Stunde</span>
+        <span class="tp-sp"></span>
+        <div class="gt-more ls-more" id="lsMoreWrap">
+          <button class="tp-btn tp-btn-plain tp-btn-small tp-btn-square" id="lsMoreBtn" onclick="lsToggleMore()" aria-haspopup="true" aria-expanded="false" aria-label="Weitere Aktionen" title="Verschieben, löschen">⋯</button>
+          <div id="lsMoreMenu" class="gt-menu" hidden onclick="if (event.target.closest('button')) lsToggleMore(false)">
+            <button id="shiftLessonBtn" style="display:none;" onclick="shiftEditingLesson()">⏭️ Auf nächsten Termin verschieben</button>
+            <button id="deleteLessonBtn" class="ls-danger" style="display:none;" onclick="deleteEditingLesson()">🗑 Stunde löschen</button>
+          </div>
         </div>
+        <button class="tp-btn tp-btn-plain tp-btn-small tp-btn-square" onclick="closeModal('lessonModal')" aria-label="Schließen">✕</button>
       </div>
-      <div id="lesParticipationContainer" style="max-height:240px; overflow-y:auto; background:#fff; border:1px solid var(--border); border-radius:8px;"></div>
-    </div>
 
-    <div class="modal-footer">
-      <button id="deleteLessonBtn" class="btn btn-danger" style="margin-right:auto; display:none;" onclick="deleteEditingLesson()">Löschen</button>
-      <button id="shiftLessonBtn" class="btn btn-sm" style="display:none;" onclick="shiftEditingLesson()">⏭️ Stunde schieben</button>
-      <button class="btn btn-purple btn-sm" onclick="openAiFromCurrentLesson()">✨ KI-Material / Folgestunde</button>
-      <button class="btn" onclick="closeModal('lessonModal')">Abbrechen</button>
-      <button class="btn btn-primary" onclick="saveLesson(true)">Speichern</button>
+      <details id="lsBasics" class="ls-basics">
+        <summary><i id="lsDot" class="ls-dot"></i><span id="lsMeta">Kurs · Tag · Stunde</span><svg class="tp-ic ls-pen"><use href="#i-pen"/></svg></summary>
+        <div class="ls-basics-grid">
+          <div class="form-group"><label for="lesCourseInput">Kurs</label><select id="lesCourseInput" class="form-control" onchange="renderLessonParticipationList(); lsSync()"></select></div>
+          <div class="form-group"><label for="lesDateInput">Datum</label><input type="date" id="lesDateInput" class="form-control" onchange="lsSync()" /></div>
+          <div class="form-group"><label for="lesSlotInput">Stunde</label><input type="text" id="lesSlotInput" class="form-control" placeholder="3./4. Std." oninput="lsSync()" /></div>
+        </div>
+      </details>
+
+      <input type="text" id="lesTopicInput" class="ls-topic" placeholder="Thema der Stunde" aria-label="Thema der Stunde" />
+
+      <div class="ls-status" role="radiogroup" aria-label="Status">
+        <button type="button" data-v="planned" onclick="lsSetStatus('planned')">Geplant</button>
+        <button type="button" data-v="done" onclick="lsSetStatus('done')">Gehalten</button>
+        <button type="button" data-v="cancelled" onclick="lsSetStatus('cancelled')">Ausgefallen</button>
+        <select id="lesStatusInput" class="wk-hidden" tabindex="-1" aria-hidden="true"><option value="planned">Geplant</option><option value="done">Gehalten</option><option value="cancelled">Ausgefallen</option></select>
+      </div>
+
+      <div class="ls-actions">
+        <button class="tp-btn tp-btn-petrol ls-open" onclick="lsOpenCockpit()"><svg class="tp-ic"><use href="#i-play"/></svg> Stunde öffnen</button>
+        <button class="tp-btn tp-btn-plain" onclick="openAiFromCurrentLesson()"><svg class="tp-ic"><use href="#i-spark"/></svg> Material erstellen</button>
+      </div>
+
+      <section class="ls-prep">
+        <h3 class="tp-h">Vorbereitung</h3>
+        <div id="lsPrevHint" class="ls-hint" hidden></div>
+        <div class="form-group ls-field"><label for="lesBookInput">Buch &amp; Seiten</label><input type="text" id="lesBookInput" class="form-control" placeholder="z. B. Access 2, S. 38 Nr. 1–3; WB S. 24" /></div>
+        <div id="lesAttachmentsList" class="ls-tiles"></div>
+      </section>
+
+      <details class="ls-sec" id="lsSecCheck">
+        <summary><span>☑️ Klassenbuch &amp; Hausaufgaben</span><small id="lsSumCheck"></small></summary>
+        <div class="ls-sec-body">
+          <div class="ls-addrow">
+            <input type="text" id="newCheckItemInput" class="form-control" placeholder="z. B. Hausaufgabe kontrollieren" onkeydown="if(event.key==='Enter'){event.preventDefault(); addLessonCheckItem();}" />
+            <button type="button" class="tp-btn tp-btn-plain tp-btn-small tp-btn-square" onclick="addLessonCheckItem()" aria-label="Hinzufügen">+</button>
+          </div>
+          <div id="lesChecklistContainer"></div>
+        </div>
+      </details>
+
+      <details class="ls-sec" id="lsSecContent">
+        <summary><span>📝 Verlauf &amp; Notizen</span><small id="lsSumContent"></small></summary>
+        <div class="ls-sec-body">
+          <textarea id="lesContentInput" rows="5" class="form-control" placeholder="Einstieg, Erarbeitung, Sicherung … Notizen aus der Stunde stehen hier mit Uhrzeit." oninput="lsSyncSummaries()"></textarea>
+        </div>
+      </details>
+
+      <details class="ls-sec" id="lsSecPart">
+        <summary><span>🙋 Mitarbeit</span><small id="lsSumPart"></small></summary>
+        <div class="ls-sec-body">
+          <div class="ls-part-bar">
+            <select id="lesPartModeSelect" class="form-control" onchange="changeLessonPartMode(this.value)" aria-label="Art der Bewertung">
+              <option value="symbols">Symbole (++ / + / o / - / --)</option>
+              <option value="grades">Direkte Noten (1+ bis 6)</option>
+              <option value="points">Punkte (0–15)</option>
+              <option value="notes">Nur Kurznotizen</option>
+            </select>
+            <button type="button" class="tp-btn tp-btn-plain tp-btn-small" onclick="pushLessonParticipationToGrades()">In die Noten übernehmen</button>
+          </div>
+          <div id="lesParticipationContainer" class="ls-part"></div>
+        </div>
+      </details>
+
+      <details class="ls-sec" id="lsSecAfter">
+        <summary><span>➡️ Nachbereitung</span><small id="lsSumAfter"></small></summary>
+        <div class="ls-sec-body">
+          <div class="form-group"><label for="lesHandoverInput">Übergabe an die nächste Stunde</label><input type="text" id="lesHandoverInput" class="form-control" placeholder="Was blieb liegen? Was im Test abfragen?" oninput="lsSyncSummaries()" /></div>
+          <div class="form-group"><label for="lesReflectionInput">Reflexion, Notiz an mich</label><input type="text" id="lesReflectionInput" class="form-control" placeholder="Hat gut geklappt / nächstes Jahr anpassen …" oninput="lsSyncSummaries()" /></div>
+        </div>
+      </details>
+
+      <details class="ls-sec" id="lsSecMore">
+        <summary><span>⚙️ Weiteres</span><small id="lsSumMore"></small></summary>
+        <div class="ls-sec-body">
+          <div class="form-group"><label for="lesTagsInput">Themen-Tags</label><input type="text" id="lesTagsInput" class="form-control" placeholder="#SimplePast, #Unit2" oninput="lsSyncSummaries()" /></div>
+          <div class="form-group"><label for="lesLinkInput">Cloud-Link zum Original (optional)</label><input type="url" id="lesLinkInput" class="form-control" placeholder="https://drive.google.com/..." oninput="lsSyncSummaries()" /></div>
+        </div>
+      </details>
+    </div>
+    <div class="ls-foot">
+      <button class="tp-btn tp-btn-plain" onclick="closeModal('lessonModal')">Abbrechen</button>
+      <button class="tp-btn tp-btn-petrol" onclick="saveLesson(true)">Speichern</button>
     </div>
   </div>
 </div>
