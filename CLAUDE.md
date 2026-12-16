@@ -6,8 +6,8 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 
 ## Aufbau
 
-- `index.html` – Grundgerüst mit zwei Haupt-Tabs (📊 Notenrechner, 📅 Wochen- & KI-Planer)
-  und allen Modals (`.modal-backdrop`). Kein CDN mehr: supabase-js liegt in `vendor/` und wird beim Start geladen,
+- `index.html` – Grundgerüst mit Navigation Heute | Kurse (`#gradesView`) | Material (`#plannerView`, Woche & KI) | Mehr (`#moreView`,
+  alle Einstellungen), Kopfzeile `.tp-top`, Symbol-Sprite (`#i-…`), und allen Modals (`.modal-backdrop`). Kein CDN mehr: supabase-js liegt in `vendor/` und wird beim Start geladen,
   pdf.js und mammoth erst bei Bedarf (`ensurePdfJs`, `ensureMammoth` in app.js). Neue Version = Datei aus dem npm-Paket
   nach `vendor/` kopieren, Versionsnummer im Dateinamen, Lizenz daneben.
   Handler laufen über `onclick="…"`, Funktionen müssen also global bleiben (klassische Skripte, kein `type="module"`).
@@ -33,6 +33,7 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   Teilen per Datei. Wird vor `app.js` geladen.
 - `examrules.js` – Klassenarbeitsvorgaben je Jahrgang (Regelwerk in Fachschaftsvorlage/Klassenprofil, Einlesen per Foto/PDF). Wird vor `app.js` geladen.
 - `review.js` – Rückblick pro Klasse bzw. pro Schüler (Stunden, Themen, Leistungsnachweise, Notenverlauf, Druck). Wird vor `app.js` geladen.
+- `today.js` – Navigation (`switchMainTab` → `tdApplyView`), Heute-Seite, Stundenzeiten, To-dos, schnelle Notiz, Mehr. Wird vor `app.js` geladen.
 - `figures.js` – Grafik-Kern im Arbeitsblatt (Diagramm, Klima, Zeitstrahl, Schaubild,
   Koordinatensystem, Zahlenstrahl, Verbinden), Bearbeiten-Dialog. Wird vor `app.js` geladen.
 - `figures-subjects.js` – Fachgrafiken: Karte, Strukturformel, Schaltplan, Skizzenbibliothek
@@ -50,11 +51,34 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - `docx.js` – Word-Export als echte .docx im Drucklayout (eigenes Zip/OOXML, keine Bibliothek). Wird nach `versions.js` geladen.
 - `drafts.js` – Entwürfe: ungespeichertes KI-Material automatisch sichern, „🕓 Zuletzt erstellt“. Wird als letztes geladen.
 - `vendor/` – lokal statt CDN: `supabase-2.120.1.min.js` (MIT), nachgeladen bei Bedarf `pdf-3.11.174.min.js` + Worker (Apache-2.0),
-  `mammoth-1.6.0.browser.min.js` (BSD-2), `mapdata.js` (Natural Earth, gemeinfrei, vereinfacht), `smiles-drawer.min.js` (MIT). Lizenzen daneben.
+  `mammoth-1.6.0.browser.min.js` (BSD-2), `mapdata.js` (Natural Earth, gemeinfrei, vereinfacht), `smiles-drawer.min.js` (MIT),
+  `fonts/` Fredoka + Nunito (variabel, nur Latin, OFL, aus @fontsource-variable). Lizenzen daneben.
 - `tests/` – automatische Tests (Playwright, `npm test`, auf GitHub bei jedem PR über `.github/workflows/tests.yml`).
   Die App wird ohne Server aus den Dateien geladen (`tests/support/app.js`, Adresse `https://app.test`), KI und Cloud sind
   simuliert (`support/ai.js`, `support/cloud.js`), alles andere im Netz ist gesperrt. `package.json` gibt es nur für die Tests,
   die App selbst hat weiter keinen Build-Schritt.
+
+## Navigation und Heute (today.js)
+
+- Hauptbereiche `today | grades | planner | more` über `switchMainTab(tab)` (app.js) → `tdApplyView` (Sichtbarkeit, `data-nav`-Knöpfe,
+  Kopfzeile `#topKicker`/`#topTitle`, `body[data-view]`). Kurse = bisheriger Notenrechner, Material = bisheriger Wochen-&KI-Planer (Umbau folgt).
+  Ab 761 px Seitenleiste `.tp-nav` links (body `padding-left`), darunter Leiste unten mit Notiz-Knopf (`.tp-nav-note`). IDs `tabBtnGrades`/`tabBtnPlanner` bleiben.
+- Design: Klassen `tp-*`, Farben `--cream-*`, `--ink-*`, `--fox-*`, `--mint-*` (oben in style.css), Überschriften/Knöpfe/Zahlen Fredoka, Text Nunito
+  (nur App-Oberfläche; Blätter behalten Arial über `.a4-sheet`). Petrol = primär, Fuchs-Orange (`--fox-600`) nur für Erstellen/Notiz/Fehlt-Hinweise,
+  höchstens ein Fuchs pro Ansicht. Knöpfe `.tp-btn` + `-white|-plain|-fox|-petrol|-glass`, Karten `.tp-card`.
+- Stunden eines Tages `tdDayEntries(iso)`: angelegte Stunden + Stunden der Vorlage, die noch fehlen (virtuell, Schlüssel `tt:<ttId>:<iso>`, nicht an
+  freien Tagen); `tdEnsureLesson` legt sie erst bei Bedarf an (`blankLesson`, planner.js). Uhrzeit aus dem Text der Stunde: `tdSlotRange`
+  („2. Std.“, „3./4. Std.“, „08:00“) mit `periodTimes()` = `state.periodTimes [{ id, n, from, to }]` oder Standardraster `TD_DEFAULT_PERIODS`
+  (Dialog `#periodTimesModal`, in Mehr und in der Stundenplan-Vorlage).
+- Zustand je Stunde `tdLessonState`: `ok` (Thema + Material), `notopic`, `nomat`, `cancelled`. Material = `generatedMaterials` + `attachments` + `cloudLink`.
+- Karten: große Stunde (jetzt mit Restzeit-Ring, sonst als Nächstes; „Stunde starten“ öffnet vorerst `openLessonModal`), danach, Tagesweg,
+  Zu erledigen, Nachbereiten (Stunden der letzten 7 Tage, vorbei, Status noch `planned`), Woche. Wochenende/Ferien/Feierabend: nächster Schultag,
+  Kennzahlen der Woche, Korrekturen (`tdOpenCorrections`: Spalten mit `tasks` und fehlenden Noten). Alle 30 s neu gezeichnet, solange sichtbar.
+- To-dos: eigene `state.todos [{ id, text, done, createdAt, doneAt }]`, automatische (Nachbereiten `nb:`, Korrektur `ex:`, Material/Planung `mat:`,
+  Klassenprofil `cp:`) ausblenden über `state.todoDismissed { key: Datum }`; `nb:` abhaken = Stunde gehalten. Aufräumen nur beim Schreiben.
+- Notiz `#quickNoteModal` (`openQuickNote`, Diktat per Web Speech, wenn vorhanden): hängt `🗒 HH:MM Text` an `lesson.content` der laufenden
+  bzw. letzten Stunde oder wird ein To-do. Name für die Begrüßung nur lokal (`TD_UI_KEY` = `notenmanager_ui_v1`).
+- Tests stellen die Uhr mit `page.clock.setFixedTime` (tests/heute.spec.js).
 
 ## Wichtige Funktionen (app.js bis main.js)
 

@@ -17,30 +17,96 @@
 </head>
 <body>
 
-<header class="no-print">
-  <div class="brand">
-    <img class="brand-icon brand-logo" src="icons/logo-head.png" alt="Teacher’s Pet Logo" width="32" height="32" />
-    <div>
-      <h1>Teacher’s Pet</h1>
-      <span>E2E-Verschlüsselt &bull; Noten &amp; KI-Unterrichtsplaner</span>
-    </div>
-  </div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/></symbol>
+<symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M15.5 4.8a3.3 3.3 0 0 1 0 6.4M18 14.8c2 .7 3.2 2.4 3.5 5.2"/></symbol>
+<symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l5 5v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v5h5M8.5 13h7M8.5 17h5"/></symbol>
+<symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z" fill="currentColor"/></symbol>
+<symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></symbol>
+<symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+<symbol id="i-next" viewBox="0 0 24 24"><path d="M9.5 5.5L16 12l-6.5 6.5"/></symbol>
+<symbol id="i-board" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M9 20l3-4 3 4"/></symbol>
+<symbol id="i-cal" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M4 10h16M8.5 3v4M15.5 3v4"/></symbol>
+<symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/><path d="M18.5 16l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></symbol>
+<symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18.5h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.5 9.6 4.5 4.5 0 0 0 7 18.5z"/><rect x="9.5" y="12" width="5" height="4" rx="1"/><path d="M10.5 12v-1.2a1.5 1.5 0 0 1 3 0V12"/></symbol>
+<symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.2-7.5 9.5-4.3-1.3-7.5-4.9-7.5-9.5V6z"/><path d="M8.8 12l2.2 2.2 4.2-4.4"/></symbol>
+<symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></symbol>
+<symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l8.5-8.5M16 7l2.5 2.5M14 9l2 2"/></symbol>
+<symbol id="i-school" viewBox="0 0 24 24"><path d="M3 10l9-5 9 5-9 5z"/><path d="M7 12.3V17c1.5 1.4 3.2 2 5 2s3.5-.6 5-2v-4.7M21 10v5"/></symbol>
+<symbol id="i-history" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4.5V8h3.5"/><path d="M12 8v4.3l2.8 1.7"/></symbol>
+<symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></symbol>
+<symbol id="i-disk" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7.5" ry="2.8"/><path d="M4.5 6v12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8V6M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/></symbol>
+<symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c.8-4 3.7-6 7.5-6s6.7 2 7.5 6"/></symbol>
+</defs></svg>
 
-  <div class="main-tabs">
-    <button id="tabBtnGrades" class="main-tab active" onclick="switchMainTab('grades')">📊 Notenrechner</button>
-    <button id="tabBtnPlanner" class="main-tab" onclick="switchMainTab('planner')">📅 Wochen- &amp; KI-Planer</button>
-  </div>
+<nav id="appNav" class="tp-nav no-print" aria-label="Hauptbereiche">
+  <img class="tp-nav-logo" src="icons/logo-head.png" alt="Teacher’s Pet" width="52" height="52" />
+  <button id="navToday" class="tp-nav-btn active" data-nav="today" onclick="switchMainTab('today')" aria-current="page"><span class="tp-nav-ic"><svg class="tp-ic"><use href="#i-home"/></svg></span><span class="tp-nav-l">Heute</span></button>
+  <button id="tabBtnGrades" class="tp-nav-btn" data-nav="grades" onclick="switchMainTab('grades')"><span class="tp-nav-ic"><svg class="tp-ic"><use href="#i-users"/></svg></span><span class="tp-nav-l">Kurse</span></button>
+  <button id="tabBtnPlanner" class="tp-nav-btn" data-nav="planner" onclick="switchMainTab('planner')"><span class="tp-nav-ic"><svg class="tp-ic"><use href="#i-file"/></svg></span><span class="tp-nav-l">Material</span></button>
+  <button id="navMore" class="tp-nav-btn" data-nav="more" onclick="switchMainTab('more')"><span class="tp-nav-ic"><svg class="tp-ic"><use href="#i-grid"/></svg></span><span class="tp-nav-l">Mehr</span></button>
+  <button class="tp-nav-note" onclick="openQuickNote()" aria-label="Notiz"><svg class="tp-ic"><use href="#i-mic"/></svg></button>
+</nav>
 
-  <div class="header-actions">
+<header class="tp-top no-print">
+  <div class="tp-top-title">
+    <div id="topKicker" class="tp-top-kicker"></div>
+    <h1 id="topTitle"></h1>
+  </div>
+  <div class="tp-top-actions">
     <div id="syncStatusPill" class="save-status" onclick="manualSyncNow()" title="Klicken für sofortigen Cloud-Abgleich">
       <span class="status-dot"></span>
       <span id="syncStatusText">Lokal bereit</span>
     </div>
     <button id="privacyToggleBtn" class="btn btn-sm" onclick="togglePrivacyMode()" title="Namen anonymisieren">👁️ Blickschutz: Aus</button>
-    <button class="btn btn-sm" onclick="openPrivacyInfo()" title="Was bleibt lokal, was geht an die KI?">🛡️ Datenschutz</button>
-    <button class="btn btn-primary btn-sm" onclick="openSyncModal()">🔐 Cloud &amp; Schlüssel</button>
+    <button class="tp-btn tp-btn-plain tp-top-create" onclick="openAiAssistantModal()" title="Arbeitsblatt, Test, Tafelbild … mit KI erstellen"><svg class="tp-ic"><use href="#i-plus"/></svg><span>Erstellen</span></button>
+    <button class="tp-btn tp-btn-fox tp-top-note" onclick="openQuickNote()" title="Schnelle Notiz zur Stunde (auch per Diktat)"><svg class="tp-ic"><use href="#i-mic"/></svg><span>Notiz</span></button>
   </div>
 </header>
+
+<!-- ==================== HEUTE ==================== -->
+<main id="todayView" class="tp-page no-print">
+  <div id="tdGrid" class="tp-bento"></div>
+</main>
+
+<!-- ==================== MEHR ==================== -->
+<main id="moreView" class="tp-page no-print" style="display:none;">
+  <section class="tp-more-group">
+    <h2 class="tp-h">Unterricht</h2>
+    <div class="tp-tiles">
+      <button class="tp-tile" onclick="openTimetableModal()"><span class="tp-tile-ic"><svg class="tp-ic"><use href="#i-cal"/></svg></span><span><b>Stundenplan</b><small>Feste Wochenvorlage deiner Kurse</small></span></button>
+      <button class="tp-tile" onclick="openPeriodTimesModal()"><span class="tp-tile-ic"><svg class="tp-ic"><use href="#i-clock"/></svg></span><span><b>Stundenzeiten</b><small>Wann beginnt welche Stunde</small></span></button>
+      <button class="tp-tile" onclick="openSchoolCalendarModal()"><span class="tp-tile-ic"><svg class="tp-ic"><use href="#i-cal"/></svg></span><span><b>Schuljahr &amp; Ferien</b><small>Halbjahre, Ferien, Feiertage, freie Tage</small></span></button>
+      <button class="tp-tile" onclick="openSchoolModal()"><span class="tp-tile-ic"><svg class="tp-ic"><use href="#i-school"/></svg></span><span><b>Schule &amp; Fachschaft</b><small>Schullogo, gemeinsame Vorlagen</small></span></button>
+    </div>
+  </section>
+  <section class="tp-more-group">
+    <h2 class="tp-h">KI</h2>
+    <div class="tp-tiles">
+      <button class="tp-tile" onclick="openAiSettingsModal()"><span class="tp-tile-ic"><svg class="tp-ic"><use href="#i-key"/></svg></span><span><b>KI-Einstellungen</b><small>Schlüssel und Modell (Claude, Gemini)</small></span></button>
+      <button class="tp-tile" onclick="openDraftsModal()"><span class="tp-tile-ic"><svg class="tp-ic"><use href="#i-history"/></svg></span><span><b>Zuletzt erstellt<span class="draft-count"></span></b><small>Ungespeichertes KI-Material, alle Geräte</small></span></button>
+    </div>
+  </section>
+  <section class="tp-more-group">
+    <h2 class="tp-h">Daten &amp; Sicherheit</h2>
+    <div class="tp-tiles">
+      <button class="tp-tile" onclick="openSyncModal()"><span class="tp-tile-ic"><svg class="tp-ic"><use href="#i-cloud"/></svg></span><span><b>Cloud &amp; Schlüssel</b><small>Verschlüsselter Abgleich, Sicherungen</small></span></button>
+      <button class="tp-tile" onclick="togglePrivacyMode()"><span class="tp-tile-ic"><svg class="tp-ic"><use href="#i-eye"/></svg></span><span><b>Blickschutz</b><small id="morePrivacyState">Aus</small></span></button>
+      <button class="tp-tile" onclick="openPrivacyInfo()"><span class="tp-tile-ic"><svg class="tp-ic"><use href="#i-shield"/></svg></span><span><b>Datenschutz</b><small>Was bleibt lokal, was geht an die KI</small></span></button>
+      <button class="tp-tile" onclick="exportJSONBackup()"><span class="tp-tile-ic"><svg class="tp-ic"><use href="#i-download"/></svg></span><span><b>Backup herunterladen</b><small>Alles als Datei sichern</small></span></button>
+      <button class="tp-tile" onclick="openStorageModal()"><span class="tp-tile-ic"><svg class="tp-ic"><use href="#i-disk"/></svg></span><span><b>Speicherplatz</b><small>Was belegt Platz im Browser</small></span></button>
+    </div>
+  </section>
+  <section class="tp-more-group">
+    <h2 class="tp-h">Du</h2>
+    <label class="tp-tile tp-tile-form"><span class="tp-tile-ic"><svg class="tp-ic"><use href="#i-user"/></svg></span><span><b>Name für die Begrüßung</b><small>Bleibt nur auf diesem Gerät</small></span>
+      <input id="moreName" type="text" class="form-control" placeholder="z. B. Stan" maxlength="40" oninput="saveMoreName(this.value)" /></label>
+  </section>
+</main>
 
 <div id="storageWarningBanner" class="storage-warning-banner no-print" role="alert" style="display:none;">
   <span id="storageWarningText">Nicht gespeichert!</span>
@@ -51,7 +117,7 @@
 </div>
 
 <!-- ==================== ANSICHT 1: NOTENRECHNER ==================== -->
-<div id="gradesView" class="container">
+<div id="gradesView" class="container" style="display:none;">
   <div class="card flex-between">
     <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
       <select id="courseSelect" class="course-select" onchange="switchCourse(this.value)"></select>
@@ -133,6 +199,35 @@
   </div>
   <div id="plannerStoffBar" class="cu-stoff-bar" style="display:none;"></div>
   <div class="week-grid" id="weekGrid"></div>
+</div>
+
+<!-- ==================== MODALS HEUTE ==================== -->
+<div class="modal-backdrop" id="quickNoteModal">
+  <div class="modal tp-modal-note">
+    <div class="modal-header"><h2>🗒 Schnelle Notiz</h2><button class="icon-btn" onclick="closeQuickNote()">✕</button></div>
+    <div class="form-group"><label for="qnTarget">Zu</label><select id="qnTarget" class="form-control"></select></div>
+    <div class="form-group tp-qn-box">
+      <textarea id="qnText" class="form-control" rows="4" placeholder="Was ist passiert? z. B. „HA fehlte bei drei Kindern“, „Gruppenarbeit lief gut“"></textarea>
+      <button id="qnMicBtn" class="tp-btn tp-btn-fox tp-btn-square" type="button" onclick="quickNoteDictate()" aria-label="Diktieren" title="Diktieren"><svg class="tp-ic"><use href="#i-mic"/></svg></button>
+    </div>
+    <p id="qnMicHint" class="hint"></p>
+    <p class="hint">Die Notiz kommt mit Uhrzeit in den Verlauf der Stunde.</p>
+    <div class="modal-footer"><button class="btn" onclick="closeQuickNote()">Abbrechen</button><button class="btn btn-primary" onclick="saveQuickNote()">Speichern</button></div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="periodTimesModal">
+  <div class="modal">
+    <div class="modal-header"><h2>🕗 Stundenzeiten</h2><button class="icon-btn" onclick="closeModal('periodTimesModal')">✕</button></div>
+    <p class="hint">Damit „Heute“ weiß, welche Stunde gerade läuft. Im Stundenplan reicht dann „2. Std.“ oder „3./4. Std.“.</p>
+    <div id="periodTimesList" class="tp-pt-list"></div>
+    <div style="display:flex; gap:7px; flex-wrap:wrap; margin-top:8px;">
+      <button class="btn btn-sm" onclick="periodTimesAddRow()">+ Stunde</button>
+      <button class="btn btn-sm" onclick="periodTimesRemoveRow()">− letzte</button>
+      <button class="btn btn-sm" onclick="resetPeriodTimes()">Standard</button>
+    </div>
+    <div class="modal-footer"><button class="btn" onclick="closeModal('periodTimesModal')">Abbrechen</button><button class="btn btn-primary" onclick="savePeriodTimes()">Speichern</button></div>
+  </div>
 </div>
 
 <!-- ==================== MODALS NOTENRECHNER ==================== -->
@@ -309,6 +404,7 @@
       <div class="form-group"><button class="btn btn-primary" onclick="addTimetableSlot()">+</button></div>
     </div>
     <div id="timetableList"></div>
+    <p class="hint" style="margin-top:8px;">Uhrzeiten der Stunden: <a href="#" onclick="event.preventDefault(); openPeriodTimesModal();">🕗 Stundenzeiten</a></p>
     <div class="modal-footer"><button class="btn btn-primary" onclick="closeModal('timetableModal')">Fertig</button></div>
   </div>
 </div>
@@ -1020,6 +1116,7 @@ grant select, insert, update, delete on table public.notenmanager_data to authen
 <script src="school.js"></script>
 <script src="examrules.js"></script>
 <script src="review.js"></script>
+<script src="today.js"></script>
 <script src="app.js"></script>
 <script src="grades.js"></script>
 <script src="planner.js"></script>

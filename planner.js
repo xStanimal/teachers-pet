@@ -179,6 +179,16 @@ function removeTimetableSlot(id) {
   renderTimetableList();
 }
 
+/* Leere Stunde mit allen Feldern (Stundenplan-Vorlage, neue Stunde, Heute-Seite) */
+function blankLesson(fields = {}) {
+  return {
+    id: uid('les'), courseId: '', date: toISODate(new Date()), slot: '', topic: '', status: 'planned',
+    tags: '', bookInfo: '', cloudLink: '', content: '', handover: '', reflection: '',
+    checklist: [], attachments: [], generatedMaterials: [], participationMode: 'symbols', participation: {},
+    ...fields
+  };
+}
+
 function applyTimetableToWeek() {
   if (state.timetable.length === 0) {
     openTimetableModal();
@@ -193,25 +203,7 @@ function applyTimetableToWeek() {
     if (free) { skipped.push(free.name); return; }
     const exists = state.lessons.some(l => l.date === targetDate && l.courseId === tt.courseId && (l.slot || '') === (tt.slot || ''));
     if (!exists) {
-      state.lessons.push({
-        id: uid('les'),
-        courseId: tt.courseId,
-        date: targetDate,
-        slot: tt.slot || '',
-        topic: '',
-        status: 'planned',
-        tags: '',
-        bookInfo: '',
-        cloudLink: '',
-        content: '',
-        handover: '',
-        reflection: '',
-        checklist: [],
-        attachments: [],
-        generatedMaterials: [],
-        participationMode: 'symbols',
-        participation: {}
-      });
+      state.lessons.push(blankLesson({ courseId: tt.courseId, date: targetDate, slot: tt.slot || '' }));
       added++;
     }
   });
@@ -272,25 +264,10 @@ function openLessonModal(lessonId, defaultDate = null) {
     document.getElementById('deleteLessonBtn').style.display = 'inline-flex';
     document.getElementById('shiftLessonBtn').style.display = 'inline-flex';
   } else {
-    editingLessonDraft = {
-      id: uid('les'),
+    editingLessonDraft = blankLesson({
       courseId: getActiveCourse()?.id || state.courses[0]?.id,
-      date: defaultDate || toISODate(new Date()),
-      slot: '',
-      topic: '',
-      status: 'planned',
-      tags: '',
-      bookInfo: '',
-      cloudLink: '',
-      content: '',
-      handover: '',
-      reflection: '',
-      checklist: [],
-      attachments: [],
-      generatedMaterials: [],
-      participationMode: 'symbols',
-      participation: {}
-    };
+      date: defaultDate || toISODate(new Date())
+    });
     document.getElementById('lessonModalTitle').textContent = 'Neue Unterrichtsstunde anlegen';
     document.getElementById('deleteLessonBtn').style.display = 'none';
     document.getElementById('shiftLessonBtn').style.display = 'none';
