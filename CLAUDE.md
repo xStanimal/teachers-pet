@@ -35,6 +35,11 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - `review.js` – Rückblick pro Klasse bzw. pro Schüler (Stunden, Themen, Leistungsnachweise, Notenverlauf, Druck). Wird vor `app.js` geladen.
 - `today.js` – Navigation (`switchMainTab` → `tdApplyView`), Heute-Seite, Stundenzeiten, To-dos, schnelle Notiz, Mehr. Wird vor `app.js` geladen.
 - `cockpit.js` – Stunden-Cockpit (Ansicht `lesson`): Plan/Material, Anwesenheit, mündliche Mitarbeit, Notizen, Folgestunde. Wird nach `today.js` geladen.
+- `schedule.js` – Stundenplan als eigener Bereich (Ansicht `plan`, Nav „Plan“): Raster Stunden × Tage, Kurs per Antippen (`schPick`/`schChoose`
+  → `schSetCell`, gleicher Kurs hintereinander = Doppelstunde „3./4. Std.“, trennen über `state.scheduleSettings.splits`), Zeiten & Pausen
+  (`state.scheduleSettings { start, duration, gap, count, sat, merge, breaks[{ id, after, minutes }] }` → `schComputePeriods` → `state.periodTimes`),
+  Zeit direkt in der Zeitspalte (`schSetTime`). `schLessonMinutes(key)` = Länge der Stunde; ganze Stunde planen nutzt sie (`lpDefaultMinutes`).
+  `openTimetableModal` führt jetzt hierher. Wird nach `cockpit.js` geladen.
 - `courses.js` – Bereich Kurse: Kursübersicht (Kacheln), Kursseite (Kopf, Chips, Kennzahlen, Klassenliste, Mitarbeit je Stunde), Seitenblatt.
   Wird nach `cockpit.js` geladen.
 - `figures.js` – Grafik-Kern im Arbeitsblatt (Diagramm, Klima, Zeitstrahl, Schaubild,
@@ -65,7 +70,7 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 
 ## Navigation und Heute (today.js)
 
-- Hauptbereiche `today | grades | planner | more` über `switchMainTab(tab)` (app.js) → `tdApplyView` (Sichtbarkeit, `data-nav`-Knöpfe,
+- Hauptbereiche `today | plan | grades | planner | more` über `switchMainTab(tab)` (app.js) → `tdApplyView` (Sichtbarkeit, `data-nav`-Knöpfe,
   Kopfzeile `#topKicker`/`#topTitle`, `body[data-view]`). Kurse = Übersicht/Kursseite (courses.js), Material = Bibliothek (library.js) mit Umschalter zur bisherigen Woche (`#mtWeek`).
   Ab 761 px Seitenleiste `.tp-nav` links (body `padding-left`), darunter Leiste unten mit Notiz-Knopf (`.tp-nav-note`). IDs `tabBtnGrades`/`tabBtnPlanner` bleiben.
 - Design: Klassen `tp-*`, Farben `--cream-*`, `--ink-*`, `--fox-*`, `--mint-*` (oben in style.css), Überschriften/Knöpfe/Zahlen Fredoka, Text Nunito

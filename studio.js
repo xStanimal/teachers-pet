@@ -225,7 +225,9 @@ function crUpdateMoreSummary() {
   const th = document.getElementById('aiThinkingSelect');
   const thName = th && th.selectedOptions[0] ? th.selectedOptions[0].textContent : '';
   const n = document.querySelectorAll('.ai-ctx-cb:checked').length;
-  el.textContent = `· ${dur ? dur + ' Min.' : 'Dauer automatisch'}${thName && !th.disabled ? ' · Denktiefe ' + thName.toLowerCase() : ''} · ${n} ${n === 1 ? 'Stunde' : 'Stunden'} im Gedächtnis`;
+  const type = document.getElementById('aiPresetType')?.value || '';
+  const planMin = !dur && type === 'full_lesson' && typeof schCurrentLessonMinutes === 'function' ? schCurrentLessonMinutes() : 0;
+  el.textContent = `· ${dur ? dur + ' Min.' : planMin ? planMin + ' Min. laut Stundenplan' : 'Dauer automatisch'}${thName && !th.disabled ? ' · Denktiefe ' + thName.toLowerCase() : ''} · ${n} ${n === 1 ? 'Stunde' : 'Stunden'} im Gedächtnis`;
 }
 document.addEventListener('change', (e) => { if (e.target && e.target.closest && e.target.closest('#crMore')) crUpdateMoreSummary(); });
 document.addEventListener('input', (e) => { if (e.target && e.target.id === 'aiDurationInput') crUpdateMoreSummary(); });

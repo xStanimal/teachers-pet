@@ -49,6 +49,7 @@
 <nav id="appNav" class="tp-nav no-print" aria-label="Hauptbereiche">
   <img class="tp-nav-logo" src="icons/logo-head.png" alt="Teacher’s Pet" width="52" height="52" />
   <button id="navToday" class="tp-nav-btn active" data-nav="today" onclick="switchMainTab('today')" aria-current="page"><span class="tp-nav-ic"><svg class="tp-ic"><use href="#i-home"/></svg></span><span class="tp-nav-l">Heute</span></button>
+  <button id="navPlan" class="tp-nav-btn" data-nav="plan" onclick="switchMainTab('plan')"><span class="tp-nav-ic"><svg class="tp-ic"><use href="#i-cal"/></svg></span><span class="tp-nav-l">Plan</span></button>
   <button id="tabBtnGrades" class="tp-nav-btn" data-nav="grades" onclick="csOpenHome()"><span class="tp-nav-ic"><svg class="tp-ic"><use href="#i-users"/></svg></span><span class="tp-nav-l">Kurse</span></button>
   <button id="tabBtnPlanner" class="tp-nav-btn" data-nav="planner" onclick="switchMainTab('planner')"><span class="tp-nav-ic"><svg class="tp-ic"><use href="#i-file"/></svg></span><span class="tp-nav-l">Material</span></button>
   <button id="navMore" class="tp-nav-btn" data-nav="more" onclick="switchMainTab('more')"><span class="tp-nav-ic"><svg class="tp-ic"><use href="#i-grid"/></svg></span><span class="tp-nav-l">Mehr</span></button>
@@ -81,11 +82,14 @@
 <main id="cockpitView" class="tp-page ck-page no-print" style="display:none;"></main>
 
 <!-- ==================== MEHR ==================== -->
+<!-- Stundenplan (schedule.js) -->
+<main id="planView" class="tp-page sch-page no-print" style="display:none;"></main>
+
 <main id="moreView" class="tp-page no-print" style="display:none;">
   <section class="tp-more-group">
     <h2 class="tp-h">Unterricht</h2>
     <div class="tp-tiles">
-      <button class="tp-tile" onclick="openTimetableModal()"><span class="tp-tile-ic"><svg class="tp-ic"><use href="#i-cal"/></svg></span><span><b>Stundenplan</b><small>Feste Wochenvorlage deiner Kurse</small></span></button>
+      <button class="tp-tile" onclick="openTimetableModal()"><span class="tp-tile-ic"><svg class="tp-ic"><use href="#i-cal"/></svg></span><span><b>Stundenplan</b><small>Wochenplan, Zeiten, Pausen, Stundendauer</small></span></button>
       <button class="tp-tile" onclick="openPeriodTimesModal()"><span class="tp-tile-ic"><svg class="tp-ic"><use href="#i-clock"/></svg></span><span><b>Stundenzeiten</b><small>Wann beginnt welche Stunde</small></span></button>
       <button class="tp-tile" onclick="openSchoolCalendarModal()"><span class="tp-tile-ic"><svg class="tp-ic"><use href="#i-cal"/></svg></span><span><b>Schuljahr &amp; Ferien</b><small>Halbjahre, Ferien, Feiertage, freie Tage</small></span></button>
       <button class="tp-tile" onclick="openSchoolModal()"><span class="tp-tile-ic"><svg class="tp-ic"><use href="#i-school"/></svg></span><span><b>Schule &amp; Fachschaft</b><small>Schullogo, gemeinsame Vorlagen</small></span></button>
@@ -1200,6 +1204,7 @@ grant select, insert, update, delete on table public.notenmanager_data to authen
 <script src="review.js"></script>
 <script src="today.js"></script>
 <script src="cockpit.js"></script>
+<script src="schedule.js"></script>
 <script src="courses.js"></script>
 <script src="app.js"></script>
 <script src="grades.js"></script>
