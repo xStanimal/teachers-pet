@@ -117,9 +117,16 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   (`CR_KINDS`, `crPick(type)` setzt `#aiPresetType`), Schritt 2 Kurs/Stunde/Thema/Wunsch (`#crLessonSelect`, auch virtuelle `tt:`-Stunden, angelegt
   erst beim Erstellen über `edOnNewSession`), „Mehr Optionen“ (`#crMore`: Dauer, Denktiefe, Kontext, Prompt kopieren). Letzte Wahl je Kurs lokal
   unter `notenmanager_create_v1` (`crRemember`/`crApplyRemembered`). `openAiAssistantModal` ruft `crOnOpen`, alte IDs und Funktionen bleiben.
+- Zur Stunde in Schritt 2 (`#crLessonBox`, `crRenderLessonBox`): Hinweis der Stunde davor (`handover`), Buch & Seiten (`lesson.bookInfo`, `crSetBookInfo`),
+  Anhänge (`lesson.attachments`, `crAttachFiles` → `materialFileToAttachment` in planner.js: PDF/Word/Text, Fotos liest die KI aus, gespeichert nur Text).
+  Eine Stunde der Vorlage (`tt:`) wird erst beim Eintragen angelegt (`crEnsureLesson`). Beim Erstellen bekommt eine Stunde ohne Thema das Thema (`crTopicToLesson`).
 - Editor-Kopf: Zurück (`edClose`), Titel/Speicherstand (`edSyncChrome`), Schalter Beispiele (`edSetExamples`, alle Aufgaben aller Fassungen) und
   Lösungen (`setSolutionsVisible`), Drucken, Word, ⋯ (`#edMore`: Speichern, Aussehen, die alten Werkzeugleisten, Neu). `edSyncSwitches` setzt
   einen Schalter nicht zurück, während er gerade umgelegt wird. Aussehen schlicht = `ws-plain` (`notenmanager_ws_plain`).
+- Drucken-Menü `#edPrintMenu` (`edTogglePrint`, studio.js): Blätter (dieses / alle Fassungen bzw. Gruppen), Schüler- und/oder Lösungsblatt,
+  beim Verlaufsplan Plan/Tafelbild/Material; Drucken bzw. „Als PDF speichern“ (Hinweis, dann Druckfenster) als ein Auftrag über `edBuildPrintBundle`
+  → `printBundle()`, Word mit derselben Auswahl (`edPrintWord`, Lösungsblatt mit „– Lösung“ im Titel). Vor dem Druck `edAutoSaveToLesson`, unten der
+  Speicherstand (`edSaveText`) bzw. „An Stunde speichern“. `printCurrentAiView` bleibt für alte Aufrufe.
 - Werkzeuge an der angetippten Aufgabe: `#edTaskBar` (unten, sichtbar per `:has(:focus-within)`), `edCurBlock` aus `focusin`.
 - Autospeichern: gehört das Material zu einer Stunde (`edSaveTarget`/`activeAiLessonId`), speichert `draftSaveInner` über `edAutoSaveToLesson`
   direkt an der Stunde (gleicher Eintrag über `wsSavedTo` bzw. `savedTo`, keine Doppelten), sonst bleibt es ein Entwurf.

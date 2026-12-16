@@ -320,50 +320,49 @@ function addLessonCheckItem() {
   renderLessonChecklist();
 }
 
+/* Datei (PDF, Word, Foto, Text) → Anhang { id, name, kind, text } für lesson.attachments; null, wenn kein Text drin ist.
+   Fotos liest die KI aus, gespeichert wird nur der Text. Gemeinsam für Stunden-Dialog und Erstellen (studio.js). */
+async function materialFileToAttachment(file) {
+  const name = file.name || 'Foto';
+  const lower = name.toLowerCase();
+  showToast(`Lese „${name}“ aus...`);
+  let extractedText = '';
+  let kind = 'Dokument';
+  if (lower.endsWith('.pdf')) {
+    kind = 'PDF-Arbeitsblatt';
+    extractedText = await extractTextFromPDF(file);
+  } else if (lower.endsWith('.docx')) {
+    kind = 'Word-Dokument';
+    extractedText = await extractTextFromDocx(file);
+  } else if ((file.type || '').startsWith('image/') || /\.(jpe?g|png|webp|heic|heif)$/.test(lower)) {
+    kind = 'Buchseite (Foto)';
+    extractedText = await extractTextFromImageViaGemini(file);
+  } else {
+    kind = 'Textdatei';
+    extractedText = await file.text();
+  }
+  const cleaned = (extractedText || '').replace(/\s+\n/g, '\n').trim();
+  if (!cleaned) {
+    showToast(`Konnte keinen Text in „${name}“ erkennen.`);
+    return null;
+  }
+  return { id: uid('att'), name, kind, text: cleaned.slice(0, 12000) };
+}
+
 async function handleMaterialUpload(event) {
   const files = Array.from(event.target.files || []);
   if (files.length === 0) return;
 
   for (const file of files) {
-    const name = file.name;
-    const lower = name.toLowerCase();
-    showToast(`Lese „${name}“ aus...`);
-
     try {
-      let extractedText = '';
-      let kind = 'Dokument';
-
-      if (lower.endsWith('.pdf')) {
-        kind = 'PDF-Arbeitsblatt';
-        extractedText = await extractTextFromPDF(file);
-      } else if (lower.endsWith('.docx')) {
-        kind = 'Word-Dokument';
-        extractedText = await extractTextFromDocx(file);
-      } else if (file.type.startsWith('image/')) {
-        kind = 'Buchseite (Foto)';
-        extractedText = await extractTextFromImageViaGemini(file);
-      } else {
-        kind = 'Textdatei';
-        extractedText = await file.text();
-      }
-
-      const cleaned = (extractedText || '').replace(/\s+\n/g, '\n').trim();
-      if (!cleaned) {
-        showToast(`Konnte keinen Text in „${name}“ erkennen.`);
-        continue;
-      }
-
+      const att = await materialFileToAttachment(file);
+      if (!att) continue;
       if (!editingLessonDraft.attachments) editingLessonDraft.attachments = [];
-      editingLessonDraft.attachments.push({
-        id: uid('att'),
-        name,
-        kind,
-        text: cleaned.slice(0, 12000)
-      });
+      editingLessonDraft.attachments.push(att);
       renderLessonAttachments();
-      showToast(`„${name}“ gespeichert (${Math.max(1, Math.round(cleaned.length / 1024))} KB Text).`);
+      showToast(`„${att.name}“ gespeichert (${Math.max(1, Math.round(att.text.length / 1024))} KB Text).`);
     } catch (err) {
-      alert(`Fehler beim Auslesen von ${name}: ` + (err.message || err));
+      alert(`Fehler beim Auslesen von ${file.name}: ` + (err.message || err));
     }
   }
   event.target.value = '';
