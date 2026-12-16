@@ -38,6 +38,9 @@ test('alle Hauptbereiche zeichnen sich ohne Fehler', async ({ context, page }) =
   await expect(page.locator('#todayView')).toBeVisible();
   await page.click('#tabBtnGrades');
   await expect(page.locator('#tabBtnGrades')).toHaveClass(/active/);
+  await page.locator('.cs-tile', { hasText: 'Englisch' }).click();
+  await expect(page.locator('.cs-class')).toContainText('Quirinus Z.');
+  await page.getByRole('button', { name: /Volle Notentabelle/ }).click();
   await expect(page.getByText('Zebrowski, Quirinus').first()).toBeVisible();
   await page.click('#tabBtnPlanner');
   await expect(page.locator('#tabBtnPlanner')).toHaveClass(/active/);

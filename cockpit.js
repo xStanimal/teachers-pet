@@ -592,8 +592,7 @@ function ckOpenDetails() {
 }
 function ckOpenCourse() {
   const les = ckLesson(); if (!les) return;
-  state.activeCourseId = les.courseId;
-  switchMainTab('grades');
+  csOpenCourse(les.courseId);
 }
 function ckEnd() {
   const les = ckLesson(); if (!les) return;

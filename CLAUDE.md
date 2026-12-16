@@ -35,6 +35,8 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - `review.js` – Rückblick pro Klasse bzw. pro Schüler (Stunden, Themen, Leistungsnachweise, Notenverlauf, Druck). Wird vor `app.js` geladen.
 - `today.js` – Navigation (`switchMainTab` → `tdApplyView`), Heute-Seite, Stundenzeiten, To-dos, schnelle Notiz, Mehr. Wird vor `app.js` geladen.
 - `cockpit.js` – Stunden-Cockpit (Ansicht `lesson`): Plan/Material, Anwesenheit, mündliche Mitarbeit, Notizen, Folgestunde. Wird nach `today.js` geladen.
+- `courses.js` – Bereich Kurse: Kursübersicht (Kacheln), Kursseite (Kopf, Chips, Kennzahlen, Klassenliste, Mitarbeit je Stunde), Seitenblatt.
+  Wird nach `cockpit.js` geladen.
 - `figures.js` – Grafik-Kern im Arbeitsblatt (Diagramm, Klima, Zeitstrahl, Schaubild,
   Koordinatensystem, Zahlenstrahl, Verbinden), Bearbeiten-Dialog. Wird vor `app.js` geladen.
 - `figures-subjects.js` – Fachgrafiken: Karte, Strukturformel, Schaltplan, Skizzenbibliothek
@@ -62,7 +64,7 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 ## Navigation und Heute (today.js)
 
 - Hauptbereiche `today | grades | planner | more` über `switchMainTab(tab)` (app.js) → `tdApplyView` (Sichtbarkeit, `data-nav`-Knöpfe,
-  Kopfzeile `#topKicker`/`#topTitle`, `body[data-view]`). Kurse = bisheriger Notenrechner, Material = bisheriger Wochen-&KI-Planer (Umbau folgt).
+  Kopfzeile `#topKicker`/`#topTitle`, `body[data-view]`). Kurse = Übersicht/Kursseite (courses.js), Material = bisheriger Wochen-&KI-Planer (Umbau folgt).
   Ab 761 px Seitenleiste `.tp-nav` links (body `padding-left`), darunter Leiste unten mit Notiz-Knopf (`.tp-nav-note`). IDs `tabBtnGrades`/`tabBtnPlanner` bleiben.
 - Design: Klassen `tp-*`, Farben `--cream-*`, `--ink-*`, `--fox-*`, `--mint-*` (oben in style.css), Überschriften/Knöpfe/Zahlen Fredoka, Text Nunito
   (nur App-Oberfläche; Blätter behalten Arial über `.a4-sheet`). Petrol = primär, Fuchs-Orange (`--fox-600`) nur für Erstellen/Notiz/Fehlt-Hinweise,
@@ -98,6 +100,20 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - Folgestunde: `ckNextLesson` (angelegt oder aus der Vorlage), Vorschlag `ckSuggestTopic` (Prüfung/Test bzw. nächstes noch nicht behandeltes Thema
   der Einheit aus Stoffverteilung + Inhaltsverzeichnis, sonst „… – Fortsetzung“), Übergabe = `lesson.handover`. „Folgestunde planen“ legt die
   Stunde an, setzt das Thema und öffnet den KI-Assistenten.
+
+## Kurse (courses.js)
+
+- `#gradesView` enthält `#csRoot` (Übersicht bzw. Kursseite), `#csTableView` (volle Notentabelle = bisheriger Notenrechner, alle alten IDs)
+  und das Seitenblatt `#csSheet`. Modus `csMode` = `home | course | table` (nur im Speicher); Navigation `csOpenHome`, `csOpenCourse(id)`
+  (setzt `state.activeCourseId`), `csOpenTable`, gezeichnet von `renderCourses` (aus `switchMainTab('grades')` und `renderAll`). Nav-Knopf Kurse = Übersicht.
+- Kursseite: Kopf mit nächster Stunde (`csNextEntry`, auch virtuelle Stunden der Vorlage) und Chips Stunden (Seitenblatt) · Stoff (`openCurriculumModal`) ·
+  Material (Wochenplaner mit Kursfilter) · Klassenarbeiten (Seitenblatt: Korrektur je Spalte mit `tasks`, neue KA) · Rückblick. Kennzahlen Kursschnitt,
+  offene Noten (`csOpenGrades`: Spalten bis heute ohne Wert, ohne `auto`), Fehlquote (Fehlstunden / Kinder × gehaltene Stunden).
+- Klassenliste: Schnitt mündlich (`olOralCategory`) / schriftlich (`csWrittenCategory`) / gesamt, Fehlstunden aus `lesson.absent`, Punkte Förderhinweis
+  (lila, nur lokal) und neue Notiz (`participation[].note` der letzten 14 Tage); sortierbar (`csSort`). Tipp aufs Kind = `csOpenKid` (Seitenblatt, Handy von unten).
+- Mitarbeit aus den Stunden: `csOralLessons` (gehaltene Stunden mit Bewertung/Notiz/Anwesenheit) als Tabelle aller einzelnen Stunden, ausklappbar auf der
+  Kursseite (`csOralOpen`) und in der Notentabelle an der Spalte `ass_mdl_…` (`csOralColsOpen`, Hook in `renderGrades`). Stunden ohne `partToGrades` grau.
+- Alles wird lokal gerechnet; nichts davon geht an die KI.
 
 ## Wichtige Funktionen (app.js bis main.js)
 
