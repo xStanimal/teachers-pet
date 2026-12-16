@@ -643,7 +643,7 @@
       <div class="ed-actions">
         <label class="ed-switch" id="edExSwitchWrap" title="Vorgelöste Beispiele im ganzen Material. Einzelne Aufgaben: Aufgabe antippen, „− Beispiel“."><input type="checkbox" id="edExSwitch" onchange="edSetExamples(this.checked)" /><span class="ed-sw"></span><span class="ed-sw-l">Beispiele</span></label>
         <label class="ed-switch" title="Lösungsblatt: Lösungen stehen in den Antwortfeldern. Gilt für alle Fassungen, Druck und Word."><input type="checkbox" id="edSolSwitch" onchange="setSolutionsVisible(this.checked)" /><span class="ed-sw"></span><span class="ed-sw-l">Lösungen</span></label>
-        <button class="tp-btn tp-btn-petrol tp-btn-small" onclick="printCurrentAiView()" title="Als A4 drucken oder als PDF speichern"><svg class="tp-ic"><use href="#i-print"/></svg><span>Drucken</span></button>
+        <button id="edPrintBtn" class="tp-btn tp-btn-petrol tp-btn-small" onclick="edTogglePrint()" aria-expanded="false" aria-haspopup="true" title="Drucken, als PDF speichern oder alles zusammen exportieren"><svg class="tp-ic"><use href="#i-print"/></svg><span>Drucken</span></button>
         <button class="tp-btn tp-btn-plain tp-btn-small" onclick="exportWorksheetDoc()" title="Word-Datei im Drucklayout"><span class="ed-w">W</span><span>Word</span></button>
         <button id="edMoreBtn" class="tp-btn tp-btn-plain tp-btn-small tp-btn-square" onclick="edToggleMore()" aria-label="Weitere Funktionen" aria-expanded="false">⋯</button>
       </div>
@@ -657,6 +657,8 @@
       <button class="ed-tab-add ed-add-wv" onclick="differentiateCurrentSheet()" title="Weitere Fassung desselben Blatts (leichter, schwerer, einfache Sprache) mit gleichen Aufgabennummern">+ Fassung</button>
       <button class="ed-tab-add ed-add-qt" onclick="createQuickTestVariant('B')" title="Gleiche Aufgaben mit anderen Wörtern, Zahlen oder anderer Reihenfolge gegen Abschreiben">+ Gruppe B</button>
     </div>
+
+    <div id="edPrintMenu" class="ed-more ed-print-menu no-print" hidden role="dialog" aria-label="Drucken und Speichern"></div>
 
     <div id="edMore" class="ed-more no-print" hidden>
       <div class="ed-more-sec">

@@ -120,6 +120,10 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - Editor-Kopf: Zurück (`edClose`), Titel/Speicherstand (`edSyncChrome`), Schalter Beispiele (`edSetExamples`, alle Aufgaben aller Fassungen) und
   Lösungen (`setSolutionsVisible`), Drucken, Word, ⋯ (`#edMore`: Speichern, Aussehen, die alten Werkzeugleisten, Neu). `edSyncSwitches` setzt
   einen Schalter nicht zurück, während er gerade umgelegt wird. Aussehen schlicht = `ws-plain` (`notenmanager_ws_plain`).
+- Drucken-Menü `#edPrintMenu` (`edTogglePrint`, studio.js): Blätter (dieses / alle Fassungen bzw. Gruppen), Schüler- und/oder Lösungsblatt,
+  beim Verlaufsplan Plan/Tafelbild/Material; Drucken bzw. „Als PDF speichern“ (Hinweis, dann Druckfenster) als ein Auftrag über `edBuildPrintBundle`
+  → `printBundle()`, Word mit derselben Auswahl (`edPrintWord`, Lösungsblatt mit „– Lösung“ im Titel). Vor dem Druck `edAutoSaveToLesson`, unten der
+  Speicherstand (`edSaveText`) bzw. „An Stunde speichern“. `printCurrentAiView` bleibt für alte Aufrufe.
 - Werkzeuge an der angetippten Aufgabe: `#edTaskBar` (unten, sichtbar per `:has(:focus-within)`), `edCurBlock` aus `focusin`.
 - Autospeichern: gehört das Material zu einer Stunde (`edSaveTarget`/`activeAiLessonId`), speichert `draftSaveInner` über `edAutoSaveToLesson`
   direkt an der Stunde (gleicher Eintrag über `wsSavedTo` bzw. `savedTo`, keine Doppelten), sonst bleibt es ein Entwurf.

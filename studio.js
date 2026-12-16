@@ -364,6 +364,8 @@ function edToggleMore(force) {
   box.hidden = !open;
   if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
   if (open) {
+    const pm = document.getElementById('edPrintMenu');
+    if (pm && !pm.hidden) edTogglePrint(false);
     edSyncChrome();
     const tools = box.querySelector('.ed-more-tools');
     if (tools) tools.style.display = Array.from(tools.querySelectorAll('.editor-toolbar')).some(t => getComputedStyle(t).display !== 'none') ? '' : 'none';
@@ -504,3 +506,217 @@ function edToggleAiStatus() {
   }
   edApplyLook();
 })();
+
+/* ---------- Drucken-Menü: Auswahl, gemeinsamer Druck/Word, PDF und Speichern ----------
+   „Drucken“ öffnet ein kleines Menü statt sofort zu drucken. Bei Arbeitsblättern, Kurztests und Klassenarbeiten wählt
+   die Lehrkraft das Blatt (dieses / alle Fassungen bzw. Gruppen) und Schülerblatt und/oder Lösungsblatt. Alles geht als
+   ein Druckauftrag (Druckpaket #lpBundle) bzw. eine Word-Datei. Darunter steht, ob das Material an der Stunde gespeichert ist. */
+const edPrintSel = { scope: 'one', stu: true, sol: false, plan: true, board: false, mats: true };
+
+/* Welche Art von Material ist offen: 'plan' (Verlaufsplan), 'mat' (Merkkarten/Tafelbild), 'sheet' (alles andere) */
+function edPrintKind() {
+  if (activeLessonPlan) return 'plan';
+  if (typeof matDetectMode === 'function' && matDetectMode()) return 'mat';
+  return 'sheet';
+}
+
+/* Alle Blätter des offenen Materials: Fassungen bzw. Gruppen, sonst nur das sichtbare */
+function edPrintSheets() {
+  const ws = document.getElementById('printArea');
+  if (activeQuickTest && activeQuickTest.variants.length) {
+    storeCurrentQuickTestVariant();
+    return { many: activeQuickTest.variants.length > 1, word: 'Gruppen', current: activeQuickTest.current,
+      list: activeQuickTest.variants.map(v => ({ key: v.key, label: v.label, html: v.html, v })) };
+  }
+  if (typeof wvActive === 'function' && wvActive()) {
+    wvStoreCurrent();
+    return { many: true, word: 'Fassungen', current: wsVersions.current,
+      list: wsVersions.versions.map(v => ({ key: v.key, label: v.label, html: v.html })) };
+  }
+  return { many: false, word: '', current: 'O', list: [{ key: 'O', label: 'Blatt', html: ws.innerHTML }] };
+}
+
+function edTogglePrint(force) {
+  const box = document.getElementById('edPrintMenu');
+  const btn = document.getElementById('edPrintBtn');
+  if (!box) return;
+  const open = typeof force === 'boolean' ? force : box.hidden;
+  if (open) {
+    edToggleMore(false);
+    // Vorauswahl wie im Editor: Lösungen an = Lösungsblatt, sonst Schülerblatt
+    edPrintSel.stu = !showSolutions;
+    edPrintSel.sol = !!showSolutions;
+    edPrintSel.scope = 'one';
+    if (activeLessonPlan) {
+      edPrintSel.plan = activePlanView === 'plan';
+      edPrintSel.mats = activePlanView !== 'plan';
+      edPrintSel.board = false;
+      edPrintSel.sol = !!activeLessonPlan.bundleSolutions && activePlanView !== 'plan';
+    }
+    edRenderPrintMenu();
+  }
+  box.hidden = !open;
+  if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+document.addEventListener('click', (e) => {
+  const box = document.getElementById('edPrintMenu');
+  if (!box || box.hidden) return;
+  if (!e.target.isConnected) return;   // Knopf im Menü, das sich gerade neu gezeichnet hat
+  if (e.target.closest('#edPrintMenu, #edPrintBtn')) return;
+  edTogglePrint(false);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  const box = document.getElementById('edPrintMenu');
+  if (box && !box.hidden) { edTogglePrint(false); e.stopPropagation(); }
+}, true);
+
+function edPrintSet(key, value) {
+  edPrintSel[key] = value;
+  edRenderPrintMenu();
+}
+
+function edPrintCount() {
+  const kind = edPrintKind();
+  if (kind === 'mat') return 1;
+  if (kind === 'plan') {
+    const mats = activeLessonPlan.materials.filter(m => m.html).length;
+    return (edPrintSel.plan ? 1 : 0) + (edPrintSel.board ? 1 : 0) + (edPrintSel.mats ? mats * (edPrintSel.sol ? 2 : 1) : 0);
+  }
+  const s = edPrintSheets();
+  const n = edPrintSel.scope === 'all' ? s.list.length : 1;
+  return n * ((edPrintSel.stu ? 1 : 0) + (edPrintSel.sol ? 1 : 0));
+}
+
+function edRenderPrintMenu() {
+  const box = document.getElementById('edPrintMenu');
+  if (!box) return;
+  const kind = edPrintKind();
+  const chk = (key, label, title = '') =>
+    `<label class="ed-pm-chk"${title ? ` title="${escapeHtml(title)}"` : ''}><input type="checkbox" ${edPrintSel[key] ? 'checked' : ''} onchange="edPrintSet('${key}', this.checked)"><span>${label}</span></label>`;
+  let what = '';
+  if (kind === 'sheet') {
+    const s = edPrintSheets();
+    const cur = s.list.find(x => x.key === s.current) || s.list[0];
+    if (s.many) {
+      what += `<div class="tp-lbl">Welche Blätter?</div><div class="ed-pm-seg" role="radiogroup">
+        <button type="button" role="radio" aria-checked="${edPrintSel.scope === 'one'}" class="${edPrintSel.scope === 'one' ? 'on' : ''}" onclick="edPrintSet('scope','one')">Nur ${escapeHtml(cur.label)}</button>
+        <button type="button" role="radio" aria-checked="${edPrintSel.scope === 'all'}" class="${edPrintSel.scope === 'all' ? 'on' : ''}" onclick="edPrintSet('scope','all')">Alle ${s.list.length} ${s.word}</button></div>`;
+    }
+    what += `<div class="tp-lbl">Was soll aufs Papier?</div><div class="ed-pm-row">${chk('stu', 'Schülerblatt')}${chk('sol', 'Lösungsblatt', 'Lösungen in roter Handschrift in den Antwortfeldern')}</div>`;
+  } else if (kind === 'plan') {
+    const n = activeLessonPlan.materials.filter(m => m.html).length;
+    what += `<div class="tp-lbl">Was soll aufs Papier?</div><div class="ed-pm-row">${chk('plan', 'Verlaufsplan')}${activeLessonPlan.board ? chk('board', 'Tafelbild (Folie)') : ''}${n ? chk('mats', `Material (${n})`) : ''}${n ? chk('sol', 'mit Lösungsblättern') : ''}</div>`;
+  } else {
+    what += `<div class="tp-meta">${matDetectMode() === 'cards' ? 'Merkkarten werden mit Schnittlinien gedruckt.' : 'Das Tafelbild wird quer als Folie gedruckt.'}</div>`;
+  }
+  const n = edPrintCount();
+  const together = n > 1;
+  const st = edSaveText();
+  box.innerHTML = `
+    <div class="ed-pm-head"><b>Drucken &amp; Speichern</b><button type="button" class="ed-pm-x" onclick="edTogglePrint(false)" aria-label="Schließen">✕</button></div>
+    ${what}
+    <div class="ed-pm-sum">${n ? (together ? `${n} Blätter zusammen in einem Auftrag` : '1 Blatt') : 'Bitte mindestens ein Blatt wählen.'}</div>
+    <div class="ed-pm-actions">
+      <button type="button" class="tp-btn tp-btn-petrol" ${n ? '' : 'disabled'} onclick="edPrintRun('print')"><svg class="tp-ic"><use href="#i-print"/></svg><span>Drucken</span></button>
+      <button type="button" class="tp-btn tp-btn-white" ${n ? '' : 'disabled'} onclick="edPrintRun('pdf')" title="Öffnet das Druckfenster. Dort als Ziel „Als PDF speichern“ wählen."><span class="ed-pdf">PDF</span><span>Als PDF speichern</span></button>
+      <button type="button" class="tp-btn tp-btn-white" ${n ? '' : 'disabled'} onclick="edPrintRun('word')"><span class="ed-w">W</span><span>Word</span></button>
+    </div>
+    <div class="ed-pm-save ${st.saved ? 'ok' : ''}">
+      <span>${st.saved ? '✓ ' : ''}${escapeHtml(st.long)}</span>
+      ${st.saved ? '' : `<button type="button" class="tp-btn tp-btn-plain tp-btn-small" onclick="edPrintSave()">💾 An Stunde speichern</button>`}
+    </div>`;
+}
+
+function edPrintSave() {
+  saveWorksheetToLesson();
+  edSyncChrome();
+  edRenderPrintMenu();
+}
+
+/* Blattkopien für Druck bzw. Word in der gewählten Reihenfolge: je Blatt erst Schüler-, dann Lösungsblatt */
+function edPrintPicks() {
+  const s = edPrintSheets();
+  const list = edPrintSel.scope === 'all' ? s.list : [s.list.find(x => x.key === s.current) || s.list[0]];
+  const out = [];
+  list.forEach(x => {
+    if (edPrintSel.stu) out.push({ ...x, sol: false });
+    if (edPrintSel.sol) out.push({ ...x, sol: true });
+  });
+  return out;
+}
+
+function edPrintRun(how) {
+  const kind = edPrintKind();
+  if (!edPrintCount()) return;
+  edTogglePrint(false);
+  if (how === 'word') return edPrintWord(kind);
+  if (how === 'pdf') showToast('Im Druckfenster als Ziel „Als PDF speichern“ wählen.');
+  // Speichern nicht vergessen: gehört das Material zu einer Stunde, vorher dort sichern
+  try { edAutoSaveToLesson(); } catch (e) { /* Druck geht trotzdem */ }
+  const go = () => {
+    if (kind === 'mat') { matPrintCurrent(); return; }
+    if (kind === 'plan') {
+      const keep = activeLessonPlan.bundleSolutions;
+      activeLessonPlan.bundleSolutions = !!edPrintSel.sol;
+      buildLessonPlanBundle({ plan: edPrintSel.plan, board: edPrintSel.board, materials: edPrintSel.mats });
+      activeLessonPlan.bundleSolutions = keep;
+      printBundle();
+      return;
+    }
+    if (edPrintSel.stu && typeof examPrintOk === 'function' && isExamSheet() && !examPrintOkFor(false)) return;
+    edBuildPrintBundle();
+    printBundle();
+  };
+  // PDF-Hinweis kurz stehen lassen, bevor das Druckfenster alles anhält
+  if (how === 'pdf') setTimeout(go, 350); else go();
+}
+
+/* Prüfliste der Klassenarbeit auch dann fragen, wenn das Lösungsblatt gerade an ist */
+function examPrintOkFor(solutionsOn) {
+  const keep = showSolutions;
+  showSolutions = solutionsOn;
+  try { return examPrintOk(); } finally { showSolutions = keep; }
+}
+
+function edBuildPrintBundle() {
+  const ws = document.getElementById('printArea');
+  const bundle = document.getElementById('lpBundle');
+  bundle.innerHTML = '';
+  edPrintPicks().forEach(p => {
+    const cls = ws.className.replace(/\bhide-solutions\b/g, ' ') + (p.sol ? '' : ' hide-solutions');
+    const sheet = lpSheetCopy(p.html, cls.replace(/\s+/g, ' ').trim(), ws.getAttribute('style'));
+    if (p.v && typeof qtApplyVariantClasses === 'function') qtApplyVariantClasses(sheet, p.v);
+    if (p.sol) sheet.querySelector('.ws-h-title')?.insertAdjacentText('beforeend', ' – Lösung');
+    bundle.appendChild(sheet);
+    rerenderAllFigures(sheet);
+  });
+  return bundle;
+}
+
+async function edPrintWord(kind) {
+  if (kind !== 'sheet') return exportWorksheetDoc();
+  if (wdBusy) return;
+  const ws = document.getElementById('printArea');
+  const title = (document.getElementById('wsHeaderTitle')?.textContent || '').trim() || 'Arbeitsblatt';
+  const picks = edPrintPicks();
+  wdBusy = true;
+  showToast('Word-Datei wird erstellt …');
+  try {
+    const copies = picks.map(p => {
+      const el = wdSheetCopy(p.html, { className: ws.className, style: ws.getAttribute('style'), solutions: p.sol, points: showPoints, selfCheck: showSelfCheck });
+      if (p.v && typeof qtApplyVariantClasses === 'function') qtApplyVariantClasses(el, p.v);
+      if (p.sol) el.querySelector('.ws-h-title')?.insertAdjacentText('beforeend', ' – Lösung');
+      return el;
+    });
+    const blob = await wdBuildDocx(copies, { title });
+    wdDownload(blob, picks.length > 1 && picks.some(p => p.sol) && picks.some(p => !p.sol) ? title + ' mit Lösung' : title);
+    showToast(picks.length > 1 ? `Word-Datei mit ${picks.length} Blättern erstellt.` : 'Word-Datei (.docx) erstellt.');
+  } catch (err) {
+    console.warn('docx-Export', err);
+    showToast('Die .docx-Datei ließ sich nicht erstellen. Du bekommst das einfache Word-Format.');
+    exportWorksheetDocLegacy();
+  } finally {
+    wdBusy = false;
+  }
+}
