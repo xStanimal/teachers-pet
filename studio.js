@@ -193,6 +193,7 @@ function crFillLessons(selectedId) {
     + (opts.length ? `<optgroup label="Demnächst">${opts.map(o => `<option value="${escapeHtml(o.key)}">${escapeHtml(label(o))}</option>`).join('')}</optgroup>` : '')
     + (past.length ? `<optgroup label="Zurückliegend">${past.map(l => `<option value="${l.id}">${escapeHtml(label(l))}</option>`).join('')}</optgroup>` : '');
   sel.value = selectedId && [...sel.options].some(o => o.value === selectedId) ? selectedId : '';
+  crRenderLessonBox();
 }
 
 function crCourseChanged() {
@@ -216,6 +217,7 @@ function crLessonChanged() {
   if (topic && (!topic.value.trim() || topic.value === prevTopic)) topic.value = les && les.topic ? les.topic : '';
   renderAiContextLessons();
   crUpdateMoreSummary();
+  crRenderLessonBox();
 }
 
 function crUpdateMoreSummary() {
@@ -241,6 +243,7 @@ function edOnNewSession(opts = {}) {
       crPendingLessonKey = '';
       if (id) activeAiLessonId = id;
     }
+    crTopicToLesson();
     crRemember();
   }
   edSetMode('edit');
@@ -718,5 +721,139 @@ async function edPrintWord(kind) {
     exportWorksheetDocLegacy();
   } finally {
     wdBusy = false;
+  }
+}
+
+/* ---------- Stunde beim Erstellen: Buchseiten, Anhänge, Übergabe ----------
+   Schritt 2 zeigt zur gewählten Stunde, was die KI von ihr weiß, und lässt es dort ergänzen: Lehrwerk/Seiten (lesson.bookInfo),
+   Anhänge (lesson.attachments, Foto/PDF/Word → Text über materialFileToAttachment) und den Hinweis der Stunde davor (handover).
+   Alles wird an der Stunde gespeichert (virtuelle Stunden der Vorlage werden dafür angelegt) und geht wie bisher über die
+   Stunden-Auswahl im Gedächtnis in den Prompt. */
+function crLesson() {
+  return activeAiLessonId ? state.lessons.find(l => l.id === activeAiLessonId) || null : null;
+}
+
+/* Legt eine Stunde aus der Vorlage an, sobald etwas an ihr gespeichert werden soll */
+function crEnsureLesson() {
+  if (!activeAiLessonId && crPendingLessonKey) {
+    const id = tdEnsureLesson(crPendingLessonKey);
+    crPendingLessonKey = '';
+    if (id) {
+      activeAiLessonId = id;
+      const sel = document.getElementById('crLessonSelect');
+      const keep = sel ? sel.value : '';
+      crFillLessons(id);
+      if (sel && !sel.value && keep) sel.value = id;
+      renderAiContextLessons();
+    }
+  }
+  return crLesson();
+}
+
+/* Datum und Kurs einer gewählten Stunde, auch einer virtuellen (tt:…) */
+function crLessonMeta() {
+  const les = crLesson();
+  if (les) return { date: les.date, slot: les.slot, courseId: les.courseId, les };
+  const m = /^tt:(.+):(\d{4}-\d{2}-\d{2})$/.exec(crPendingLessonKey || '');
+  const tt = m && state.timetable.find(t => t.id === m[1]);
+  return tt ? { date: m[2], slot: tt.slot || '', courseId: tt.courseId, les: null } : null;
+}
+
+/* Hinweis der Stunde davor („Bis wohin seid ihr gekommen?“ im Cockpit) */
+function crPrevHandover(meta) {
+  return state.lessons.filter(l => l.courseId === meta.courseId && l.handover && l.date < meta.date && (!meta.les || l.id !== meta.les.id))
+    .sort((a, b) => b.date.localeCompare(a.date))[0] || null;
+}
+
+function crRenderLessonBox() {
+  const box = document.getElementById('crLessonBox');
+  if (!box) return;
+  const meta = crLessonMeta();
+  if (!meta) {
+    box.innerHTML = `<div class="cr-les-empty">📎 Buchseiten oder Dateien anhängen: oben eine Stunde wählen. Dann bleibt alles an der Stunde gespeichert.</div>`;
+    return;
+  }
+  const les = meta.les;
+  const d = parseISODate(meta.date);
+  const when = `${TD_DAY_SHORT[d.getDay()]} ${formatGermanDate(meta.date).slice(0, 6)}${meta.slot ? ' · ' + meta.slot : ''}`;
+  const prev = crPrevHandover(meta);
+  const atts = (les && les.attachments) || [];
+  box.innerHTML = `
+    <div class="cr-les-head"><b>Zur Stunde</b><span class="tp-meta">${escapeHtml(when)}</span><span class="tp-meta cr-les-note">wird an der Stunde gespeichert</span></div>
+    ${prev ? `<div class="cr-les-prev">💡 Letzte Stunde (${escapeHtml(formatGermanDate(prev.date).slice(0, 6))}): ${escapeHtml(prev.handover)}</div>` : ''}
+    <div class="cr-les-grid">
+      <div class="form-group">
+        <label for="crBookInfo">Buch &amp; Seiten</label>
+        <input type="text" id="crBookInfo" class="form-control" maxlength="200" value="${escapeHtml((les && les.bookInfo) || '')}"
+          placeholder="z. B. Green Line 3, S. 42–43, Ex. 4" onchange="crSetBookInfo(this.value)" onkeydown="if(event.key==='Enter')this.blur()" />
+      </div>
+      <div class="form-group">
+        <label>Anhänge <span class="tp-meta">(die KI liest sie mit)</span></label>
+        <div class="cr-les-atts">
+          ${atts.map(a => `<span class="cr-att" title="${escapeHtml(a.kind || '')}">📎 ${escapeHtml(a.name)}<button type="button" onclick="crRemoveAttachment('${a.id}')" aria-label="${escapeHtml(a.name)} entfernen">✕</button></span>`).join('')}
+          <label class="tp-btn tp-btn-white tp-btn-small cr-file">📷 Buchseite<input type="file" accept="image/*" capture="environment" onchange="crAttachFiles(this)" /></label>
+          <label class="tp-btn tp-btn-white tp-btn-small cr-file">📎 Datei<input type="file" accept=".pdf,.docx,.txt,image/*" multiple onchange="crAttachFiles(this)" /></label>
+          <span id="crAttBusy" class="tp-meta" hidden>⏳ wird ausgelesen …</span>
+        </div>
+      </div>
+    </div>`;
+}
+
+function crSetBookInfo(v) {
+  const text = String(v || '').trim();
+  const les = text ? crEnsureLesson() : crLesson();
+  if (!les || (les.bookInfo || '') === text) return;
+  les.bookInfo = text;
+  commitChange();
+  renderAiContextLessons();
+  flashSaved();
+}
+
+async function crAttachFiles(input) {
+  const files = Array.from(input.files || []);
+  input.value = '';
+  if (!files.length) return;
+  const les = crEnsureLesson();
+  if (!les) return showToast('Bitte zuerst eine Stunde wählen.');
+  const busy = document.getElementById('crAttBusy');
+  if (busy) busy.hidden = false;
+  let added = 0;
+  for (const file of files) {
+    try {
+      const att = await materialFileToAttachment(file);
+      if (!att) continue;
+      if (!les.attachments) les.attachments = [];
+      les.attachments.push(att);
+      added++;
+    } catch (err) {
+      showToast(`„${file.name}“ ließ sich nicht auslesen: ${err.message || err}`);
+    }
+  }
+  if (added) {
+    commitChange();
+    showToast(added === 1 ? 'Angehängt und an der Stunde gespeichert.' : `${added} Dateien angehängt und an der Stunde gespeichert.`);
+  }
+  renderAiContextLessons();
+  crRenderLessonBox();
+}
+
+function crRemoveAttachment(id) {
+  const les = crLesson();
+  if (!les || !les.attachments) return;
+  const att = les.attachments.find(a => a.id === id);
+  if (!att || !confirm(`„${att.name}“ von der Stunde entfernen?`)) return;
+  les.attachments = les.attachments.filter(a => a.id !== id);
+  commitChange();
+  renderAiContextLessons();
+  crRenderLessonBox();
+}
+
+/* Beim Erstellen: Thema an die Stunde schreiben, wenn sie noch keines hat */
+function crTopicToLesson() {
+  const les = crLesson();
+  const topic = (document.getElementById('aiTopic')?.value || '').trim();
+  if (les && topic && !String(les.topic || '').trim()) {
+    les.topic = topic;
+    commitChange();
   }
 }
