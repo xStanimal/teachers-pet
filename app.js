@@ -1191,6 +1191,7 @@ function switchMainTab(tab) {
   if (tab === 'planner') { renderPlanner(); if (typeof renderLibrary === 'function') renderLibrary(); }
   else if (tab === 'grades') { renderGrades(); renderCourses(); }
   else if (tab === 'more') renderMoreView();
+  else if (tab === 'plan') renderSchedule();
   else if (tab === 'lesson') renderCockpit();
   else renderToday();
   window.scrollTo(0, 0);
@@ -1225,6 +1226,7 @@ function renderAll() {
   if (typeof renderLibrary === 'function') renderLibrary();   // Material-Bibliothek (library.js)
   renderToday();
   renderMoreView();
+  if (typeof tdView !== 'undefined' && tdView === 'plan') renderSchedule();   // Stundenplan (schedule.js)
   ckRefresh();          // Stunden-Cockpit, falls offen (cockpit.js)
   applySchoolBranding();
   if (typeof renderDraftIndicators === 'function') renderDraftIndicators();   // drafts.js

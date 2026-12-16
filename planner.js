@@ -137,6 +137,12 @@ function cycleLessonStatus(lessonId) {
 }
 
 function openTimetableModal() {
+  // Der Stundenplan hat jetzt einen eigenen Bereich (schedule.js); der alte Dialog bleibt nur als Rückfall
+  if (typeof renderSchedule === 'function') {
+    document.querySelectorAll('.modal-backdrop.open').forEach(m => m.classList.remove('open'));
+    switchMainTab('plan');
+    return;
+  }
   const sel = document.getElementById('ttCourseInput');
   sel.innerHTML = state.courses.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
   renderTimetableList();

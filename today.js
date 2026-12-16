@@ -123,7 +123,7 @@ function tdDayEntries(iso) {
   const dow = parseISODate(iso).getDay();
   const real = state.lessons.filter(l => l.date === iso && tdCourse(l.courseId));
   const entries = real.map(les => ({ key: les.id, les, virtual: false }));
-  if (dow >= 1 && dow <= 5) {
+  if (dow >= 1 && dow <= (typeof schDays === 'function' ? schDays().length : 5)) {
     state.timetable.filter(tt => tt.dayOfWeek === dow && tdCourse(tt.courseId)).forEach(tt => {
       if (real.some(l => l.courseId === tt.courseId && (l.slot || '') === (tt.slot || ''))) return;
       if (scDayInfo(iso, tdCourse(tt.courseId))) return;
@@ -539,7 +539,9 @@ function tdWeekTile(mondayIso, todayIso, title) {
   });
   exams.sort((a, b) => a.iso.localeCompare(b.iso));
   return `<section class="tp-card tp-week" onclick="tdOpenWeek('${mondayIso}')" role="button" tabindex="0" onkeydown="if(event.key==='Enter')tdOpenWeek('${mondayIso}')">
-    <div class="tp-row"><h2 class="tp-h">${escapeHtml(title)}</h2><span class="tp-sp"></span><span class="tp-link">${tdIcon('next')}</span></div>
+    <div class="tp-row"><h2 class="tp-h">${escapeHtml(title)}</h2><span class="tp-sp"></span>
+      <button class="tp-week-plan" onclick="event.stopPropagation(); switchMainTab('plan')" title="Stundenplan ansehen und bearbeiten">${tdIcon('cal')}<span>Stundenplan</span></button>
+      <span class="tp-link">${tdIcon('next')}</span></div>
     <div class="tp-bars">${days.map(d => {
       const dd = parseISODate(d.iso);
       return `<div class="tp-bar-col${d.iso === todayIso ? ' today' : ''}${d.free ? ' free' : ''}" title="${d.free ? escapeHtml(d.free) : `${d.n} Stunden${d.miss ? `, ${d.miss} offen` : ''}`}">
@@ -730,6 +732,7 @@ function saveQuickNote() {
 /* ---------- Navigation ---------- */
 const TD_VIEWS = {
   today: { el: 'todayView', nav: 'navToday', title: '' },
+  plan: { el: 'planView', nav: 'navPlan', title: 'Stundenplan' },
   grades: { el: 'gradesView', nav: 'tabBtnGrades', title: 'Kurse' },
   planner: { el: 'plannerView', nav: 'tabBtnPlanner', title: 'Material' },
   more: { el: 'moreView', nav: 'navMore', title: 'Mehr' },

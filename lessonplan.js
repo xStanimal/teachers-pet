@@ -9,6 +9,11 @@
 const LP_TYPES = ['full_lesson', 'lesson_phase'];
 const LP_MAX_MATERIALS = 4;
 const LP_DEFAULT_MINUTES = { full_lesson: 45, lesson_phase: 20 };
+/* Ganze Stunde: Länge aus dem Stundenplan (Doppelstunde = 90 Min., eigene Stundendauer), sonst 45 */
+function lpDefaultMinutes(type) {
+  if (type === 'full_lesson' && typeof schCurrentLessonMinutes === 'function') return schCurrentLessonMinutes() || LP_DEFAULT_MINUTES.full_lesson;
+  return LP_DEFAULT_MINUTES[type] || 45;
+}
 
 /* Spalten des Verlaufsplans: schlicht (Alltag) bzw. ausführlich wie im Referendariat */
 const LP_COLUMNS = {
@@ -127,7 +132,7 @@ Antworte ausschließlich als JSON-Objekt (ohne Markdown-Rahmen) mit den Feldern 
 
 /* Zusatz für den Kontext: Art der Planung und Länge */
 function lessonPlanContextLines(type, visit, minutes) {
-  const len = minutes || LP_DEFAULT_MINUTES[type] || 45;
+  const len = minutes || lpDefaultMinutes(type);
   let t = `UNTERRICHTSBESUCH: ${visit ? 'ja (ausführlicher Verlaufsplan wie im Referendariat)' : 'nein (schlichter Verlaufsplan für den Alltag)'}\n`;
   t += type === 'lesson_phase'
     ? `EINZELNE STUNDENPHASE: ja, Länge der Phase ca. ${len} Minuten\n`
@@ -183,7 +188,7 @@ function normalizeLessonPlan(parsed, ctx) {
     visit: !!ctx.visit,
     landscape: !!ctx.visit,
     bundleSolutions: true,
-    length: ctx.minutes || LP_DEFAULT_MINUTES[ctx.type] || 45,
+    length: ctx.minutes || lpDefaultMinutes(ctx.type),
     courseId: ctx.course ? ctx.course.id : '',
     title: lpText(parsed.title, 160) || 'Verlaufsplan',
     notes: lpText(parsed.notes, 800),
