@@ -369,6 +369,55 @@ function csToggleOral() { csOralOpen = !csOralOpen; renderCourses(); }
 function csToggleOralCols() { csOralColsOpen = !csOralColsOpen; renderGrades(); }
 function csOralColLessons(course) { return csOralColsOpen ? csOralLessons(course) : []; }
 
+/* Mitarbeit direkt in der Notentabelle: Wert gehört zur Stunde (participation) und zählt in den Schnitt der Spalte
+   „Mitarbeit (aus den Stunden)“, statt als eigene Spalte daneben zu stehen. Symbole wie im Cockpit (++ + o − −−) oder Noten. */
+function gtNormalizeOral(v) {
+  const t = String(v || '').trim().replace(/−/g, '-').replace(/\s+/g, '');
+  return t;
+}
+function gtSetLessonGrade(lesId, stuId, value) {
+  const les = state.lessons.find(l => l.id === lesId);
+  if (!les) return;
+  const v = gtNormalizeOral(value);
+  const course = state.courses.find(c => c.id === les.courseId);
+  if (v && course && symbolToNumericGrade(v, course.scale) === null) {
+    showToast(`„${value}“ ist keine gültige Note. Möglich: ++ + o − −− oder eine Note wie 2+.`);
+    gradeCellChanged();
+    return;
+  }
+  if (!les.participation || typeof les.participation !== 'object') les.participation = {};
+  if (!les.participation[stuId]) les.participation[stuId] = { val: '', note: '' };
+  les.participation[stuId].val = v;
+  les.partToGrades = true;
+  olSyncGrades(les.courseId, [stuId]);
+  commitChange();
+  gradeCellChanged();
+  if (typeof ckRefresh === 'function') ckRefresh();
+}
+/* „+ Datum“: Stunde des Kurses an diesem Tag nehmen (sonst anlegen) und ihre Spalte zum Eintragen öffnen */
+function gtAddOralDate(iso) {
+  if (!iso) return;
+  const course = getActiveCourse();
+  if (!course) return;
+  if (iso > csToday()) return showToast('Mitarbeit lässt sich nur für heute oder vergangene Tage eintragen.');
+  let les = state.lessons.find(l => l.courseId === course.id && l.date === iso && l.status !== 'cancelled');
+  if (!les) {
+    les = blankLesson({ courseId: course.id, date: iso, status: 'done' });
+    state.lessons.push(les);
+  }
+  les.partToGrades = true;
+  if (!course.assessments.some(a => a.id === olAssessmentId(course))) {
+    const cat = olOralCategory(course);
+    if (cat) course.assessments.push({ id: olAssessmentId(course), title: 'Mitarbeit (aus den Stunden)', categoryId: cat.id, weight: 1,
+      date: toISODate(new Date()), mode: 'direct', maxPoints: 0, auto: 'lessons' });
+  }
+  commitChange();
+  csOralColsOpen = true;
+  renderGrades();
+  const first = document.querySelector(`#gradeTableBody .gt-les-input[data-gkey$="|les:${CSS.escape(les.id)}"]`);
+  if (first) { first.focus(); first.scrollIntoView({ block: 'nearest', inline: 'center' }); }
+}
+
 /* ---------- Chips ---------- */
 function csOpenMaterial(courseId, week) {
   if (typeof mtFilter !== 'undefined') { mtFilter.course = courseId || ''; mtMode = week ? 'week' : 'lib'; }

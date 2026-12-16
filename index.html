@@ -34,6 +34,7 @@
 <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/><path d="M18.5 16l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></symbol>
 <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18.5h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.5 9.6 4.5 4.5 0 0 0 7 18.5z"/><rect x="9.5" y="12" width="5" height="4" rx="1"/><path d="M10.5 12v-1.2a1.5 1.5 0 0 1 3 0V12"/></symbol>
 <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.2-7.5 9.5-4.3-1.3-7.5-4.9-7.5-9.5V6z"/><path d="M8.8 12l2.2 2.2 4.2-4.4"/></symbol>
+<symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M4 4l16 16"/><path d="M9.9 5.8A9.7 9.7 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-2.7 3.4M6.4 7.6C3.9 9.3 2.5 12 2.5 12s3.5 6.5 9.5 6.5c1.5 0 2.8-.4 4-1"/><path d="M10 10a2.8 2.8 0 0 0 4 4"/></symbol>
 <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></symbol>
 <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l8.5-8.5M16 7l2.5 2.5M14 9l2 2"/></symbol>
 <symbol id="i-school" viewBox="0 0 24 24"><path d="M3 10l9-5 9 5-9 5z"/><path d="M7 12.3V17c1.5 1.4 3.2 2 5 2s3.5-.6 5-2v-4.7M21 10v5"/></symbol>
@@ -60,11 +61,12 @@
     <h1 id="topTitle"></h1>
   </div>
   <div class="tp-top-actions">
-    <div id="syncStatusPill" class="save-status" onclick="manualSyncNow()" title="Klicken für sofortigen Cloud-Abgleich">
+    <button type="button" id="syncStatusPill" class="save-status" onclick="manualSyncNow()" title="Klicken für sofortigen Cloud-Abgleich">
+      <svg class="tp-ic save-cloud" aria-hidden="true"><use href="#i-cloud"/></svg>
       <span class="status-dot"></span>
       <span id="syncStatusText">Lokal bereit</span>
-    </div>
-    <button id="privacyToggleBtn" class="btn btn-sm" onclick="togglePrivacyMode()" title="Namen anonymisieren">👁️ Blickschutz: Aus</button>
+    </button>
+    <button type="button" id="privacyToggleBtn" class="tp-top-icon" onclick="togglePrivacyMode()" title="Blickschutz aus: Namen werden voll angezeigt" aria-label="Blickschutz" aria-pressed="false"><svg class="tp-ic"><use href="#i-eye"/></svg></button>
     <button class="tp-btn tp-btn-plain tp-top-create" onclick="openAiAssistantModal()" title="Arbeitsblatt, Test, Tafelbild … mit KI erstellen"><svg class="tp-ic"><use href="#i-plus"/></svg><span>Erstellen</span></button>
     <button class="tp-btn tp-btn-fox tp-top-note" onclick="openQuickNote()" title="Schnelle Notiz zur Stunde (auch per Diktat)"><svg class="tp-ic"><use href="#i-mic"/></svg><span>Notiz</span></button>
   </div>
@@ -129,68 +131,59 @@
 <aside id="csSheet" class="cs-sheet no-print" aria-label="Details"></aside>
 
 <!-- Volle Notentabelle (bisheriger Notenrechner, grades.js) -->
-<div id="csTableView" class="container" style="display:none;">
+<div id="csTableView" class="tp-page gt-page" style="display:none;">
   <div class="cs-tablebar no-print">
     <button class="tp-btn tp-btn-plain tp-btn-small" onclick="csBackFromTable()"><svg class="tp-ic ck-flip"><use href="#i-next"/></svg> Zur Kursseite</button>
-    <b id="csTableTitle"></b>
-  </div>
-  <div class="card flex-between">
-    <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
-      <select id="courseSelect" class="course-select" onchange="switchCourse(this.value)"></select>
-      <button class="btn btn-primary btn-sm" onclick="openCourseModal(false)">+ Neuer Kurs</button>
-      <button class="btn btn-sm" onclick="openCourseModal(true, state.activeCourseId)">⚙️ Kurs &amp; Profil</button>
-      <button class="btn btn-sm" onclick="openCurriculumModal(state.activeCourseId)">📚 Lehrplan &amp; Stoff</button>
-      <button class="btn btn-sm" onclick="openReviewModal(state.activeCourseId)" title="Was wurde behandelt, welche Noten gab es: für Elterngespräche und Zeugnisse">📈 Rückblick</button>
-      <button class="btn btn-sm" onclick="openSchoolModal()" title="Schulname, Logo und gemeinsame Vorlagen der Fachschaft">🏫 Schule &amp; Fachschaft</button>
-      <button class="btn btn-sm" onclick="openEpochalCalcModal()">🙋 Epochalnote aus Stunden berechnen</button>
+    <b id="csTableTitle" class="sr-only"></b>
+    <label class="gt-course"><span class="sr-only">Kurs</span><select id="courseSelect" class="course-select" onchange="switchCourse(this.value)"></select></label>
+    <div class="gt-stats" id="courseStats"></div>
+    <span class="tp-sp"></span>
+    <button class="tp-btn tp-btn-petrol tp-btn-small" onclick="openAssessmentModal(null)"><svg class="tp-ic"><use href="#i-plus"/></svg> Spalte</button>
+    <div class="gt-more">
+      <button class="tp-btn tp-btn-white tp-btn-small tp-btn-square" id="gtMoreBtn" onclick="gtToggleMore()" aria-haspopup="true" aria-expanded="false" title="Weitere Aktionen">⋯</button>
+      <div id="gtMoreMenu" class="gt-menu" hidden onclick="if (event.target.closest('button')) gtToggleMore(false)">
+        <button onclick="openAddStudentsModal()">+ Schüler hinzufügen</button>
+        <label class="gt-menu-date">🙋 Mitarbeit für ein Datum eintragen<input type="date" onclick="try { this.showPicker(); } catch (e) {}" onchange="gtToggleMore(false); gtAddOralDate(this.value); this.value = ''" aria-label="Mitarbeit für ein Datum eintragen"></label>
+        <button onclick="openCategoriesModal()">⚖️ Gewichtung der Kategorien</button>
+        <button onclick="openEpochalCalcModal()">🙋 Epochalnote aus Stunden berechnen</button>
+        <button onclick="openSupportOverview()" title="Nachteilsausgleich, LRS, Förderbedarf: bleibt nur auf diesem Gerät">🧩 Förderhinweise</button>
+        <button onclick="exportCourseCSV()">📄 CSV-Export</button>
+        <hr>
+        <button onclick="openCourseModal(true, state.activeCourseId)">⚙️ Kurs &amp; Profil</button>
+        <button onclick="openCurriculumModal(state.activeCourseId)">📚 Lehrplan &amp; Stoff</button>
+        <button onclick="openReviewModal(state.activeCourseId)" title="Was wurde behandelt, welche Noten gab es: für Elterngespräche und Zeugnisse">📈 Rückblick</button>
+        <button onclick="openSchoolModal()" title="Schulname, Logo und gemeinsame Vorlagen der Fachschaft">🏫 Schule &amp; Fachschaft</button>
+        <button onclick="openCourseModal(false)">+ Neuer Kurs</button>
+      </div>
     </div>
-    <div style="display:flex; flex-wrap:wrap; gap:8px;" id="courseStats"></div>
   </div>
 
   <div id="courseProfileBanner" class="cp-banner" style="display:none;"></div>
 
-  <div class="card flex-between" id="subClassBar" style="display:none; padding:9px 14px;">
-    <div style="display:flex; flex-wrap:wrap; align-items:center; gap:6px;" id="subClassPills"></div>
-    <div style="display:flex; align-items:center; gap:6px;">
-      <span style="font-size:12px; color:var(--muted); font-weight:600;">Sortierung:</span>
-      <select id="sortSelect" class="btn btn-sm" onchange="changeSortMode(this.value)">
-        <option value="name">Alphabetisch (A–Z)</option>
-        <option value="subClass">Stammklasse &amp; Name</option>
-      </select>
-    </div>
-  </div>
-
-  <div class="card">
-    <div class="flex-between" style="margin-bottom:9px;">
-      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-        <strong style="font-size:12.5px; text-transform:uppercase; color:var(--muted);">Notenkategorien &amp; Gewichtung</strong>
-        <span id="weightBadge" class="weight-badge weight-ok">Summe: 100 %</span>
+  <section class="tp-card gt-card">
+    <div class="gt-toolbar no-print">
+      <div class="gt-cats">
+        <button class="gt-weight" onclick="openCategoriesModal()" title="Gewichtung der Kategorien ändern"><span id="weightBadge" class="weight-badge weight-ok">Summe: 100 %</span></button>
+        <div class="gt-catlist" id="categoryList"></div>
       </div>
-      <div style="display:flex; gap:7px; flex-wrap:wrap;">
-        <button class="btn btn-sm" onclick="openCategoriesModal()">⚖️ Hauptkategorien</button>
-        <button class="btn btn-primary btn-sm" onclick="openAssessmentModal(null)">+ Note / Vokabeltest</button>
+      <div class="gt-filter" id="subClassBar" style="display:none;">
+        <div class="gt-pills" id="subClassPills"></div>
+        <label class="gt-sort"><span>Sortierung</span>
+          <select id="sortSelect" onchange="changeSortMode(this.value)">
+            <option value="name">A–Z</option>
+            <option value="subClass">Stammklasse &amp; Name</option>
+          </select></label>
       </div>
     </div>
-    <div style="display:flex; flex-wrap:wrap; gap:7px;" id="categoryList"></div>
-  </div>
-
-  <div class="card" style="padding:0; overflow:hidden;">
-    <div class="flex-between" style="padding:10px 14px; background:var(--surface-alt); border-bottom:1px solid var(--border);">
-      <div style="display:flex; gap:7px; flex-wrap:wrap;">
-        <button class="btn btn-sm" onclick="openAddStudentsModal()">+ Schüler hinzufügen</button>
-        <button class="btn btn-sm" onclick="openSupportOverview()" title="Nachteilsausgleich, LRS, Förderbedarf: bleibt nur auf diesem Gerät">🧩 Förderhinweise</button>
-        <button class="btn btn-sm" onclick="exportCourseCSV()">📄 CSV-Export</button>
-      </div>
-      <span class="hint" style="margin:0;">Tipp: Klicke auf ✏️ in einer Spalte, um z. B. Vokabeltests innerhalb von „Mündlich“ geringer zu gewichten.</span>
-    </div>
-    <div class="table-wrapper" id="gradeTableWrap">
-      <table>
+    <div class="table-wrapper gt-wrap" id="gradeTableWrap">
+      <table class="gt-table">
         <thead id="gradeTableHead"></thead>
         <tbody id="gradeTableBody"></tbody>
         <tfoot id="gradeTableFoot"></tfoot>
       </table>
     </div>
-  </div>
+    <p class="gt-hint no-print">Tipp: Spaltenkopf antippen zum Bearbeiten (z. B. Gewicht). Mit Pfeiltasten und Enter von Feld zu Feld.</p>
+  </section>
 </div>
 </div>
 

@@ -631,14 +631,31 @@ function wsShowExampleEl(el) {
   delete el.dataset.exHtml;
 }
 
+/* Hat eine Zeile außer dem (ausgeblendeten) Beispiel noch eigene Antwortfelder? */
+function wsLineHasOtherAnswers(line) {
+  return !!line.querySelector('.blank-inline:not(.ws-ex-hidden), .ws-mark:not(.ws-ex-hidden), input, textarea, .writing-lines-wrap, .ws-figure');
+}
+
 function setBlockExample(block, on) {
   const body = block.querySelector('.ws-block-body');
   if (!body) return;
   if (on) {
+    body.querySelectorAll('.ws-ex-line-hidden').forEach(el => el.classList.remove('ws-ex-line-hidden'));
     body.querySelectorAll('.ws-ex-hidden').forEach(wsShowExampleEl);
   } else {
     // nur äußerste Beispiele (ein Beispielsatz kann selbst eine ausgefüllte Lücke enthalten)
-    Array.from(body.querySelectorAll('.ws-ex')).filter(el => !el.parentElement.closest('.ws-ex')).forEach(wsHideExampleEl);
+    const outer = Array.from(body.querySelectorAll('.ws-ex')).filter(el => !el.parentElement.closest('.ws-ex'));
+    outer.forEach(wsHideExampleEl);
+    // Steht das Beispiel allein in seiner Zeile (Satz, Listenpunkt, Tabellenzeile), fällt die ganze Zeile weg statt einer leeren Lücke
+    outer.forEach(el => {
+      if (WS_EX_BLOCK_TAGS.includes(el.tagName) || el.tagName === 'TD' || el.tagName === 'TH') {
+        const row = el.closest('tr');
+        if (row && body.contains(row) && !wsLineHasOtherAnswers(row)) row.classList.add('ws-ex-line-hidden');
+        return;
+      }
+      const line = el.closest('li, tr, p');
+      if (line && body.contains(line) && line !== body && !wsLineHasOtherAnswers(line)) line.classList.add('ws-ex-line-hidden');
+    });
   }
   const mf = wsExampleFigure(block);
   if (mf && (on ? mf.fig.exHidden : mf.fig.spec.example !== false)) {

@@ -117,9 +117,12 @@ function renderGrades() {
   renderCourseProfileBanner(course);
 
   const privBtn = document.getElementById('privacyToggleBtn');
-  privBtn.innerHTML = state.privacyMode ? '🙈<span class="tp-hide-sm"> Blickschutz: An</span>' : '👁️<span class="tp-hide-sm"> Blickschutz: Aus</span>';
+  // Blickschutz: nur ein Symbol (Auge bzw. durchgestrichenes Auge)
+  privBtn.innerHTML = `<svg class="tp-ic"><use href="#${state.privacyMode ? 'i-eye-off' : 'i-eye'}"/></svg>`;
   privBtn.setAttribute('aria-pressed', state.privacyMode ? 'true' : 'false');
-  privBtn.className = state.privacyMode ? 'btn btn-sm btn-active-privacy' : 'btn btn-sm';
+  privBtn.title = state.privacyMode ? 'Blickschutz an: Namen gekürzt (antippen zum Ausschalten)' : 'Blickschutz aus: Namen werden voll angezeigt (antippen für Kürzel)';
+  privBtn.className = 'tp-top-icon' + (state.privacyMode ? ' on' : '');
+  gtToggleMore(false);
 
   const select = document.getElementById('courseSelect');
   select.innerHTML = state.courses.map(c =>
@@ -152,14 +155,15 @@ function renderGrades() {
   document.getElementById('categoryList').innerHTML = course.categories.map(cat => {
     const catAss = course.assessments.filter(a => a.categoryId === cat.id);
     const subSummary = catAss.length
-      ? catAss.map(a => `${escapeHtml(a.title)} (${String(a.weight).replace('.', ',')}x)`).join(', ')
+      ? catAss.map(a => `${a.title} (${String(a.weight).replace('.', ',')}×)`).join(', ')
       : 'noch keine Noten';
     return `
-      <div class="cat-chip">
+      <button class="cat-chip" onclick="openCategoriesModal()" title="${escapeHtml(subSummary)}">
         <span class="cat-dot" style="background:${cat.color};"></span>
-        <span><strong>${escapeHtml(cat.name)}</strong> <span style="color:var(--muted); font-size:12px;">[${subSummary}]</span></span>
+        <span>${escapeHtml(cat.name)}</span>
         <strong>${cat.weight} %</strong>
-      </div>
+        <small>${catAss.length} ${catAss.length === 1 ? 'Spalte' : 'Spalten'}</small>
+      </button>
     `;
   }).join('');
 
@@ -180,14 +184,14 @@ function renderGrades() {
   const courseAvg = allTotals.length ? (allTotals.reduce((a, b) => a + b, 0) / allTotals.length) : null;
 
   let statsHtml = `
-    <div class="stat-pill">Schüler: <strong>${course.students.length}</strong></div>
-    <div class="stat-pill">System: <strong>${course.scale === '1-6' ? 'Noten 1–6' : 'Punkte 0–15'}</strong></div>
-    <div class="stat-pill">Kursschnitt: <strong>${formatGrade(courseAvg, course.scale)}</strong></div>
+    <span class="stat-pill"><strong>${course.students.length}</strong> Schüler·innen</span>
+    <span class="stat-pill">${course.scale === '1-6' ? 'Noten 1–6' : 'Punkte 0–15'}</span>
+    <span class="stat-pill">Ø <strong>${formatGrade(courseAvg, course.scale)}</strong></span>
   `;
   if (state.subClassFilter !== 'ALL') {
     const subTotals = visibleStudents.map(s => computeStudentResults(course, s).total).filter(v => v !== null);
     const subAvg = subTotals.length ? (subTotals.reduce((a, b) => a + b, 0) / subTotals.length) : null;
-    statsHtml += `<div class="stat-pill" style="background:var(--primary-s); border-color:var(--blue-200);">Schnitt ${escapeHtml(state.subClassFilter)}: <strong>${formatGrade(subAvg, course.scale)}</strong></div>`;
+    statsHtml += `<span class="stat-pill stat-pill-sub">Ø ${escapeHtml(state.subClassFilter)} <strong>${formatGrade(subAvg, course.scale)}</strong></span>`;
   }
   document.getElementById('courseStats').innerHTML = statsHtml;
 
@@ -205,29 +209,38 @@ function renderGrades() {
   const oralLes = csOralColLessons(course);
   const isOralAuto = ass => ass.auto === 'lessons';
   const oralHeads = () => oralLes.map(l => `<th class="cs-gt-les${l.partToGrades ? '' : ' cs-om-off'}" title="${escapeHtml((l.topic || 'ohne Thema') + (l.partToGrades ? '' : ' · zählt nicht in die Note'))}">
-      <div style="font-weight:700;">${formatGermanDate(l.date).slice(0, 6)}</div><div class="cs-gt-topic">${escapeHtml(l.topic || '–')}</div></th>`).join('');
-  const oralCells = stu => oralLes.map(l => { const c = csOralCell(l, stu.id); return `<td class="cs-gt-les${l.partToGrades ? '' : ' cs-om-off'}"${c.title ? ` title="${escapeHtml(c.title)}"` : ''}>${c.html}</td>`; }).join('');
+      <button class="gt-lesopen" onclick="openCockpit('${l.id}')" title="Stunde öffnen"><b>${formatGermanDate(l.date).slice(0, 6)}</b><span class="cs-gt-topic">${escapeHtml(l.topic || '–')}</span></button></th>`).join('');
+  const oralCells = stu => oralLes.map(l => {
+    const p = l.participation && l.participation[stu.id];
+    const val = p && p.val ? (CK_SYMBOL_TEXT[p.val] || p.val) : '';
+    const a = l.absent && l.absent[stu.id];
+    const note = p && p.note ? String(p.note).trim() : '';
+    return `<td class="cs-gt-les${l.partToGrades ? '' : ' cs-om-off'}"${note ? ` title="${escapeHtml(note)}"` : ''}>
+      <input type="text" class="grade-input gt-les-input" data-gkey="${stu.id}|les:${l.id}" value="${escapeHtml(val)}" placeholder="·"
+        aria-label="${escapeHtml(formatDisplayName(stu.name))}: Mitarbeit ${formatGermanDate(l.date)}" enterkeyhint="next"
+        onchange="gtSetLessonGrade('${l.id}', '${stu.id}', this.value)" onkeydown="gridKeyNav(event, '.grade-input')" />
+      ${a === 'absent' ? '<small class="cs-abs">fehlt</small>' : a === 'late' ? '<small class="cs-late">spät</small>' : ''}${note ? '<i class="cs-dot cs-dot-note"></i>' : ''}</td>`;
+  }).join('');
 
   document.getElementById('gradeTableHead').innerHTML = `
     <tr>
       <th class="sticky-col">Name ${subClasses.length ? '(Stammklasse)' : ''}</th>
       ${orderedAssessments.map(ass => `
-        <th>
-          <span class="th-cat-badge" style="background:${ass.category.color};">${escapeHtml(ass.category.name)}</span>
-          <div style="font-weight:700;">${escapeHtml(ass.title)}</div>
-          <div style="font-size:11px; color:var(--muted);">${ass.mode === 'points' ? `max. ${ass.maxPoints} Pkt.${ass.gradeKey ? ' · Schlüssel' : ''}` : 'Direkt'}</div>
-          <span class="th-weight-pill">Gew. ${String(ass.weight).replace('.', ',')}x (~${ass.intraPct} %)</span>
-          <div>
-            <button class="icon-btn" title="Bearbeiten" onclick="openAssessmentModal('${ass.id}')">✏️</button>
-            ${Array.isArray(ass.tasks) && ass.tasks.length ? `<button class="icon-btn" title="Korrektur je Aufgabe, Auswertung und Rückmeldebögen" onclick="openExamCorrection('${course.id}', '${ass.id}')">✍️</button>` : ''}
-          </div>
-          ${isOralAuto(ass) ? `<button class="cs-gt-toggle" onclick="csToggleOralCols()" aria-expanded="${csOralColsOpen}">${csOralColsOpen ? '◂ Stunden zu' : 'Alle Stunden ▸'}</button>` : ''}
+        <th class="gt-col">
+          <button class="gt-colhead" onclick="openAssessmentModal('${ass.id}')" title="Spalte bearbeiten (Titel, Gewicht, Punkte)">
+            <span class="gt-colcat"><i style="background:${ass.category.color};"></i>${escapeHtml(ass.category.name)}</span>
+            <span class="gt-coltitle">${escapeHtml(ass.title)}</span>
+            <span class="gt-colmeta">${ass.mode === 'points' ? `${ass.maxPoints} Pkt.${ass.gradeKey ? ' · Schlüssel' : ''}` : 'Note'} · ${String(ass.weight).replace('.', ',')}× (${ass.intraPct} %)</span>
+          </button>
+          ${Array.isArray(ass.tasks) && ass.tasks.length ? `<button class="gt-colbtn" title="Korrektur je Aufgabe, Auswertung und Rückmeldebögen" onclick="openExamCorrection('${course.id}', '${ass.id}')">✍️ Korrektur</button>` : ''}
+          ${isOralAuto(ass) ? `<div class="gt-oral-tools"><button class="cs-gt-toggle" onclick="csToggleOralCols()" aria-expanded="${csOralColsOpen}">${csOralColsOpen ? '◂ Stunden zu' : 'Alle Stunden ▸'}</button>
+            <label class="gt-adddate" title="Mitarbeitsnote für ein Datum eintragen: wird an der Stunde gespeichert und zählt in den Schnitt">+ Datum<input type="date" onclick="try { this.showPicker(); } catch (e) {}" onchange="gtAddOralDate(this.value)" aria-label="Mitarbeit für ein Datum eintragen"></label></div>` : ''}
         </th>${isOralAuto(ass) ? oralHeads() : ''}
       `).join('')}
       ${course.categories.map(cat => `
         <th class="cat-avg-col">
-          <div>Ø ${escapeHtml(cat.name)}</div>
-          <small style="color:var(--muted);">${cat.weight} %</small>
+          <span class="gt-coltitle">Ø ${escapeHtml(cat.name)}</span>
+          <span class="gt-colmeta">${cat.weight} %</span>
         </th>
       `).join('')}
       <th class="total-avg-col">Gesamt</th>
@@ -256,6 +269,14 @@ function renderGrades() {
             const parsed = parseGradeValue(rawVal, course.scale, ass);
             const computedHint = (ass.mode === 'points' && parsed !== null)
               ? `<span class="computed-grade">Note: ${formatGrade(parsed, course.scale)}</span>` : '';
+            if (isOralAuto(ass)) {
+              const r = olStudentAverage(course, stu.id);
+              return `
+              <td class="gt-oral-avg">
+                <button class="gt-oral-val" onclick="csToggleOralCols()" title="${r ? `Schnitt aus ${r.n} ${r.n === 1 ? 'Stunde' : 'Stunden'}. Antippen: alle Stunden zeigen` : 'Noch keine Bewertung. Antippen: alle Stunden zeigen'}">${rawVal ? escapeHtml(rawVal) : '–'}${r ? `<small>${r.n} Std.</small>` : ''}</button>
+              </td>${oralCells(stu)}
+            `;
+            }
             return `
               <td>
                 <input type="text" class="grade-input" data-gkey="${stu.id}|${ass.id}" value="${escapeHtml(rawVal)}" placeholder="${ass.mode === 'points' ? 'Pkt' : '–'}"
@@ -305,6 +326,20 @@ function renderGrades() {
     }
   }
 }
+
+/* Menü ⋯ der Notentabelle */
+function gtToggleMore(open) {
+  const menu = document.getElementById('gtMoreMenu');
+  const btn = document.getElementById('gtMoreBtn');
+  if (!menu || !btn) return;
+  const show = typeof open === 'boolean' ? open : menu.hidden;
+  menu.hidden = !show;
+  btn.setAttribute('aria-expanded', String(show));
+}
+document.addEventListener('click', ev => {
+  const menu = document.getElementById('gtMoreMenu');
+  if (menu && !menu.hidden && !ev.target.closest('.gt-more')) gtToggleMore(false);
+});
 
 /* Nach einer Note neu zeichnen (Schnitte, Sortierung), aber erst, wenn der Cursor schon im nächsten Feld ist */
 let gradeChangeTimer = null;
