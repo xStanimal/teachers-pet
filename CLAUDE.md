@@ -34,6 +34,7 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - `examrules.js` – Klassenarbeitsvorgaben je Jahrgang (Regelwerk in Fachschaftsvorlage/Klassenprofil, Einlesen per Foto/PDF). Wird vor `app.js` geladen.
 - `review.js` – Rückblick pro Klasse bzw. pro Schüler (Stunden, Themen, Leistungsnachweise, Notenverlauf, Druck). Wird vor `app.js` geladen.
 - `today.js` – Navigation (`switchMainTab` → `tdApplyView`), Heute-Seite, Stundenzeiten, To-dos, schnelle Notiz, Mehr. Wird vor `app.js` geladen.
+- `cockpit.js` – Stunden-Cockpit (Ansicht `lesson`): Plan/Material, Anwesenheit, mündliche Mitarbeit, Notizen, Folgestunde. Wird nach `today.js` geladen.
 - `figures.js` – Grafik-Kern im Arbeitsblatt (Diagramm, Klima, Zeitstrahl, Schaubild,
   Koordinatensystem, Zahlenstrahl, Verbinden), Bearbeiten-Dialog. Wird vor `app.js` geladen.
 - `figures-subjects.js` – Fachgrafiken: Karte, Strukturformel, Schaltplan, Skizzenbibliothek
@@ -71,7 +72,7 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   („2. Std.“, „3./4. Std.“, „08:00“) mit `periodTimes()` = `state.periodTimes [{ id, n, from, to }]` oder Standardraster `TD_DEFAULT_PERIODS`
   (Dialog `#periodTimesModal`, in Mehr und in der Stundenplan-Vorlage).
 - Zustand je Stunde `tdLessonState`: `ok` (Thema + Material), `notopic`, `nomat`, `cancelled`. Material = `generatedMaterials` + `attachments` + `cloudLink`.
-- Karten: große Stunde (jetzt mit Restzeit-Ring, sonst als Nächstes; „Stunde starten“ öffnet vorerst `openLessonModal`), danach, Tagesweg,
+- Karten: große Stunde (jetzt mit Restzeit-Ring, sonst als Nächstes; „Stunde starten“ öffnet das Cockpit, `tdOpenLesson` → `openCockpit`), danach, Tagesweg,
   Zu erledigen, Nachbereiten (Stunden der letzten 7 Tage, vorbei, Status noch `planned`), Woche. Wochenende/Ferien/Feierabend: nächster Schultag,
   Kennzahlen der Woche, Korrekturen (`tdOpenCorrections`: Spalten mit `tasks` und fehlenden Noten). Alle 30 s neu gezeichnet, solange sichtbar.
 - To-dos: eigene `state.todos [{ id, text, done, createdAt, doneAt }]`, automatische (Nachbereiten `nb:`, Korrektur `ex:`, Material/Planung `mat:`,
@@ -79,6 +80,24 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - Notiz `#quickNoteModal` (`openQuickNote`, Diktat per Web Speech, wenn vorhanden): hängt `🗒 HH:MM Text` an `lesson.content` der laufenden
   bzw. letzten Stunde oder wird ein To-do. Name für die Begrüßung nur lokal (`TD_UI_KEY` = `notenmanager_ui_v1`).
 - Tests stellen die Uhr mit `page.clock.setFixedTime` (tests/heute.spec.js).
+
+## Stunden-Cockpit (cockpit.js)
+
+- Eigene Ansicht `#cockpitView` (`TD_VIEWS.lesson`, Navigation markiert Heute, Kopfzeile `.tp-top` ausgeblendet). `openCockpit(key)` nimmt
+  Stunden-ID oder virtuellen Schlüssel `tt:…`, `ckLessonId` = offene Stunde, `renderCockpit` zeichnet alles neu, `ckRefresh` (aus `renderAll`
+  und `saveLesson`) nur, wenn gerade kein Feld im Cockpit den Fokus hat. „⋯“ öffnet den alten Stunden-Dialog (`openLessonModal`).
+- Plan-Band: Phasen aus einem gespeicherten Verlaufsplan (`generatedMaterials` mit `kind: 'lessonplan'`, laufende Phase aus der Uhrzeit), sonst
+  Material als Kacheln; „Tafelbild zeigen“ öffnet das Tafelbild im Editor und startet `tbPresent(true)`.
+- Daten an der Stunde: `absent { stuId: 'absent'|'late' }` (fehlt = alle da), `participation` wie bisher, `classLog` (Klassengeschehen,
+  Zeilen „HH:MM Text“), `content` (Zur Stunde, „🗒 HH:MM Text“ wie die schnelle Notiz). Notiz mit erkanntem Vornamen (`ckDetectKid`) bzw.
+  gewähltem Kind geht in `participation[stuId].note`. `classLog` und Kind-Notizen gehen nicht in Prompts.
+- Mündliche Noten: `lesson.partToGrades = true` (gesetzt beim Bewerten im Cockpit oder im Dialog) → `olSyncGrades(courseId, stuIds)`
+  schreibt je Kind den Schnitt aller solcher Stunden (`symbolToNumericGrade`) in die Spalte `ass_mdl_<kursId>` „Mitarbeit (aus den Stunden)“,
+  Kategorie mündlich (`olOralCategory`), `auto: 'lessons'`. Feste id = auf allen Geräten dieselbe Spalte. Ältere Bewertungen ohne
+  `partToGrades` zählen nicht automatisch (könnten schon als Einzelnote übernommen sein).
+- Folgestunde: `ckNextLesson` (angelegt oder aus der Vorlage), Vorschlag `ckSuggestTopic` (Prüfung/Test bzw. nächstes noch nicht behandeltes Thema
+  der Einheit aus Stoffverteilung + Inhaltsverzeichnis, sonst „… – Fortsetzung“), Übergabe = `lesson.handover`. „Folgestunde planen“ legt die
+  Stunde an, setzt das Thema und öffnet den KI-Assistenten.
 
 ## Wichtige Funktionen (app.js bis main.js)
 

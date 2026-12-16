@@ -1191,6 +1191,7 @@ function switchMainTab(tab) {
   if (tab === 'planner') renderPlanner();
   else if (tab === 'grades') renderGrades();
   else if (tab === 'more') renderMoreView();
+  else if (tab === 'lesson') renderCockpit();
   else renderToday();
   window.scrollTo(0, 0);
 }
@@ -1222,6 +1223,7 @@ function renderAll() {
   renderPlanner();
   renderToday();
   renderMoreView();
+  ckRefresh();          // Stunden-Cockpit, falls offen (cockpit.js)
   applySchoolBranding();
   if (typeof renderDraftIndicators === 'function') renderDraftIndicators();   // drafts.js
 }
