@@ -119,7 +119,9 @@ test('Mitarbeit lässt sich zu allen einzelnen Stunden ausklappen (Kursseite und
   await expect(page.locator('#topTitle')).toHaveText('Notentabelle');
   await page.locator('.cs-gt-toggle').click();
   await expect(page.locator('#gradeTableHead th.cs-gt-les')).toHaveCount(3);
-  await expect(page.locator('#gradeTableBody tr', { hasText: 'Zebrowski' }).locator('td.cs-gt-les')).toHaveText(['−', '++', '+']);
+  const zebRow = page.locator('#gradeTableBody tr', { hasText: 'Zebrowski' });
+  await expect(zebRow.locator('td.cs-gt-les input')).toHaveCount(3);
+  expect(await zebRow.locator('td.cs-gt-les input').evaluateAll(els => els.map(e => e.value))).toEqual(['−', '++', '+']);
   await page.locator('.cs-gt-toggle').click();
   await expect(page.locator('#gradeTableHead th.cs-gt-les')).toHaveCount(0);
 

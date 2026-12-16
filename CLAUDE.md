@@ -137,6 +137,10 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   offene Noten (`csOpenGrades`: Spalten bis heute ohne Wert, ohne `auto`), Fehlquote (Fehlstunden / Kinder × gehaltene Stunden).
 - Klassenliste: Schnitt mündlich (`olOralCategory`) / schriftlich (`csWrittenCategory`) / gesamt, Fehlstunden aus `lesson.absent`, Punkte Förderhinweis
   (lila, nur lokal) und neue Notiz (`participation[].note` der letzten 14 Tage); sortierbar (`csSort`). Tipp aufs Kind = `csOpenKid` (Seitenblatt, Handy von unten).
+- Notentabelle (Etappe 5): `#csTableView.gt-page`, Kopfleiste mit Kurswahl als Titel, „+ Spalte“, Menü ⋯ (`gtToggleMore`, `#gtMoreMenu`),
+  Spaltenkopf antippen = bearbeiten. Spalte `ass_mdl_…` ist kein Eingabefeld, sondern Schnitt (`.gt-oral-val`, Tipp klappt Stunden auf). Aufgeklappte
+  Stunden sind Eingabefelder (`gtSetLessonGrade` → `lesson.participation`, `partToGrades`, `olSyncGrades`), Kopf öffnet die Stunde (Cockpit);
+  „+ Datum“ / Menü `gtAddOralDate(iso)` nimmt die Stunde des Tages oder legt sie an.
 - Mitarbeit aus den Stunden: `csOralLessons` (gehaltene Stunden mit Bewertung/Notiz/Anwesenheit) als Tabelle aller einzelnen Stunden, ausklappbar auf der
   Kursseite (`csOralOpen`) und in der Notentabelle an der Spalte `ass_mdl_…` (`csOralColsOpen`, Hook in `renderGrades`). Stunden ohne `partToGrades` grau.
 - Alles wird lokal gerechnet; nichts davon geht an die KI.
@@ -170,6 +174,9 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - Meldungen: `showToast` zeigt reine Speicher-Bestätigungen („… gespeichert.“, `isSaveOnlyMessage`) nur als Häkchen (`flashSaved`: an
   `#syncStatusPill`, bei offenem Dialog `#savedFlash`), alles andere als Text unten Mitte. KI-Meldung `#aiStatusBanner` wird von `edSyncAiStatus`
   (studio.js) zum Chip `#aiStatusChip` verkleinert, ganzer Text auf Antippen; Fehler bleiben offen.
+- Kopfleiste: Cloud-Anzeige `#syncStatusPill` (Wolke + Punkt), Blickschutz `#privacyToggleBtn` nur Symbol (`i-eye`/`i-eye-off`, `.tp-top-icon`).
+- Beispiele aus: steht das Beispiel allein in seiner Zeile (p/li/tr ohne weitere Antwortfelder, `wsLineHasOtherAnswers`), wird die Zeile
+  `ws-ex-line-hidden` statt einer leeren Lücke.
 - Passwortmanager: einziges `type="password"` ist das Cloud-Login; Schlüssel/Master-Key sind `.secret-input` (Text mit `-webkit-text-security`),
   normale Felder bekommen `autocomplete="off"` (`noAutofill`, main.js).
 - Grafik-Achsen: Nachkommastellen immer über `figStepDecimals(step)` (figures.js), nie aus `log10` raten.

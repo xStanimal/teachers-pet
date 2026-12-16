@@ -116,3 +116,59 @@ test('Passwortmanager: nur das Cloud-Login ist ein Passwortfeld, normale Felder 
   const nameField = page.locator('#moreView input[type=text]').first();
   await expect(nameField).toHaveAttribute('autocomplete', 'off');
 });
+
+test('Notentabelle: Mitarbeit für ein Datum wird an der Stunde gespeichert und zählt in den Schnitt', async ({ context, page }) => {
+  await serveApp(context);
+  await seedStorage(context, { [KEYS.state]: sampleState() });
+  await page.clock.setFixedTime(new Date('2026-12-16T13:00:00+01:00'));
+  const errors = await openApp(page);
+  await page.evaluate(() => { switchMainTab('grades'); csOpenTable(); });
+  // Neues Datum ohne Stunde: Stunde wird angelegt, Spalte offen, Cursor im ersten Feld
+  await page.evaluate(() => gtAddOralDate('2026-12-10'));
+  const first = page.locator('.gt-les-input').first();
+  await expect(first).toBeFocused();
+  await page.keyboard.type('++');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('3');
+  await page.keyboard.press('Enter');
+  const res = await page.evaluate(() => {
+    const les = state.lessons.find(l => l.courseId === 'course_t1' && l.date === '2026-12-10');
+    const c = state.courses[0];
+    return { part: les.participation, toGrades: les.partToGrades, mdl: c.students.map(s => s.grades.ass_mdl_course_t1),
+      cols: c.assessments.filter(a => a.categoryId === 'cat_m').length };
+  });
+  expect(res.toGrades).toBe(true);
+  expect(res.cols).toBe(2);                                  // keine zusätzliche Einzelspalte
+  expect(res.mdl.sort()).toEqual(['1,0', '3,0']);
+  // Spalte „Mitarbeit (aus den Stunden)“ ist kein Eingabefeld mehr, sondern zeigt den Schnitt
+  await expect(page.locator('.gt-oral-val').first()).toContainText('1 Std.');
+  // Ungültiges bleibt nicht stehen
+  await page.locator('.gt-les-input').first().fill('xyz');
+  await page.keyboard.press('Tab');
+  await expect(page.locator('#toast')).toContainText('keine gültige Note');
+  // Kopf der Stundenspalte öffnet die Stunde
+  await page.locator('.gt-lesopen').first().click();
+  await expect(page.locator('#cockpitView')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('Beispiele aus: Zeile mit dem Beispiel verschwindet ganz, Lückentext mit weiteren Lücken bleibt', async ({ context, page }) => {
+  await start(context, page);
+  await page.evaluate(() => { openAiAssistantModal(); edSetMode('edit'); });
+  await page.evaluate(() => {
+    document.getElementById('wsBlocksContainer').innerHTML = `
+      <div class="ws-block" id="b1"><div class="ws-block-body">
+        <p>Setze ein.</p>
+        <p id="l1">Yesterday I <span class="blank-inline ws-ex">played</span> (play) football.</p>
+        <p id="l2">She <span class="blank-inline">watched</span> (watch) TV.</p></div></div>
+      <div class="ws-block" id="b2"><div class="ws-block-body">
+        <p id="l3">I <span class="blank-inline ws-ex">went</span> home and she <span class="blank-inline">saw</span> it.</p></div></div>`;
+  });
+  await page.evaluate(() => edSetExamples(false));
+  await expect(page.locator('#l1')).toBeHidden();
+  await expect(page.locator('#l2')).toBeVisible();
+  await expect(page.locator('#l3')).toBeVisible();          // weitere Lücke in derselben Zeile: nur das Beispiel ist leer
+  await page.evaluate(() => edSetExamples(true));
+  await expect(page.locator('#l1')).toBeVisible();
+  await expect(page.locator('#l1')).toContainText('played');
+});
