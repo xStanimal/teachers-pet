@@ -158,6 +158,8 @@ function renderCourses() {
   if (!course && csMode !== 'home') csMode = 'home';
   root.style.display = csMode === 'table' ? 'none' : '';
   table.style.display = csMode === 'table' ? '' : 'none';
+  // Neuzeichnen (z. B. nach dem Sync) lässt Seite und Mitarbeit-Tabelle an ihrer Stelle
+  const restoreScroll = csMode === 'table' ? null : keepScroll(root, ['.cs-om-wrap']);
   if (csMode === 'home') root.innerHTML = csHomeHtml();
   else if (csMode === 'course') root.innerHTML = csCourseHtml(course);
   else {
@@ -171,6 +173,7 @@ function renderCourses() {
   }
   document.body.dataset.cs = csMode;
   if (csSheetFor) csRenderSheet();
+  if (restoreScroll) restoreScroll();
 }
 
 /* ---------- Übersicht ---------- */

@@ -162,3 +162,29 @@ test('Aus dem Cockpit führt „Klassenliste anlegen“ auf die Kursseite', asyn
   await expect(page.locator('.cs-name')).toHaveText('Englisch 7c');
   await expect(page.locator('#tabBtnGrades')).toHaveClass(/active/);
 });
+
+test('Kursseite und Notentabelle bleiben beim Neuzeichnen an ihrer Stelle', async ({ context, page }) => {
+  await page.setViewportSize({ width: 390, height: 600 });
+  const errors = await openKurse(context, page);
+  await page.locator('.cs-tile', { hasText: 'Englisch' }).click();
+  await page.getByRole('button', { name: /Alle Stunden ausklappen/ }).click();
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  const y = await page.evaluate(() => window.scrollY);
+  expect(y).toBeGreaterThan(100);
+  await page.evaluate(() => renderAll());                               // z. B. nach dem Sync
+  expect(await page.evaluate(() => window.scrollY)).toBe(y);
+
+  await page.getByRole('button', { name: /Volle Notentabelle/ }).click();
+  await page.locator('.cs-gt-toggle').click();
+  const inp = page.locator('#gradeTableBody td.cs-gt-les input').nth(2);   // erstes Kind, Stunde 14.12.
+  const key = await inp.getAttribute('data-gkey');
+  await inp.fill('−');
+  await inp.press('Enter');                                             // springt ins Feld darunter, nicht nach oben
+  await page.waitForTimeout(50);
+  const next = await page.evaluate(() => document.activeElement?.dataset.gkey || '');
+  expect(next).toMatch(/\|les:les_3$/);
+  expect(next).not.toBe(key);
+  const [stu] = key.split('|');
+  expect(await page.evaluate(id => state.lessons.find(l => l.id === 'les_3').participation[id].val, stu)).toBe('-');
+  expect(errors).toEqual([]);
+});

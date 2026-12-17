@@ -181,3 +181,37 @@ test('Nachbereiten öffnet das Cockpit; alter Dialog über ⋯ rechnet Mitarbeit
   expect(await page.evaluate(() => state.courses[0].students[2].grades.ass_mdl_course_t1)).toBe('5,0');
   await expect(page.locator('.ck-orow', { hasText: 'Bela A.' }).locator('.ck-sym.on')).toHaveText('−−');
 });
+
+// Fehler von Stan: Nach jedem Tipp sprang die Liste „Mündlich“ wieder zum ersten Kind.
+for (const [device, size] of [['Handy', { width: 390, height: 844 }], ['Tablet', { width: 820, height: 1180 }], ['Laptop', { width: 1440, height: 900 }]]) {
+  test(`Mündlich: Liste bleibt nach dem Bewerten an ihrer Stelle (${device})`, async ({ context, page }) => {
+    const st = cockpitState();
+    for (let i = 10; i < 40; i++) st.courses[0].students.push({ id: 'stu_x' + i, name: `Kind${i}, Vorname${i}`, subClass: '', grades: {} });
+    await page.setViewportSize(size);
+    await openCockpitAt(context, page, '2026-12-16T08:20:00+01:00', st);
+    // wer scrollt: die Liste selbst (Tablet/Laptop) oder die Seite (Handy)
+    const row = page.locator('.ck-orow', { hasText: 'Vorname35' });
+    await row.scrollIntoViewIfNeeded();
+    const pos = () => page.evaluate(() => ({ list: document.querySelector('.ck-olist').scrollTop, win: window.scrollY,
+      top: Math.round([...document.querySelectorAll('.ck-orow')].find(r => r.textContent.includes('Vorname35')).getBoundingClientRect().top) }));
+    const before = await pos();
+    expect(before.list + before.win).toBeGreaterThan(100);
+    await row.getByRole('button', { name: '++' }).click();
+    await expect(page.locator('.ck-orow', { hasText: 'Vorname35' }).locator('.ck-sym.on')).toHaveText('++');
+    await row.getByRole('button', { name: '++' }).focus();
+    const after = await pos();
+    expect(after).toEqual(before);
+    // Fokus bleibt am Knopf des Kindes (Tastatur)
+    await page.locator('.ck-orow', { hasText: 'Vorname36' }).getByRole('button', { name: '+', exact: true }).click();
+    expect(await page.evaluate(() => document.activeElement?.closest('.ck-orow')?.textContent.includes('Vorname36'))).toBe(true);
+    expect(Math.abs((await pos()).top - before.top)).toBeLessThan(2);
+    // Anwesenheit springt auch nicht
+    await page.locator('.ck-kid', { hasText: 'Vorname30' }).click();
+    await expect(page.locator('.ck-kid.absent', { hasText: 'Vorname30' })).toBeVisible();
+    // (die Seite darf sich bewegen, wenn Playwright den Knopf erst in Sicht holt; danach bleibt alles stehen)
+    const mid = await page.evaluate(() => ({ k: document.querySelector('.ck-kids').scrollTop, w: window.scrollY }));
+    await page.locator('.ck-kid', { hasText: 'Vorname30' }).click();
+    await expect(page.locator('.ck-kid.late', { hasText: 'Vorname30' })).toBeVisible();
+    expect(await page.evaluate(() => ({ k: document.querySelector('.ck-kids').scrollTop, w: window.scrollY }))).toEqual(mid);
+  });
+}

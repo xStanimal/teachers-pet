@@ -139,6 +139,12 @@ function renderCockpit() {
   // Fokus und Cursor im Notizfeld überstehen das Neuzeichnen
   const act = document.activeElement;
   const keep = act && root.contains(act) && act.id ? { id: act.id, s: act.selectionStart, e: act.selectionEnd } : null;
+  // Knöpfe ohne id (z. B. ++ / o / −) über ihren onclick wiederfinden, damit der Fokus beim Kind bleibt
+  const keepBtn = !keep && act && root.contains(act) && act.tagName === 'BUTTON' ? act.getAttribute('onclick') : null;
+  // Bildlauf der Seite und der Listen (Mündlich, Anwesenheit, Notizen) bleibt stehen
+  // (nur bei derselben Stunde; eine neu geöffnete Stunde beginnt oben)
+  const restoreScroll = root.dataset.ckFor === les.id ? keepScroll(root, ['.ck-olist', '.ck-kids', '.ck-note-list']) : () => {};
+  root.dataset.ckFor = les.id;
   const draft = document.getElementById('ckNoteInput')?.value || '';
   const kidSel = document.getElementById('ckNoteKid')?.value || '';
 
@@ -155,8 +161,12 @@ function renderCockpit() {
   if (sel && kidSel && [...sel.options].some(o => o.value === kidSel)) sel.value = kidSel;
   if (keep) {
     const el = document.getElementById(keep.id);
-    if (el) { el.focus(); try { if (keep.s != null) el.setSelectionRange(keep.s, keep.e); } catch (e) {} }
+    if (el) { el.focus({ preventScroll: true }); try { if (keep.s != null) el.setSelectionRange(keep.s, keep.e); } catch (e) {} }
+  } else if (keepBtn) {
+    const btn = [...root.querySelectorAll('button')].find(b => b.getAttribute('onclick') === keepBtn);
+    if (btn) btn.focus({ preventScroll: true });
   }
+  restoreScroll();
 }
 
 function ckHead(les, course, t) {
