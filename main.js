@@ -159,6 +159,20 @@ function downloadBlob(blob, fileName) {
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
+/* Bildlauf beim Neuzeichnen per innerHTML erhalten: merkt sich die Position der Seite und aller
+   inneren Listen (je Selektor in Dokument-Reihenfolge) und gibt eine Funktion zurück, die sie wiederherstellt.
+   Sonst springt z. B. die Schülerliste im Cockpit nach jedem Tipp wieder nach oben. */
+function keepScroll(root, selectors = []) {
+  const winX = window.scrollX, winY = window.scrollY;
+  const saved = root ? selectors.map(sel => [...root.querySelectorAll(sel)].map(el => [el.scrollTop, el.scrollLeft])) : [];
+  return () => {
+    if (root) selectors.forEach((sel, i) => {
+      const els = root.querySelectorAll(sel);
+      saved[i].forEach(([top, left], j) => { const el = els[j]; if (el) { el.scrollTop = top; el.scrollLeft = left; } });
+    });
+    if (window.scrollX !== winX || window.scrollY !== winY) window.scrollTo(winX, winY);
+  };
+}
 function openModal(id) { document.getElementById(id).classList.add('open'); }
 function closeModal(id) { document.getElementById(id).classList.remove('open'); }
 
