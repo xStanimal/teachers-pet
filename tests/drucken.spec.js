@@ -22,6 +22,7 @@ test.beforeEach(async ({ context, page }) => {
       const b = document.getElementById('lpBundle');
       window.__prints.push({
         bundle: document.body.classList.contains('lp-print-bundle'),
+        docTitle: document.title,
         sheets: [...b.children].map(s => ({ sol: !s.classList.contains('hide-solutions'), title: s.querySelector('.ws-h-title')?.textContent || '' }))
       });
       window.dispatchEvent(new Event('afterprint'));
@@ -56,6 +57,10 @@ test('Drucken öffnet ein Menü: Schüler- und Lösungsblatt zusammen in einem A
   expect(prints[0].bundle).toBe(true);
   expect(prints[0].sheets.map(s => s.sol)).toEqual([false, true]);
   expect(prints[0].sheets[1].title).toContain('– Lösung');
+  // PDF-Dateiname = Name des Materials (ohne Punkte/Sonderzeichen), danach wieder der App-Titel
+  const expected = await page.evaluate(() => pdfFileTitle(edTitleText()) + ' mit Lösung');
+  expect(prints[0].docTitle).toBe(expected);
+  expect(await page.title()).toContain('Teacher’s Pet');
   // Druckpaket ist danach wieder leer, das Material ist an der Stunde gespeichert
   await expect(page.locator('#lpBundle > *')).toHaveCount(0);
   expect(await page.evaluate(() => (state.lessons.find(l => l.id === 'les_1').generatedMaterials || []).length)).toBeGreaterThan(0);
@@ -83,6 +88,7 @@ test('Alle Fassungen auf einmal, PDF zeigt den Hinweis, Word enthält Schüler- 
   await expect(page.locator('#toast')).toContainText('Als PDF speichern');
   await expect.poll(() => page.evaluate(() => window.__prints.length)).toBe(1);
   expect(await page.evaluate(() => window.__prints[0].sheets.map(s => s.sol))).toEqual([false, true, false, true]);
+  expect(await page.evaluate(() => window.__prints[0].docTitle)).not.toContain('Teacher’s Pet');
 
   // Word: nur dieses Blatt, Schüler + Lösung → eine Datei, Lösung nur im zweiten Teil
   await page.locator('#edPrintBtn').click();
@@ -96,4 +102,13 @@ test('Alle Fassungen auf einmal, PDF zeigt den Hinweis, Word enthält Schüler- 
   const parts = xml.split('– Lösung');
   expect(parts[0]).not.toContain('played');
   expect(parts[1]).toContain('played');
+});
+
+test('PDF-Dateiname: Punkte und Zeichen, die Dateisysteme nicht mögen, fliegen raus', async ({ page }) => {
+  const r = await page.evaluate(() => [
+    pdfFileTitle('Brüche Kl. 6.2: Erweitern/Kürzen?'),
+    pdfFileTitle('  '),
+    pdfFileTitle('Vokabeln Unit 3 – S. 34')
+  ]);
+  expect(r).toEqual(['Brüche Kl 6 2 Erweitern Kürzen', 'Material', 'Vokabeln Unit 3 – S 34']);
 });

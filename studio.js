@@ -682,12 +682,19 @@ function edPrintPicks() {
   return out;
 }
 
+/* Vorschlag für den PDF-Namen: Titel des Materials, bei Lösungsblättern mit „Lösung“ (wie beim Word-Export) */
+function edPrintFileName() {
+  const picks = edPrintPicks();
+  const sol = picks.filter(p => p.sol).length;
+  return edTitleText() + (!sol ? '' : sol === picks.length ? ' – Lösung' : ' mit Lösung');
+}
+
 function edPrintRun(how) {
   const kind = edPrintKind();
   if (!edPrintCount()) return;
   edTogglePrint(false);
   if (how === 'word') return edPrintWord(kind);
-  if (how === 'pdf') showToast('Im Druckfenster als Ziel „Als PDF speichern“ wählen.');
+  if (how === 'pdf') showToast('Im Druckfenster als Ziel „Als PDF speichern“ wählen. Der Dateiname ist schon der Name des Materials; beim Ändern „.pdf“ am Ende stehen lassen.');
   // Speichern nicht vergessen: gehört das Material zu einer Stunde, vorher dort sichern
   try { edAutoSaveToLesson(); } catch (e) { /* Druck geht trotzdem */ }
   const go = () => {
@@ -702,6 +709,7 @@ function edPrintRun(how) {
     }
     if (edPrintSel.stu && typeof examPrintOk === 'function' && isExamSheet() && !examPrintOkFor(false)) return;
     edBuildPrintBundle();
+    setPrintTitle(edPrintFileName());
     printBundle();
   };
   // PDF-Hinweis kurz stehen lassen, bevor das Druckfenster alles anhält
