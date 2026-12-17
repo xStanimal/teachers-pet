@@ -129,6 +129,25 @@ function safeFileName(name) {
   return String(name || 'Datei').replace(/[^a-z0-9äöüß_-]/gi, '_');
 }
 
+/* Name der PDF-Datei: Der Browser schlägt beim Drucken document.title als Dateinamen vor („… .pdf“).
+   Deshalb für die Dauer des Drucks den Namen des Materials setzen, danach den alten Titel zurück. Punkte und
+   Zeichen wie / : ? fliegen raus: Wer den Namen im Speichern-Dialog ändert, bekommt sonst leicht „Kl. 7“ als
+   Endung „. 7“ statt „.pdf“, und die Datei öffnet nicht mehr als PDF. */
+function pdfFileTitle(name) {
+  return String(name || '').replace(/[\\/:*?"<>|.\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100) || 'Material';
+}
+
+let printTitleKeep = null;
+function setPrintTitle(name) {
+  if (printTitleKeep === null) printTitleKeep = document.title;
+  document.title = pdfFileTitle(name);
+  const done = () => {
+    window.removeEventListener('afterprint', done);
+    if (printTitleKeep !== null) { document.title = printTitleKeep; printTitleKeep = null; }
+  };
+  window.addEventListener('afterprint', done);
+}
+
 function downloadBlob(blob, fileName) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

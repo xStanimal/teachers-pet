@@ -525,5 +525,7 @@ function printReview() {
   rvPrintLayout(true);
   const done = () => { window.removeEventListener('afterprint', done); rvPrintLayout(false); };
   window.addEventListener('afterprint', done);
+  const course = state.courses.find(c => c.id === rvState.courseId);
+  setPrintTitle('Rückblick ' + (course ? course.name : ''));
   window.print();
 }

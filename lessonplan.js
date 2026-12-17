@@ -689,6 +689,7 @@ function printBundle() {
     window.removeEventListener('afterprint', done);
   };
   window.addEventListener('afterprint', done);
+  if (printTitleKeep === null) setPrintTitle(edTitleText());   // PDF-Dateiname = Name des Materials
   window.print();
 }
 
@@ -705,7 +706,7 @@ function printLessonPlanBoard() { printLessonPlanParts({ board: true }); }
 function printCurrentAiView() {
   if (activeLessonPlan && activePlanView === 'plan') printLessonPlanParts({ plan: true });
   else if (matPrintCurrent()) return;   // Merkkarten und Tafelbild haben eigene Druckbögen (materials.js)
-  else if (examPrintOk()) window.print();
+  else if (examPrintOk()) { setPrintTitle(edTitleText()); window.print(); }
 }
 
 /* ---------- Word-Export: Plan, Tafelbild und Material in einer Datei ---------- */
