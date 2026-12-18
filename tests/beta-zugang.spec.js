@@ -79,7 +79,7 @@ test('KI über Teacher’s Pet: ohne Schlüssel, Modell des Tarifs, Zählung je 
   await expect(page.locator('#anthropicApiKeyInput')).toBeVisible();
   await page.selectOption('#geminiModelSelect', 'claude-sonnet-5-5');
   await page.click('#aiOwnKeySummary');   // zuklappen = zurück zur KI im Konto
-  expect(await page.inputValue('#geminiModelSelect')).toBe('tp-included');
+  await expect(page.locator('#geminiModelSelect')).toHaveValue('tp-included');   // toggle-Ereignis kommt asynchron
   await page.evaluate(() => closeModal('aiSettingsModal'));
   await page.evaluate(() => openSyncModal());
   await expect(page.locator('#e2ePassConnectedInput')).toBeHidden();
