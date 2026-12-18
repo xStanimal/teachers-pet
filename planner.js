@@ -513,7 +513,9 @@ async function extractTextFromImageViaGemini(file) {
   const aiCfg = getAiConfig();
   const model = resolveAiModel(aiCfg);
   if (!aiKeyFor(aiCfg, model)) {
-    throw new Error(`Für das Auslesen abfotografierter Buchseiten bitte erst deinen ${AI_PROVIDER_NAMES[aiProvider(model)]} API-Schlüssel hinterlegen (Button „🔑 KI-Einstellungen“).`);
+    throw new Error(aiProvider(model) === 'tp'
+      ? 'Für das Auslesen abfotografierter Buchseiten bitte erst in der Cloud mit deinem Konto anmelden.'
+      : `Für das Auslesen abfotografierter Buchseiten bitte erst deinen ${aiProvider(model) === 'anthropic' ? 'Claude' : 'Gemini'} API-Schlüssel hinterlegen (Button „🔑 KI-Einstellungen“).`);
   }
   const base64Jpeg = await resizeImageToBase64(file, 1400, 0.82);
   // Abschreiben braucht kaum Nachdenken: niedrige Denktiefe spart Zeit und Kosten
