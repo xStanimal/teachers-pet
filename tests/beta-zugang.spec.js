@@ -71,7 +71,19 @@ test('KI über Teacher’s Pet: ohne Schlüssel, Modell des Tarifs, Zählung je 
   await page.evaluate(() => openAiSettingsModal());
   await expect(page.locator('#aiTpBox')).toBeVisible();
   await expect(page.locator('#aiTpQuota')).toContainText('0 von 20');
+  // Keine Schlüsselfelder sichtbar: eigener Schlüssel nur eingeklappt
+  await expect(page.locator('#anthropicApiKeyInput')).toBeHidden();
+  await expect(page.locator('#geminiApiKeyInput')).toBeHidden();
+  await expect(page.locator('#aiKeysHint')).not.toContainText('Schlüssel');
+  await page.click('#aiOwnKeySummary');
+  await expect(page.locator('#anthropicApiKeyInput')).toBeVisible();
+  await page.selectOption('#geminiModelSelect', 'claude-sonnet-5-5');
+  await page.click('#aiOwnKeySummary');   // zuklappen = zurück zur KI im Konto
+  expect(await page.inputValue('#geminiModelSelect')).toBe('tp-included');
   await page.evaluate(() => closeModal('aiSettingsModal'));
+  await page.evaluate(() => openSyncModal());
+  await expect(page.locator('#e2ePassConnectedInput')).toBeHidden();
+  await page.evaluate(() => closeModal('syncModal'));
 
   await page.evaluate(() => {
     openAiForLessonId('les_1');
@@ -126,6 +138,8 @@ test('Ohne festen Server bleibt alles wie bisher (eigener Schlüssel, Passwort-A
   expect(await page.evaluate(() => resolveAiModel(getAiConfig()))).toBe('claude-sonnet-5-5');
   await page.evaluate(() => openAiSettingsModal());
   expect(await page.locator('#geminiModelSelect option[value="tp-included"]').count()).toBe(0);
+  await expect(page.locator('#anthropicApiKeyInput')).toBeVisible();
+  await expect(page.locator('#aiOwnKeySummary')).toBeHidden();
   await page.evaluate(() => { closeModal('aiSettingsModal'); openSyncModal(); });
   await expect(page.locator('#sbUrlInput')).toBeVisible();
   await expect(page.locator('#cloudCodeLogin')).toBeHidden();

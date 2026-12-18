@@ -79,8 +79,32 @@ function openAiSettingsModal() {
 
   document.getElementById('aiProfileInput').value = cfg.profile || '';
   aiSettingsModelChanged();
+  aiSettingsOwnKeyUI(model);
   openModal('aiSettingsModal');
   if (tpAiReady()) tpFetchUsage();
+}
+
+/* Mit Teacher’s-Pet-Konto braucht niemand einen Schlüssel: Modellwahl und Schlüsselfelder
+   liegen eingeklappt unter „Eigenen KI-Schlüssel verwenden“. Ohne festen Server bleibt alles offen wie früher. */
+function aiSettingsOwnKeyUI(model) {
+  const box = document.getElementById('aiOwnKeyBox');
+  const hint = document.getElementById('aiKeysHint');
+  if (!box || !hint) return;
+  const offered = tpAiOffered();
+  if (!hint.dataset.ownText) hint.dataset.ownText = hint.innerHTML;
+  hint.innerHTML = offered
+    ? 'Schülernamen ersetzt die App vor dem Senden an die KI durch Kürzel. <a href="#" onclick="openPrivacyInfo(); return false;">Datenschutz</a>'
+    : hint.dataset.ownText;
+  document.getElementById('aiOwnKeySummary').hidden = !offered;
+  box.open = !offered || aiProvider(model) !== 'tp';
+  if (!box.dataset.bound) {
+    box.dataset.bound = '1';
+    box.addEventListener('toggle', () => {
+      if (box.open || !tpAiOffered()) return;
+      const sel = document.getElementById('geminiModelSelect');
+      if (aiProvider(sel.value) !== 'tp') { sel.value = TP_AI_MODEL; aiSettingsModelChanged(); }
+    });
+  }
 }
 
 /* KI von Teacher’s Pet gewählt: Hinweis und Kontingent statt Schlüssel */

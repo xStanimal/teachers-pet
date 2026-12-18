@@ -195,7 +195,7 @@ function tpUpdateLoginUI() {
   const needKey = !!(currentUser && !masterKey);
   keyBox.hidden = !needKey;
   const show = (id, on, display = '') => { document.getElementById(id).style.display = on ? display : 'none'; };
-  show('cloudKeyRow', !needKey, 'flex');
+  show('cloudKeyRow', !needKey && !codeMode, 'flex');   // mit Code-Anmeldung kein Master-Key-Feld mehr
   show('cloudPushBtn', !needKey);
   show('cloudPullBtn', !needKey);
   show('cloudSqlGroup', !preset || tpPasswordMode);   // Einrichtungs-SQL nur für den eigenen Server

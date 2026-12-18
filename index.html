@@ -99,14 +99,14 @@
   <section class="tp-more-group">
     <h2 class="tp-h">KI</h2>
     <div class="tp-tiles">
-      <button class="tp-tile" onclick="openAiSettingsModal()"><span class="tp-tile-ic"><svg class="tp-ic"><use href="#i-key"/></svg></span><span><b>KI-Einstellungen</b><small>Schlüssel und Modell (Claude, Gemini)</small></span></button>
+      <button class="tp-tile" onclick="openAiSettingsModal()"><span class="tp-tile-ic"><svg class="tp-ic"><use href="#i-key"/></svg></span><span><b>KI-Einstellungen</b><small>Denktiefe, Modell, Allgemeines</small></span></button>
       <button class="tp-tile" onclick="openDraftsModal()"><span class="tp-tile-ic"><svg class="tp-ic"><use href="#i-history"/></svg></span><span><b>Zuletzt erstellt<span class="draft-count"></span></b><small>Ungespeichertes KI-Material, alle Geräte</small></span></button>
     </div>
   </section>
   <section class="tp-more-group">
     <h2 class="tp-h">Daten &amp; Sicherheit</h2>
     <div class="tp-tiles">
-      <button class="tp-tile" onclick="openSyncModal()"><span class="tp-tile-ic"><svg class="tp-ic"><use href="#i-cloud"/></svg></span><span><b>Cloud &amp; Schlüssel</b><small>Verschlüsselter Abgleich, Sicherungen</small></span></button>
+      <button class="tp-tile" onclick="openSyncModal()"><span class="tp-tile-ic"><svg class="tp-ic"><use href="#i-cloud"/></svg></span><span><b>Konto &amp; Cloud</b><small>Anmeldung, verschlüsselter Abgleich</small></span></button>
       <button class="tp-tile" onclick="togglePrivacyMode()"><span class="tp-tile-ic"><svg class="tp-ic"><use href="#i-eye"/></svg></span><span><b>Blickschutz</b><small id="morePrivacyState">Aus</small></span></button>
       <button class="tp-tile" onclick="openPrivacyInfo()"><span class="tp-tile-ic"><svg class="tp-ic"><use href="#i-shield"/></svg></span><span><b>Datenschutz</b><small>Was bleibt lokal, was geht an die KI</small></span></button>
       <button class="tp-tile" onclick="exportJSONBackup()"><span class="tp-tile-ic"><svg class="tp-ic"><use href="#i-download"/></svg></span><span><b>Backup herunterladen</b><small>Alles als Datei sichern</small></span></button>
@@ -901,10 +901,14 @@
 <div class="modal-backdrop" id="aiSettingsModal">
   <div class="modal">
     <div class="modal-header"><h2>🔑 KI-Einstellungen</h2><button class="icon-btn" onclick="closeModal('aiSettingsModal')">✕</button></div>
-    <p class="hint" style="margin-bottom:10px;">Schlüssel werden nur lokal in diesem Browser gespeichert und direkt an den jeweiligen Anbieter geschickt. Schülernamen ersetzt die App vor dem Senden durch Kürzel. <a href="#" onclick="openPrivacyInfo(); return false;">Datenschutz</a></p>
-    <div class="form-group"><label>Modell</label><select id="geminiModelSelect" class="form-control" onchange="aiSettingsModelChanged()"></select><div id="aiTpBox" class="hint" hidden style="margin-top:6px;">Die KI ist in deinem Teacher’s-Pet-Konto enthalten, einen eigenen Schlüssel brauchst du nicht. Sie läuft über Claude in einem Rechenzentrum in der EU. <span id="aiTpQuota" hidden></span></div></div>
+    <p class="hint" id="aiKeysHint" style="margin-bottom:10px;">Schlüssel werden nur lokal in diesem Browser gespeichert und direkt an den jeweiligen Anbieter geschickt. Schülernamen ersetzt die App vor dem Senden durch Kürzel. <a href="#" onclick="openPrivacyInfo(); return false;">Datenschutz</a></p>
+    <div id="aiTpBox" class="hint tp-ai-box" hidden style="margin:0 0 12px;">Die KI ist in deinem Teacher’s-Pet-Konto enthalten, einen eigenen Schlüssel brauchst du nicht. Sie läuft über Claude in einem Rechenzentrum in der EU. <span id="aiTpQuota" hidden></span></div>
+    <details id="aiOwnKeyBox" class="ai-own-keys">
+      <summary id="aiOwnKeySummary">Eigenen KI-Schlüssel verwenden (nicht nötig)</summary>
+    <div class="form-group"><label>Modell</label><select id="geminiModelSelect" class="form-control" onchange="aiSettingsModelChanged()"></select></div>
     <div class="form-group"><label>Claude API-Schlüssel (Anthropic)</label><input type="text" class="form-control secret-input" autocomplete="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore id="anthropicApiKeyInput" placeholder="sk-ant-..." /><div class="hint">Auf <strong>platform.claude.com</strong> unter „API Keys“ erstellen (Guthaben nötig). Tipp: eigenen Schlüssel nur für diese App anlegen und ein Ausgabelimit setzen.</div></div>
     <div class="form-group"><label>Google AI Studio API-Key (Gemini)</label><input type="text" class="form-control secret-input" autocomplete="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore id="geminiApiKeyInput" placeholder="AIzaSy..." /><div class="hint">Auf <strong>aistudio.google.com</strong> holen. Achtung: Im kostenlosen Tarif darf Google Eingaben zur Produktverbesserung nutzen.</div></div>
+    </details>
     <div class="form-group"><label>Standard-Denktiefe</label><select id="geminiThinkingSelect" class="form-control"></select><div class="hint">Höher = gründlicher, aber langsamer und teurer. „Mittel“ reicht meist; für Mathe/Naturwissenschaften, Klassenarbeiten und ganze Stunden wird „Hoch“ empfohlen. Im KI-Assistenten lässt sie sich pro Auftrag ändern.</div></div>
     <div class="form-group"><label>Allgemeines für alle Kurse (optional)</label><textarea id="aiProfileInput" rows="2" class="form-control" placeholder="z. B. Ganztagsschule mit 60-Minuten-Stunden, Tablets in allen Klassen"></textarea><div class="hint">Bundesland, Schulform, Jahrgang, Lehrwerk und Lernstand stellst du jetzt pro Kurs ein (📊 Notenrechner → „⚙️ Kurs &amp; Profil“). Keine Namen eintragen, der Text geht bei jeder Generierung an die KI.</div></div>
     <div class="modal-footer"><button class="btn" onclick="closeModal('aiSettingsModal')">Abbrechen</button><button class="btn btn-primary" onclick="saveAiSettings()">Speichern</button></div>
