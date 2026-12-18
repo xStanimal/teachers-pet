@@ -45,6 +45,7 @@ let state = {
 };
 
 let supabaseClient = null;
+let cloudConn = { url: '', key: '' };   // Server des aktuellen supabaseClient (für den KI-Server, account.js)
 let currentUser = null;
 let masterKey = '';
 let pendingEncryptedPayload = null;
@@ -73,6 +74,7 @@ const AI_DEFAULT_CLAUDE_MODEL = 'claude-sonnet-5-5';     // sobald ein Claude-Sc
 
 /* provider: 'anthropic' (Claude) oder 'gemini'; thinking: Denktiefe einstellbar */
 const AI_MODEL_OPTIONS = [
+  { id: 'tp-included', provider: 'tp', thinking: true, label: 'Teacher’s Pet KI (im Konto enthalten)' },
   { id: 'claude-sonnet-5-5', provider: 'anthropic', thinking: true, label: 'Claude Sonnet 5.5 (empfohlen)' },
   { id: 'claude-opus-5-5', provider: 'anthropic', thinking: true, label: 'Claude Opus 5.5 (stärker, etwa doppelt so teuer)' },
   { id: 'gemini-4-hydrogen', provider: 'gemini', thinking: true, label: 'Gemini 4 Hydrogen' },
@@ -81,7 +83,7 @@ const AI_MODEL_OPTIONS = [
   { id: 'gemini-3.5-flash-lite', provider: 'gemini', thinking: false, label: 'Gemini 3.5 Flash-Lite (schnell, nur einfache Aufgaben)' }
 ];
 
-const AI_PROVIDER_NAMES = { anthropic: 'Claude', gemini: 'Gemini' };
+const AI_PROVIDER_NAMES = { tp: 'Teacher’s Pet', anthropic: 'Claude (eigener Schlüssel)', gemini: 'Gemini (eigener Schlüssel)' };
 
 const AI_THINKING_OPTIONS = [
   { id: 'medium', label: 'Mittel (schnell, günstig, reicht für die meisten Blätter)' },
@@ -479,17 +481,31 @@ function showCloudError(msg) {
   }
 }
 
+function cloudConnect(url, key) {
+  cloudConn = { url: url.trim(), key: key.trim() };
+  supabaseClient = window.supabase.createClient(cloudConn.url, cloudConn.key);
+  return supabaseClient;
+}
+
 async function initSupabase() {
   let cfg = null;
   try { cfg = JSON.parse(localStorage.getItem(SB_CONFIG_KEY) || 'null'); } catch (e) {}
-  if (!cfg || !cfg.url || !cfg.key) {
+  // Fester Server aus config.js (Beta): ohne eigene Einstellungen gilt er, auch für die Rückkehr über den Link aus der E-Mail
+  const preset = tpCloudPreset();
+  const conn = cfg && cfg.url && cfg.key ? { url: cfg.url, key: cfg.key } : preset;
+  if (!conn) {
     setSyncPill('warn', 'Cloud nicht eingerichtet');
     return;
   }
+  cfg = cfg || {};
 
-  document.getElementById('sbUrlInput').value = cfg.url;
-  document.getElementById('sbKeyInput').value = cfg.key;
-  if (cfg.email) document.getElementById('sbEmailInput').value = cfg.email;
+  if (cfg.url) document.getElementById('sbUrlInput').value = cfg.url;
+  if (cfg.key) document.getElementById('sbKeyInput').value = cfg.key;
+  if (cfg.email) {
+    document.getElementById('sbEmailInput').value = cfg.email;
+    const tpEmail = document.getElementById('tpEmailInput');
+    if (tpEmail) tpEmail.value = cfg.email;
+  }
   if (cfg.masterKey) {
     masterKey = cfg.masterKey;
     document.getElementById('e2ePassInput').value = masterKey;
@@ -497,11 +513,12 @@ async function initSupabase() {
   }
 
   try {
-    supabaseClient = window.supabase.createClient(cfg.url.trim(), cfg.key.trim());
+    cloudConnect(conn.url, conn.key);
     const { data: { session }, error } = await supabaseClient.auth.getSession();
     if (error) throw error;
     if (session && session.user) {
       currentUser = session.user;
+      if (!cfg.email && session.user.email) saveSbConfig(cfg.url || '', cfg.key || '', session.user.email, masterKey);   // über den Link angemeldet
       updateCloudModalUI();
       await syncOnStartupOrResume();
     } else {
@@ -814,8 +831,8 @@ function saveSbConfig(url, key, email, mKey) {
 }
 
 async function cloudLogin() {
-  const url = document.getElementById('sbUrlInput').value.trim();
-  const key = document.getElementById('sbKeyInput').value.trim();
+  const url = document.getElementById('sbUrlInput').value.trim() || (tpCloudPreset() || {}).url || '';
+  const key = document.getElementById('sbKeyInput').value.trim() || (tpCloudPreset() || {}).key || '';
   const email = document.getElementById('sbEmailInput').value.trim();
   const password = document.getElementById('sbPassInput').value;
   const mKey = document.getElementById('e2ePassInput').value;
@@ -828,7 +845,7 @@ async function cloudLogin() {
     masterKey = mKey;
     saveSbConfig(url, key, email, masterKey);
     document.getElementById('e2ePassConnectedInput').value = masterKey;
-    supabaseClient = window.supabase.createClient(url, key);
+    cloudConnect(url, key);
     const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
     if (error) throw error;
     currentUser = data.user;
@@ -840,8 +857,8 @@ async function cloudLogin() {
 }
 
 async function cloudSignUp() {
-  const url = document.getElementById('sbUrlInput').value.trim();
-  const key = document.getElementById('sbKeyInput').value.trim();
+  const url = document.getElementById('sbUrlInput').value.trim() || (tpCloudPreset() || {}).url || '';
+  const key = document.getElementById('sbKeyInput').value.trim() || (tpCloudPreset() || {}).key || '';
   const email = document.getElementById('sbEmailInput').value.trim();
   const password = document.getElementById('sbPassInput').value;
   const mKey = document.getElementById('e2ePassInput').value;
@@ -853,7 +870,7 @@ async function cloudSignUp() {
   try {
     masterKey = mKey;
     saveSbConfig(url, key, email, masterKey);
-    supabaseClient = window.supabase.createClient(url, key);
+    cloudConnect(url, key);
     const { data, error } = await supabaseClient.auth.signUp({ email, password });
     if (error) throw error;
     if (data.session && data.user) {
@@ -871,6 +888,7 @@ async function cloudSignUp() {
 async function cloudLogout() {
   if (supabaseClient) await supabaseClient.auth.signOut();
   currentUser = null;
+  tpUsage = null;
   updateCloudModalUI();
   setSyncPill('warn', 'Abgemeldet');
 }
@@ -895,6 +913,8 @@ function updateCloudModalUI() {
     loginForm.style.display = 'block';
     connActions.style.display = 'none';
   }
+  tpUpdateLoginUI();   // account.js: Anmeldung per Code, Daten-Passwort festlegen
+  if (currentUser) tpFetchUsage();
 }
 
 function toggleSqlBox() {

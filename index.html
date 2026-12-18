@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="style.css" />
   <!-- Fremdbibliotheken liegen fest im Repo (vendor/), keine Anfrage an fremde Server; PDF- und Word-Leser werden erst bei Bedarf geladen -->
   <script src="vendor/supabase-2.120.1.min.js"></script>
+  <script src="config.js"></script>
 </head>
 <body>
 
@@ -98,14 +99,14 @@
   <section class="tp-more-group">
     <h2 class="tp-h">KI</h2>
     <div class="tp-tiles">
-      <button class="tp-tile" onclick="openAiSettingsModal()"><span class="tp-tile-ic"><svg class="tp-ic"><use href="#i-key"/></svg></span><span><b>KI-Einstellungen</b><small>Schlüssel und Modell (Claude, Gemini)</small></span></button>
+      <button class="tp-tile" onclick="openAiSettingsModal()"><span class="tp-tile-ic"><svg class="tp-ic"><use href="#i-key"/></svg></span><span><b>KI-Einstellungen</b><small>Denktiefe, Modell, Allgemeines</small></span></button>
       <button class="tp-tile" onclick="openDraftsModal()"><span class="tp-tile-ic"><svg class="tp-ic"><use href="#i-history"/></svg></span><span><b>Zuletzt erstellt<span class="draft-count"></span></b><small>Ungespeichertes KI-Material, alle Geräte</small></span></button>
     </div>
   </section>
   <section class="tp-more-group">
     <h2 class="tp-h">Daten &amp; Sicherheit</h2>
     <div class="tp-tiles">
-      <button class="tp-tile" onclick="openSyncModal()"><span class="tp-tile-ic"><svg class="tp-ic"><use href="#i-cloud"/></svg></span><span><b>Cloud &amp; Schlüssel</b><small>Verschlüsselter Abgleich, Sicherungen</small></span></button>
+      <button class="tp-tile" onclick="openSyncModal()"><span class="tp-tile-ic"><svg class="tp-ic"><use href="#i-cloud"/></svg></span><span><b>Konto &amp; Cloud</b><small>Anmeldung, verschlüsselter Abgleich</small></span></button>
       <button class="tp-tile" onclick="togglePrivacyMode()"><span class="tp-tile-ic"><svg class="tp-ic"><use href="#i-eye"/></svg></span><span><b>Blickschutz</b><small id="morePrivacyState">Aus</small></span></button>
       <button class="tp-tile" onclick="openPrivacyInfo()"><span class="tp-tile-ic"><svg class="tp-ic"><use href="#i-shield"/></svg></span><span><b>Datenschutz</b><small>Was bleibt lokal, was geht an die KI</small></span></button>
       <button class="tp-tile" onclick="exportJSONBackup()"><span class="tp-tile-ic"><svg class="tp-ic"><use href="#i-download"/></svg></span><span><b>Backup herunterladen</b><small>Alles als Datei sichern</small></span></button>
@@ -665,11 +666,12 @@
             <label>Diese Stunden kennt die KI (Gedächtnis)</label>
             <div id="aiContextLessonsList" class="cr-ctx" onchange="updateAiThinkingHint()"></div>
           </div>
-          <button type="button" class="btn btn-sm" onclick="copySmartPromptFallback()">📋 Prompt kopieren (ohne API-Schlüssel)</button>
+          <button type="button" class="btn btn-sm" onclick="copySmartPromptFallback()">📋 Prompt kopieren (für einen anderen KI-Chat)</button>
           <div class="hint">Deine Wahl wird pro Kurs gemerkt.</div>
         </details>
 
         <div id="crError" class="cr-error" role="alert" hidden></div>
+        <div id="crTpModel" class="hint cr-tp-model" hidden></div>
         <div class="cr-go">
           <button id="aiGenerateBtn" class="tp-btn tp-btn-fox tp-btn-xl" onclick="runAiGeneration()">✨ Erstellen</button>
         </div>
@@ -900,10 +902,14 @@
 <div class="modal-backdrop" id="aiSettingsModal">
   <div class="modal">
     <div class="modal-header"><h2>🔑 KI-Einstellungen</h2><button class="icon-btn" onclick="closeModal('aiSettingsModal')">✕</button></div>
-    <p class="hint" style="margin-bottom:10px;">Schlüssel werden nur lokal in diesem Browser gespeichert und direkt an den jeweiligen Anbieter geschickt. Schülernamen ersetzt die App vor dem Senden durch Kürzel. <a href="#" onclick="openPrivacyInfo(); return false;">Datenschutz</a></p>
-    <div class="form-group"><label>Modell</label><select id="geminiModelSelect" class="form-control"></select></div>
+    <p class="hint" id="aiKeysHint" style="margin-bottom:10px;">Schlüssel werden nur lokal in diesem Browser gespeichert und direkt an den jeweiligen Anbieter geschickt. Schülernamen ersetzt die App vor dem Senden durch Kürzel. <a href="#" onclick="openPrivacyInfo(); return false;">Datenschutz</a></p>
+    <div id="aiTpBox" class="hint tp-ai-box" hidden style="margin:0 0 12px;">Die KI ist in deinem Teacher’s-Pet-Konto enthalten, einen eigenen Schlüssel brauchst du nicht. Sie läuft über Claude in einem Rechenzentrum in der EU. <span id="aiTpQuota" hidden></span></div>
+    <details id="aiOwnKeyBox" class="ai-own-keys">
+      <summary id="aiOwnKeySummary">Eigenen KI-Schlüssel verwenden (nicht nötig)</summary>
+    <div class="form-group"><label>Modell</label><select id="geminiModelSelect" class="form-control" onchange="aiSettingsModelChanged()"></select></div>
     <div class="form-group"><label>Claude API-Schlüssel (Anthropic)</label><input type="text" class="form-control secret-input" autocomplete="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore id="anthropicApiKeyInput" placeholder="sk-ant-..." /><div class="hint">Auf <strong>platform.claude.com</strong> unter „API Keys“ erstellen (Guthaben nötig). Tipp: eigenen Schlüssel nur für diese App anlegen und ein Ausgabelimit setzen.</div></div>
     <div class="form-group"><label>Google AI Studio API-Key (Gemini)</label><input type="text" class="form-control secret-input" autocomplete="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore id="geminiApiKeyInput" placeholder="AIzaSy..." /><div class="hint">Auf <strong>aistudio.google.com</strong> holen. Achtung: Im kostenlosen Tarif darf Google Eingaben zur Produktverbesserung nutzen.</div></div>
+    </details>
     <div class="form-group"><label>Standard-Denktiefe</label><select id="geminiThinkingSelect" class="form-control"></select><div class="hint">Höher = gründlicher, aber langsamer und teurer. „Mittel“ reicht meist; für Mathe/Naturwissenschaften, Klassenarbeiten und ganze Stunden wird „Hoch“ empfohlen. Im KI-Assistenten lässt sie sich pro Auftrag ändern.</div></div>
     <div class="form-group"><label>Allgemeines für alle Kurse (optional)</label><textarea id="aiProfileInput" rows="2" class="form-control" placeholder="z. B. Ganztagsschule mit 60-Minuten-Stunden, Tablets in allen Klassen"></textarea><div class="hint">Bundesland, Schulform, Jahrgang, Lehrwerk und Lernstand stellst du jetzt pro Kurs ein (📊 Notenrechner → „⚙️ Kurs &amp; Profil“). Keine Namen eintragen, der Text geht bei jeder Generierung an die KI.</div></div>
     <div class="modal-footer"><button class="btn" onclick="closeModal('aiSettingsModal')">Abbrechen</button><button class="btn btn-primary" onclick="saveAiSettings()">Speichern</button></div>
@@ -930,6 +936,18 @@
       <div id="cloudUserInfo" style="font-size:13.5px; font-weight:600; margin-bottom:5px;">Nicht verbunden</div>
       <div id="e2eStatusBadge" style="display:none; font-size:11.5px; font-weight:700; color:var(--green-800);">🛡️ AES-256 E2E-Verschlüsselung aktiv</div>
       <div id="cloudLoginForm" style="margin-top:9px;">
+        <div id="cloudCodeLogin" hidden>
+          <p class="hint" style="margin:0 0 8px;">Anmelden oder neues Konto erstellen: Du bekommst einen Anmeldecode per E-Mail, ein Passwort für die Anmeldung brauchst du nicht.</p>
+          <div class="form-group"><label>E-Mail</label><input type="email" id="tpEmailInput" class="form-control" autocomplete="email" onkeydown="if (event.key === 'Enter') cloudSendCode()" /></div>
+          <div class="form-group"><label>Zugangscode <span class="hint" style="font-weight:400;">(nur für ein neues Konto)</span></label><input type="text" id="tpAccessCodeInput" class="form-control" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="TP-XXXX-XXXX" onkeydown="if (event.key === 'Enter') cloudSendCode()" /></div>
+          <button class="btn btn-primary" id="tpSendCodeBtn" onclick="cloudSendCode()">Anmeldecode schicken</button>
+          <div id="tpCodeStep" hidden style="margin-top:12px;">
+            <div class="form-group"><label>Code aus der E-Mail an <span id="tpCodeSentTo"></span></label><input type="text" id="tpCodeInput" class="form-control" inputmode="numeric" autocomplete="one-time-code" maxlength="12" onkeydown="if (event.key === 'Enter') cloudVerifyCode()" /></div>
+            <div style="display:flex; gap:7px; align-items:center; flex-wrap:wrap;"><button class="btn btn-primary" onclick="cloudVerifyCode()">Anmelden</button><span class="hint">Oder einfach den Link in der E-Mail antippen.</span></div>
+          </div>
+          <div style="margin-top:12px;"><a href="#" class="hint" onclick="cloudShowPasswordLogin(true); return false;">Mit Passwort oder eigenem Server anmelden</a></div>
+        </div>
+        <div id="cloudPasswordLogin">
         <div class="form-group"><label>Supabase Project URL</label><input type="text" id="sbUrlInput" class="form-control" /></div>
         <div class="form-group"><label>Publishable / Anon Public Key</label><input type="text" id="sbKeyInput" class="form-control" /></div>
         <div class="form-row">
@@ -938,14 +956,30 @@
         </div>
         <div class="form-group"><label>🔑 Geheimes Daten-Passwort (Master-Key)</label><input type="text" class="form-control secret-input" autocomplete="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore id="e2ePassInput" /></div>
         <div style="display:flex; gap:7px;"><button class="btn btn-primary" onclick="cloudLogin()">Anmelden</button><button class="btn" onclick="cloudSignUp()">Registrieren</button></div>
+        <div id="cloudBackToCode" hidden style="margin-top:10px;"><a href="#" class="hint" onclick="cloudShowPasswordLogin(false); return false;">Zurück zur Anmeldung per E-Mail-Code</a></div>
+        </div>
+      </div>
+      <div id="cloudKeySetup" hidden style="margin-top:10px;">
+        <p style="margin:0 0 6px; font-weight:700;">🔑 Lege jetzt dein Daten-Passwort fest</p>
+        <p class="hint" style="margin:0 0 8px;">Damit werden alle Daten verschlüsselt, bevor sie dieses Gerät verlassen. Niemand außer dir kann sie lesen, auch nicht Teacher’s Pet. Gut aufschreiben: Ohne dieses Passwort lassen sich die Daten aus der Cloud nicht wiederherstellen. Auf jedem weiteren Gerät gibst du dasselbe Passwort ein.</p>
+        <div class="form-row">
+          <div class="form-group"><label>Daten-Passwort (mind. 8 Zeichen)</label><input type="text" class="form-control secret-input" autocomplete="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore id="tpNewKeyInput" /></div>
+          <div class="form-group"><label>Noch einmal</label><input type="text" class="form-control secret-input" autocomplete="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore id="tpNewKeyRepeat" onkeydown="if (event.key === 'Enter') cloudSetMasterKey()" /></div>
+        </div>
+        <button class="btn btn-primary" onclick="cloudSetMasterKey()">Festlegen und Daten sichern</button>
       </div>
       <div id="cloudConnectedActions" style="display:none; flex-direction:column; gap:8px; margin-top:8px;">
-        <div style="display:flex; gap:6px;"><input type="text" class="form-control secret-input" autocomplete="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore id="e2ePassConnectedInput" placeholder="Master-Key" /><button class="btn btn-primary btn-sm" onclick="updateMasterKeyAndSync()">Übernehmen</button></div>
-        <div style="display:flex; gap:7px; flex-wrap:wrap;"><button class="btn btn-primary btn-sm" onclick="forcePushToCloud()">⬆️ Hochladen</button><button class="btn btn-sm" onclick="forcePullFromCloud()">⬇️ Laden</button><button class="btn btn-danger btn-sm" onclick="cloudLogout()">Abmelden</button></div>
+        <div id="cloudKeyRow" style="display:flex; gap:6px;"><input type="text" class="form-control secret-input" autocomplete="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore id="e2ePassConnectedInput" placeholder="Master-Key" /><button class="btn btn-primary btn-sm" onclick="updateMasterKeyAndSync()">Übernehmen</button></div>
+        <div style="display:flex; gap:7px; flex-wrap:wrap;"><button class="btn btn-primary btn-sm" id="cloudPushBtn" onclick="forcePushToCloud()">⬆️ Hochladen</button><button class="btn btn-sm" id="cloudPullBtn" onclick="forcePullFromCloud()">⬇️ Laden</button><button class="btn btn-danger btn-sm" onclick="cloudLogout()">Abmelden</button></div>
+      </div>
+      <div id="tpQuotaLine" class="hint" hidden style="margin-top:8px;"></div>
+      <div id="tpRedeemBox" hidden style="margin-top:10px;">
+        <div class="form-group"><label>Zugangscode eingeben, um die KI freizuschalten</label>
+          <div style="display:flex; gap:6px;"><input type="text" id="tpRedeemInput" class="form-control" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="TP-XXXX-XXXX" onkeydown="if (event.key === 'Enter') tpRedeemFromBox()" /><button class="btn btn-primary btn-sm" onclick="tpRedeemFromBox()">Einlösen</button></div></div>
       </div>
       <div id="cloudErrorBox" class="sync-error-msg"></div>
     </div>
-    <div class="form-group">
+    <div class="form-group" id="cloudSqlGroup">
       <button class="btn btn-sm" onclick="toggleSqlBox()">📋 Datenbank-SQL anzeigen</button>
       <div id="sqlBoxWrapper" style="display:none;">
         <div class="sql-code" id="sqlCodeText">drop table if exists public.notenmanager_data;
@@ -1245,6 +1279,7 @@ grant select, insert, update, delete on table public.notenmanager_data to authen
 <script src="school.js"></script>
 <script src="examrules.js"></script>
 <script src="review.js"></script>
+<script src="account.js"></script>
 <script src="today.js"></script>
 <script src="cockpit.js"></script>
 <script src="schedule.js"></script>

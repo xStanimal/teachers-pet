@@ -13,29 +13,45 @@ function aiModelOption(model) {
 }
 
 function aiProvider(model) {
+  if (model === TP_AI_MODEL) return 'tp';
   return /^claude-/.test(model || '') ? 'anthropic' : 'gemini';
 }
 
-function aiKeyFor(cfg, model) {
-  return aiProvider(model) === 'anthropic' ? (cfg.anthropicKey || '') : (cfg.apiKey || '');
+/* Claude-Format: eigener Claude-Schlüssel oder die KI von Teacher’s Pet (gleiche Anfrage, läuft über den Server) */
+function aiIsClaude(model) {
+  return aiProvider(model) !== 'gemini';
 }
 
+function aiKeyFor(cfg, model) {
+  const p = aiProvider(model);
+  if (p === 'tp') return tpAiReady() ? 'tp' : '';
+  return p === 'anthropic' ? (cfg.anthropicKey || '') : (cfg.apiKey || '');
+}
+
+/* Ohne gewähltes Modell: eigener Schlüssel, sonst die KI von Teacher’s Pet (wenn die App einen festen Server hat) */
 function resolveAiModel(cfg) {
   cfg = cfg || {};
   if (aiModelOption(cfg.model)) return cfg.model;
-  return cfg.anthropicKey && !cfg.apiKey ? AI_DEFAULT_CLAUDE_MODEL : AI_DEFAULT_MODEL;
+  if (cfg.anthropicKey && !cfg.apiKey) return AI_DEFAULT_CLAUDE_MODEL;
+  if (!cfg.apiKey && tpAiOffered()) return TP_AI_MODEL;
+  return AI_DEFAULT_MODEL;
 }
 
 /* Standard-Denktiefe: gespeicherter Wert, sonst Mittel bei Claude und Hoch bei Gemini */
 function resolveAiThinking(cfg, model) {
   if (AI_THINKING_OPTIONS.some(o => o.id === (cfg || {}).thinking)) return cfg.thinking;
-  return aiProvider(model) === 'anthropic' ? 'medium' : 'high';
+  return aiIsClaude(model) ? 'medium' : 'high';
 }
 
 /* Prüft, ob für das Modell ein Schlüssel hinterlegt ist; sonst Einstellungen öffnen */
 function ensureAiKey(cfg, model) {
   if (!ensurePrivacyAck()) return false;
   if (aiKeyFor(cfg, model)) return true;
+  if (aiProvider(model) === 'tp') {
+    openSyncModal();
+    showToast('Für die KI von Teacher’s Pet bitte zuerst mit deinem Konto anmelden.');
+    return false;
+  }
   openAiSettingsModal();
   showToast(aiProvider(model) === 'anthropic'
     ? 'Bitte zuerst deinen Claude API-Schlüssel (platform.claude.com) eintragen.'
@@ -49,7 +65,7 @@ function openAiSettingsModal() {
   document.getElementById('anthropicApiKeyInput').value = cfg.anthropicKey || '';
 
   const modelSel = document.getElementById('geminiModelSelect');
-  modelSel.innerHTML = Object.keys(AI_PROVIDER_NAMES).map(p =>
+  modelSel.innerHTML = Object.keys(AI_PROVIDER_NAMES).filter(p => p !== 'tp' || tpAiOffered() || cfg.model === TP_AI_MODEL).map(p =>
     `<optgroup label="${escapeHtml(AI_PROVIDER_NAMES[p])}">` +
     AI_MODEL_OPTIONS.filter(m => m.provider === p).map(m => `<option value="${m.id}">${escapeHtml(m.label)}</option>`).join('') +
     '</optgroup>'
@@ -62,7 +78,40 @@ function openAiSettingsModal() {
   thinkSel.value = resolveAiThinking(cfg, model);
 
   document.getElementById('aiProfileInput').value = cfg.profile || '';
+  aiSettingsModelChanged();
+  aiSettingsOwnKeyUI(model);
   openModal('aiSettingsModal');
+  if (tpAiReady()) tpFetchUsage();
+}
+
+/* Mit Teacher’s-Pet-Konto braucht niemand einen Schlüssel: Modellwahl und Schlüsselfelder
+   liegen eingeklappt unter „Eigenen KI-Schlüssel verwenden“. Ohne festen Server bleibt alles offen wie früher. */
+function aiSettingsOwnKeyUI(model) {
+  const box = document.getElementById('aiOwnKeyBox');
+  const hint = document.getElementById('aiKeysHint');
+  if (!box || !hint) return;
+  const offered = tpAiOffered();
+  if (!hint.dataset.ownText) hint.dataset.ownText = hint.innerHTML;
+  hint.innerHTML = offered
+    ? 'Schülernamen ersetzt die App vor dem Senden an die KI durch Kürzel. <a href="#" onclick="openPrivacyInfo(); return false;">Datenschutz</a>'
+    : hint.dataset.ownText;
+  document.getElementById('aiOwnKeySummary').hidden = !offered;
+  box.open = !offered || aiProvider(model) !== 'tp';
+  if (!box.dataset.bound) {
+    box.dataset.bound = '1';
+    box.addEventListener('toggle', () => {
+      if (box.open || !tpAiOffered()) return;
+      const sel = document.getElementById('geminiModelSelect');
+      if (aiProvider(sel.value) !== 'tp') { sel.value = TP_AI_MODEL; aiSettingsModelChanged(); }
+    });
+  }
+}
+
+/* KI von Teacher’s Pet gewählt: Hinweis und Kontingent statt Schlüssel */
+function aiSettingsModelChanged() {
+  const tp = aiProvider(document.getElementById('geminiModelSelect').value) === 'tp';
+  document.getElementById('aiTpBox').hidden = !tp;
+  if (tp) tpRenderUsage();
 }
 
 function saveAiSettings() {
@@ -73,7 +122,9 @@ function saveAiSettings() {
   const profile = document.getElementById('aiProfileInput').value.trim();
   localStorage.setItem(AI_CONFIG_KEY, JSON.stringify({ apiKey, anthropicKey, model, thinking, profile }));
   closeModal('aiSettingsModal');
-  if (!aiKeyFor({ apiKey, anthropicKey }, model)) {
+  if (aiProvider(model) === 'tp' && !tpAiReady()) {
+    showToast('Gespeichert. Für die KI von Teacher’s Pet bitte noch in der Cloud anmelden.');
+  } else if (!aiKeyFor({ apiKey, anthropicKey }, model)) {
     showToast(`Gespeichert. Für ${aiModelLabel(model)} fehlt noch der passende API-Schlüssel.`);
   } else {
     showToast('KI-Einstellungen lokal gespeichert.');
@@ -488,21 +539,33 @@ async function claudeStream(apiKey, body, timeoutMs, onProgress) {
   };
   const hardTimer = setTimeout(() => controller.abort(), timeoutMs);
   bumpIdle();
-  const headers = {
-    'Content-Type': 'application/json',
-    'x-api-key': apiKey,
-    'anthropic-version': ANTHROPIC_API_VERSION,
-    // Nötig für Aufrufe direkt aus dem Browser (CORS); der Schlüssel gehört der Lehrkraft selbst
-    'anthropic-dangerous-direct-browser-access': 'true'
-  };
-  if (body.fallbacks) headers['anthropic-beta'] = ANTHROPIC_FALLBACK_BETA;
+  const tp = apiKey === 'tp';
+  let url = ANTHROPIC_API_URL, headers, payload;
+  if (tp) {
+    // KI von Teacher’s Pet: derselbe Auftrag geht an den Server (supabase/functions/ai), angemeldet mit dem Cloud-Konto
+    const req = await tpAiRequest();
+    url = req.url;
+    headers = { ...req.headers, 'anthropic-version': ANTHROPIC_API_VERSION };
+    payload = { job: tpAiJobId(), want: tpWantSonnet() ? 'sonnet' : undefined, body: { ...body, stream: true } };
+  } else {
+    headers = {
+      'Content-Type': 'application/json',
+      'x-api-key': apiKey,
+      'anthropic-version': ANTHROPIC_API_VERSION,
+      // Nötig für Aufrufe direkt aus dem Browser (CORS); der Schlüssel gehört der Lehrkraft selbst
+      'anthropic-dangerous-direct-browser-access': 'true'
+    };
+    if (body.fallbacks) headers['anthropic-beta'] = ANTHROPIC_FALLBACK_BETA;
+    payload = { ...body, stream: true };
+  }
   try {
-    const resp = await fetch(ANTHROPIC_API_URL, {
-      method: 'POST', headers, signal: controller.signal, body: JSON.stringify({ ...body, stream: true })
+    const resp = await fetch(url, {
+      method: 'POST', headers, signal: controller.signal, body: JSON.stringify(payload)
     });
+    if (tp) tpAiNoteUsage(resp);
     if (!resp.ok || !resp.body) {
       const json = await resp.json().catch(() => ({}));
-      return { status: resp.status, ok: false, error: json.error?.message || `API-Fehler (${resp.status})` };
+      return { status: resp.status, ok: false, tp, error: json.error?.message || `API-Fehler (${resp.status})` };
     }
 
     const reader = resp.body.getReader();
@@ -589,6 +652,10 @@ async function claudeGenerate(apiKey, buildBody, timeoutMs, onStatus, onProgress
 }
 
 function claudeAnswerText(r) {
+  if (!r.ok && r.tp) {
+    if (r.status === 401) throw new Error('Die Anmeldung ist abgelaufen. Bitte in der Cloud neu anmelden und dann erneut starten.');
+    throw new Error(r.error || `KI-Fehler (${r.status})`);
+  }
   if (!r.ok) {
     if (r.status === 401) throw new Error('Der Claude API-Schlüssel ist ungültig. Bitte in den KI-Einstellungen prüfen.');
     if (r.status === 402 || /credit balance/i.test(r.error || '')) throw new Error('Das Guthaben im Claude-Konto ist aufgebraucht. Bitte auf platform.claude.com aufladen.');
@@ -627,7 +694,7 @@ function aiPrepare() {
 
 function aiTimeoutMs(model, kind) {
   const t = AI_TIMEOUTS[kind] || AI_TIMEOUTS.sheet;
-  return aiProvider(model) === 'anthropic' ? t[0] : t[1];
+  return aiIsClaude(model) ? t[0] : t[1];
 }
 
 function aiErrorText(err, long = false) {
@@ -658,7 +725,7 @@ async function aiGenerate(opts) {
   const apiKey = aiKeyFor(cfg, model);
   const images = Array.isArray(opts.images) && opts.images.length ? opts.images : (imageBase64 ? [imageBase64] : []);
 
-  if (aiProvider(model) === 'anthropic') {
+  if (aiIsClaude(model)) {
     const buildBody = (advanced) => {
       const content = [];
       // Mehrere Bilder: jeweils mit kurzer Beschriftung davor, damit die KI sie auseinanderhält

@@ -1,0 +1,181 @@
+// KI-Server (supabase/functions/ai): Anmeldung, Kontingent, Modell je Tarif, Zählung je Material.
+// Datenbank und KI-Anbieter sind simuliert; es läuft nur die Funktion selbst, ohne Browser.
+const { test, expect } = require('@playwright/test');
+const { handle, cleanBody, upstreamConfig, chooseTier } = require('../supabase/functions/ai/index.ts');
+
+const ENV = { SUPABASE_URL: 'https://db.test', SUPABASE_SERVICE_ROLE_KEY: 'service', AI_API_KEY: 'bedrock-key' };
+
+function sse(events) {
+  return events.map(e => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join('');
+}
+const OK_STREAM = sse([
+  { type: 'message_start', message: { usage: { input_tokens: 1200, output_tokens: 1, cache_read_input_tokens: 800 } } },
+  { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+  { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: '{"ok":true}' } },
+  { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 345 } },
+  { type: 'message_stop' }
+]);
+
+/* Simulierte Datenbank und KI. quota = Antwort von tp_quota */
+function fakeWorld({ quota, usage = [], upstream = () => new Response(OK_STREAM, { status: 200 }) }) {
+  const world = { usage: [...usage], upstreamCalls: [], nextId: 1 };
+  const orig = global.fetch;
+  global.fetch = async (url, init = {}) => {
+    url = String(url);
+    if (url === 'https://db.test/auth/v1/user') {
+      return init.headers.Authorization === 'Bearer gut' ? Response.json({ id: 'u1', email: 'a@b.de' }) : new Response('{}', { status: 401 });
+    }
+    if (url.startsWith('https://db.test/rest/v1/rpc/tp_quota')) return Response.json(quota);
+    if (url.startsWith('https://db.test/rest/v1/tp_ai_usage')) {
+      if (init.method === 'POST') {
+        const row = { id: world.nextId++, ...JSON.parse(init.body), created_at: new Date().toISOString() };
+        world.usage.push(row);
+        return Response.json([row]);
+      }
+      if (init.method === 'PATCH') {
+        const id = Number(url.match(/id=eq\.(\d+)/)[1]);
+        Object.assign(world.usage.find(r => r.id === id), JSON.parse(init.body));
+        return new Response(null, { status: 204 });
+      }
+      return Response.json(world.usage);
+    }
+    world.upstreamCalls.push({ url, headers: init.headers, body: JSON.parse(init.body) });
+    return upstream();
+  };
+  world.restore = () => { global.fetch = orig; };
+  return world;
+}
+
+function request(body, token = 'gut') {
+  return new Request('https://db.test/functions/v1/ai', {
+    method: 'POST', headers: { Authorization: 'Bearer ' + token, 'anthropic-version': '2026-10-21' }, body: JSON.stringify(body)
+  });
+}
+const AUFTRAG = {
+  job: 'drf_1',
+  body: { model: 'tp-included', max_tokens: 64000, messages: [{ role: 'user', content: 'Arbeitsblatt' }], system: [{ type: 'text', text: 'sys' }],
+    output_config: { effort: 'xhigh', format: { type: 'json_schema', schema: {} } }, fallbacks: 'default', tools: [{ name: 'boese' }] }
+};
+const BETA_HAIKU = { account: true, plan: 'beta_haiku', planLabel: 'Beta Haiku', model: 'haiku', period: 'week', admin: false, enabled: true,
+  haiku: { used: 3, limit: 20 }, sonnet: { used: 1, limit: 5 } };
+
+test('Auftrag geht mit dem Modell des Tarifs an Bedrock EU, Zählung mit Tokens', async () => {
+  const w = fakeWorld({ quota: BETA_HAIKU });
+  try {
+    const resp = await handle(request(AUFTRAG), ENV);
+    expect(resp.status).toBe(200);
+    expect(resp.headers.get('x-tp-used')).toBe('4');
+    expect(resp.headers.get('x-tp-limit')).toBe('20');
+    const text = await resp.text();
+    expect(text).toContain('{\\"ok\\":true}');
+    const call = w.upstreamCalls[0];
+    expect(call.url).toBe('https://bedrock-mantle.eu-central-1.api.aws/anthropic/v1/messages');
+    expect(call.headers['x-api-key']).toBe('bedrock-key');
+    expect(call.body.model).toBe('eu.anthropic.claude-haiku-5-5');
+    expect(call.body.max_tokens).toBe(32000);
+    expect(call.body.output_config.effort).toBe('high');
+    expect(call.body.output_config.format).toBeTruthy();
+    expect(call.body.fallbacks).toBeUndefined();   // gibt es bei Bedrock nicht
+    expect(call.body.tools).toBeUndefined();       // fremde Felder werden nicht durchgereicht
+    expect(w.usage).toHaveLength(1);
+    expect(w.usage[0]).toMatchObject({ job: 'drf_1', status: 'ok', input_tokens: 1200, output_tokens: 345, cache_read_tokens: 800 });
+  } finally { w.restore(); }
+});
+
+test('Ohne gültige Anmeldung kein Aufruf', async () => {
+  const w = fakeWorld({ quota: BETA_HAIKU });
+  try {
+    const resp = await handle(request(AUFTRAG, 'falsch'), ENV);
+    expect(resp.status).toBe(401);
+    expect(w.upstreamCalls).toHaveLength(0);
+  } finally { w.restore(); }
+});
+
+test('Kontingent aufgebraucht: neues Material abgelehnt, Nachbessern am selben Material geht', async () => {
+  const full = { ...BETA_HAIKU, haiku: { used: 20, limit: 20 } };
+  const w = fakeWorld({ quota: full, usage: [{ id: 99, user_id: 'u1', job: 'drf_alt', tier: 'haiku', status: 'ok', created_at: new Date().toISOString() }] });
+  try {
+    const neu = await handle(request({ ...AUFTRAG, job: 'drf_neu' }), ENV);
+    expect(neu.status).toBe(403);
+    expect((await neu.json()).error.message).toContain('20 von 20');
+    const nach = await handle(request({ ...AUFTRAG, job: 'drf_alt' }), ENV);
+    expect(nach.status).toBe(200);
+    expect(nach.headers.get('x-tp-used')).toBe('20');
+    await nach.text();
+    expect(w.upstreamCalls).toHaveLength(1);
+  } finally { w.restore(); }
+});
+
+test('Fehler des Anbieters zählen nicht und erscheinen nicht als Anmeldefehler', async () => {
+  const w = fakeWorld({ quota: BETA_HAIKU, upstream: () => Response.json({ message: 'Access denied' }, { status: 403 }) });
+  try {
+    const resp = await handle(request(AUFTRAG), ENV);
+    expect(resp.status).toBe(502);
+    expect(w.usage[0].status).toBe('failed');
+  } finally { w.restore(); }
+});
+
+test('Überlastung wird als 529 gemeldet (App versucht es erneut)', async () => {
+  const w = fakeWorld({ quota: BETA_HAIKU, upstream: () => new Response('busy', { status: 429 }) });
+  try {
+    expect((await handle(request(AUFTRAG), ENV)).status).toBe(529);
+  } finally { w.restore(); }
+});
+
+test('Admin ohne Limit, Abfrage des Stands', async () => {
+  const w = fakeWorld({ quota: { ...BETA_HAIKU, admin: true, model: 'sonnet', haiku: { used: 0, limit: null }, sonnet: { used: 500, limit: null } } });
+  try {
+    const st = await handle(request({ action: 'status' }), ENV);
+    expect((await st.json()).sonnet.used).toBe(500);
+    const resp = await handle(request(AUFTRAG), ENV);
+    expect(resp.status).toBe(200);
+    expect(resp.headers.get('x-tp-limit')).toBe('');
+    await resp.text();
+    expect(w.upstreamCalls[0].body.model).toBe('eu.anthropic.claude-sonnet-5-5');
+  } finally { w.restore(); }
+});
+
+test('Anbieter Anthropic direkt umschaltbar, Fallback nur dort', () => {
+  const up = upstreamConfig({ AI_PROVIDER: 'anthropic' }, 'sonnet');
+  expect(up).toEqual({ provider: 'anthropic', model: 'claude-sonnet-5-5', url: 'https://api.anthropic.com/v1/messages' });
+  expect(cleanBody(AUFTRAG.body, up.model, up.provider).fallbacks).toBe('default');
+  expect(upstreamConfig({ MODEL_HAIKU: 'global.anthropic.claude-haiku-5-5' }, 'haiku').model).toBe('global.anthropic.claude-haiku-5-5');
+});
+
+test('Anspruchsvoller Auftrag läuft über Sonnet, zählt im Sonnet-Kontingent', async () => {
+  const w = fakeWorld({ quota: BETA_HAIKU });
+  try {
+    const resp = await handle(request({ ...AUFTRAG, want: 'sonnet' }), ENV);
+    expect(resp.status).toBe(200);
+    expect(resp.headers.get('x-tp-model')).toBe('sonnet');
+    expect(resp.headers.get('x-tp-used')).toBe('2');
+    expect(resp.headers.get('x-tp-limit')).toBe('5');
+    await resp.text();
+    expect(w.upstreamCalls[0].body.model).toBe('eu.anthropic.claude-sonnet-5-5');
+    expect(w.usage[0]).toMatchObject({ tier: 'sonnet', status: 'ok' });
+  } finally { w.restore(); }
+});
+
+test('Sonnet aufgebraucht: Ausweichen auf Haiku mit Hinweis; Haiku aufgebraucht: kein Sprung zu Sonnet', async () => {
+  const w = fakeWorld({ quota: { ...BETA_HAIKU, sonnet: { used: 5, limit: 5 } } });
+  try {
+    const resp = await handle(request({ ...AUFTRAG, want: 'sonnet' }), ENV);
+    expect(resp.status).toBe(200);
+    expect(resp.headers.get('x-tp-model')).toBe('haiku');
+    expect(resp.headers.get('x-tp-fallback')).toBe('1');
+    await resp.text();
+  } finally { w.restore(); }
+  expect(chooseTier({ ...BETA_HAIKU, haiku: { used: 20, limit: 20 } }, undefined, null).tier).toBeNull();
+  expect(chooseTier({ ...BETA_HAIKU, model: 'sonnet', sonnet: { used: 15, limit: 15 } }, undefined, null)).toMatchObject({ tier: 'haiku', fallback: true });
+  expect(chooseTier(BETA_HAIKU, undefined, 'sonnet')).toMatchObject({ tier: 'sonnet', isNew: false });   // Nachbessern bleibt beim Modell
+});
+
+test('Konto ohne Tarif (noch kein Zugangscode): verständliche Meldung, kein Aufruf', async () => {
+  const w = fakeWorld({ quota: { ...BETA_HAIKU, plan: 'none', haiku: { used: 0, limit: 0 }, sonnet: { used: 0, limit: 0 } } });
+  try {
+    const resp = await handle(request(AUFTRAG), ENV);
+    expect(resp.status).toBe(403);
+    expect((await resp.json()).error.message).toContain('Zugangscode');
+    expect(w.upstreamCalls).toHaveLength(0);
+  } finally { w.restore(); }
+});
