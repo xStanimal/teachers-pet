@@ -1233,6 +1233,7 @@ grant select, insert, update, delete on table public.notenmanager_data to authen
         <ul>
           <li>Nur Ende-zu-Ende verschlüsselt (AES-256). Der Schlüssel verlässt nie dein Gerät.</li>
           <li>Ohne deinen Schlüssel kann niemand die Daten lesen, auch nicht der Server.</li>
+          <li>Für dein Konto liegen nur E-Mail-Adresse, Tarif und die Zahl der erstellten Materialien auf dem Server (Supabase, Frankfurt).</li>
         </ul>
       </section>
       <section>
@@ -1256,7 +1257,8 @@ grant select, insert, update, delete on table public.notenmanager_data to authen
     <ul class="privacy-list">
       <li>Fotografiere keine Klassenlisten oder Schülerarbeiten mit Namen. Bilder kann die App nicht anonymisieren.</li>
       <li>Spitznamen oder anders geschriebene Namen erkennt die App nicht. Schreib in Notizen lieber „ein Schüler“ als einen Namen.</li>
-      <li>Du nutzt deinen eigenen KI-Schlüssel. Claude (Anthropic) nutzt API-Eingaben laut seinen geschäftlichen Bedingungen nicht zum Training. Bei Gemini (Google) gelten im kostenlosen Tarif lockerere Regeln als im bezahlten, Google rät dort von personenbezogenen Daten ab.</li>
+      <li>KI von Teacher’s Pet (Standard mit Konto): Deine Aufträge gehen über den Server von Teacher’s Pet in Frankfurt an Claude (Anthropic), betrieben von Amazon Web Services in Rechenzentren in der EU (AWS Bedrock). AWS gibt die Eingaben nicht an Anthropic weiter und nutzt sie nicht zum Training. Der Server speichert deine Aufträge nicht, er zählt nur, wie viele Materialien du erstellt hast.</li>
+      <li>Mit eigenem KI-Schlüssel gehen die Aufträge direkt an den Anbieter. Claude (Anthropic) nutzt API-Eingaben laut seinen geschäftlichen Bedingungen nicht zum Training. Bei Gemini (Google) gelten im kostenlosen Tarif lockerere Regeln als im bezahlten, Google rät dort von personenbezogenen Daten ab.</li>
       <li>In vielen Bundesländern brauchen Lehrkräfte eine Genehmigung der Schulleitung, um Schülerdaten wie Noten auf privaten Geräten zu verarbeiten. Kläre das im Zweifel mit der Schulleitung oder dem Datenschutzbeauftragten.</li>
     </ul>
     <p class="hint">Dieser Hinweis erklärt, wie die App arbeitet. Er ist keine Rechtsberatung.</p>

@@ -27,6 +27,10 @@ async function serveApp(context) {
     const url = new URL(route.request().url());
     let rel = decodeURIComponent(url.pathname);
     if (rel === '/') rel = '/index.html';
+    // Fester Server aus config.js nie in Tests: ohne eigene Vorgabe (support/beta.js) läuft die App wie ohne festen Server.
+    if (rel === '/config.js') {
+      return route.fulfill({ status: 200, contentType: MIME['.js'], body: "const TP_CLOUD = { url: '', key: '' };" });
+    }
     const file = path.join(ROOT, rel);
     if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
       return route.fulfill({ status: 404, body: 'nicht gefunden' });
