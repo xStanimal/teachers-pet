@@ -26,10 +26,10 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   Sync-Basis in IndexedDB). Wird vor `privacy.js` geladen.
 - `config.js` – fester Cloud-Server für alle Lehrkräfte (`TP_CLOUD { url, key }`, Publishable-Schlüssel ist öffentlich). Leer = wie früher
   URL/Schlüssel im Cloud-Dialog. Wird als erstes Skript nach supabase-js geladen.
-- `account.js` – Konto & KI von Teacher’s Pet (Beta): Anmeldung per Code/Link aus der E-Mail am festen Server, Daten-Passwort festlegen,
-  KI über den eigenen Server mit Kontingent. Wird vor `app.js` geladen.
-- `supabase/` – `beta.sql` (Tabellen `tp_plans`, `tp_accounts`, `tp_schools`, `tp_ai_usage`, Funktionen `tp_quota`, `tp_my_quota`,
-  `tp_set_plan`, Ansicht `tp_overview`; mehrfach ausführbar) und `functions/ai/index.ts` (Edge Function „ai“ = KI-Proxy).
+- `account.js` – Konto & KI von Teacher’s Pet (Beta): Konto erstellen mit Zugangscode, Anmeldung per Code/Link aus der E-Mail am festen Server,
+  Daten-Passwort festlegen, KI über den eigenen Server mit Kontingent je Modell (Haiku/Sonnet). Wird vor `app.js` geladen.
+- `supabase/` – `beta.sql` (Tabellen `tp_plans`, `tp_accounts`, `tp_codes`, `tp_schools`, `tp_ai_usage`, Funktionen `tp_quota`, `tp_my_quota`,
+  `tp_check_code`, `tp_redeem_code`, `tp_make_codes`, `tp_set_plan`, Ansicht `tp_overview`; mehrfach ausführbar) und `functions/ai/index.ts` (Edge Function „ai“ = KI-Proxy).
 - `privacy.js` – Datenschutz: Schülernamen vor jedem KI-Aufruf durch Kürzel ersetzen, Hinweis-Dialog. Wird vor `app.js` geladen.
 - `classprofile.js` – Klassenprofil pro Kurs (Kurs-Dialog `openCourseModal`/`saveCourse`, Prompt-Text, Hinweise). Wird vor `app.js` geladen.
 - `curriculum.js` – Lehrplan & Stoff pro Kurs (Behandelt, Lehrplan-Kompetenzen, Inhaltsverzeichnis, Stoffverteilung). Wird vor `app.js` geladen.
@@ -236,22 +236,31 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - Fester Server: `tpCloudPreset()` aus `config.js`. `initSupabase` nimmt gespeicherte URL/Schlüssel, sonst den festen Server (auch für die
   Rückkehr über den Link aus der E-Mail, supabase-js liest die Anmeldung aus der Adresse). Neue Clients nur über `cloudConnect(url, key)`
   (setzt `cloudConn`). Gespeichert wird bei fester Anmeldung `url: ''`, damit ein Serverwechsel in `config.js` greift.
-- Anmeldung: `cloudSendCode` (`signInWithOtp`, `shouldCreateUser: false`: nur eingeladene Konten) → `cloudVerifyCode` (`verifyOtp` type
-  `email`, sonst `invite`) → `cloudSignedIn`. Ohne Master-Key: liegen Daten in der Cloud, fragt der Abgleich (`#unlockModal`), sonst
-  `#cloudKeySetup` → `cloudSetMasterKey` (zweimal, mind. 8 Zeichen). Passwort-Anmeldung und eigener Server bleiben (`tpPasswordMode`).
-- KI: Modell `tp-included` (`TP_AI_MODEL`, Anbieter `tp`), Standard ohne eigene Schlüssel, wenn `tpAiOffered()`. Gleicher Auftrag wie
-  an Claude (`aiIsClaude`), `claudeStream` schickt ihn mit Anmelde-Token an `/functions/v1/ai` als `{ job, body }`. `job` = `draftSession.id`
-  (`tpAiJobId`): ein Material zählt einmal, auch mit Grafik-Nachbesserung. Kontingent: `tpFetchUsage` (`{ action: 'status' }`) bzw.
-  Kopfzeilen `x-tp-used/-limit/-model`, Anzeige `tpUsageText` in `#tpQuotaLine` und `#aiTpQuota`.
+- Anmeldung und Konto erstellen: `cloudSendCode` (`signInWithOtp`; mit Zugangscode in `#tpAccessCodeInput` erst `tp_check_code` (anon),
+  dann `shouldCreateUser: true`, sonst nur bestehende Konten) → `cloudVerifyCode` (`verifyOtp` type `email`, sonst `signup`/`invite`) →
+  `cloudSignedIn` löst den Code ein (`tpRedeemCode` → `tp_redeem_code`, setzt den Tarif). Konto ohne Tarif (`tpNeedsAccessCode`): Feld
+  `#tpRedeemBox` im Cloud-Dialog. Ohne Master-Key: liegen Daten in der Cloud, fragt der Abgleich (`#unlockModal`), sonst `#cloudKeySetup` →
+  `cloudSetMasterKey` (zweimal, mind. 8 Zeichen). Mit Code-Anmeldung kein Master-Key-Feld; Passwort-Anmeldung und eigener Server bleiben (`tpPasswordMode`).
+- KI: Modell `tp-included` (`TP_AI_MODEL`, Anbieter `tp`), Standard ohne eigene Schlüssel, wenn `tpAiOffered()`; dann liegen Modellwahl und
+  Schlüsselfelder eingeklappt unter „Eigenen KI-Schlüssel verwenden“ (`aiSettingsOwnKeyUI`). Gleicher Auftrag wie an Claude (`aiIsClaude`),
+  `claudeStream` schickt ihn mit Anmelde-Token an `/functions/v1/ai` als `{ job, want, body }`. `job` = `draftSession.id` (`tpAiJobId`):
+  ein Material zählt einmal, auch mit Grafik-Nachbesserung und Material zum Verlaufsplan. `want: 'sonnet'` bei anspruchsvollen Aufträgen
+  (`TP_SONNET_TYPES`: Klassenarbeit, ganze Stunde, Stundenphase; `tpWantSonnet`), sonst Standardmodell des Tarifs. Kontingent je Modell:
+  `tpFetchUsage` (`{ action: 'status' }` → `{ plan, planLabel, model, period, admin, haiku{used,limit}, sonnet{used,limit} }`) bzw. Kopfzeilen
+  `x-tp-used/-limit/-model/-fallback`, Anzeige `tpUsageText` in `#tpQuotaLine`/`#aiTpQuota`, in Schritt 2 `#crTpModel` (`tpRenderCreateModel`).
+  `tpUsageStamp` verhindert, dass eine ältere Abfrage einen neueren Stand überschreibt.
 - Server (`supabase/functions/ai/index.ts`, Deno, eine Datei ohne Importe): prüft Anmeldung (`/auth/v1/user`), `tp_quota` (Woche ab Montag
-  bzw. Monat, deutsche Zeit; gezählt werden Aufträge mit mindestens einem erfolgreichen Aufruf), Tageslimit `MAX_CALLS_PER_DAY`, setzt Modell
-  des Tarifs (`haiku|sonnet` → `MODEL_*`), begrenzt `max_tokens` (32000) und Denktiefe (höchstens hoch), lässt nur bekannte Felder durch
+  bzw. Monat, deutsche Zeit; gezählt werden Aufträge mit mindestens einem erfolgreichen Aufruf, je Modell `tier`), Tageslimit `MAX_CALLS_PER_DAY`,
+  wählt das Modell per `chooseTier` (begonnenes Material bleibt beim Modell; Sonnet aufgebraucht/nicht im Tarif → Haiku mit `x-tp-fallback`,
+  nie Haiku → Sonnet), begrenzt `max_tokens` (32000) und Denktiefe (höchstens hoch), lässt nur bekannte Felder durch
   (`cleanBody`), reicht den SSE-Strom durch und schreibt Tokens in `tp_ai_usage`. Anbieter per Secret `AI_PROVIDER`: `bedrock` (Standard,
   `bedrock-mantle.{AI_REGION}.api.aws/anthropic/v1/messages`, EU-Profil `eu.anthropic.claude-…`, kein `fallbacks`) oder `anthropic`.
   Fehler des Anbieters nie als 401/403 weitergeben (die App hielte sonst die Anmeldung für ungültig); Überlastung als 529 (App wiederholt).
-- Tarife `tp_plans` (beta/free/plus/pro/school, Modell, Woche/Monat, Kontingent; Werte außer Beta vorläufig), Konto `tp_accounts`
-  (neues Konto per Trigger im Tarif Beta, `model`/`quota` überschreiben den Tarif, `is_admin` = ohne Limit, `school_id` vorbereitet).
-  Lehrkräfte lesen nur ihr eigenes Konto; schreiben darf nur der Service-Schlüssel bzw. der SQL-Editor (`tp_set_plan`).
+- Tarife `tp_plans` (`model` = Standardmodell, `haiku_quota`/`sonnet_quota` je Zeitraum, 0 = nicht enthalten; `none`, `beta_haiku`,
+  `beta_sonnet`, `free`, `plus`, `pro`, `school`, Werte außer Beta vorläufig), Konto `tp_accounts` (neues Konto per Trigger im Tarif `none`,
+  eigene Kontingente überschreiben den Tarif, `is_admin` = ohne Limit, `access_code`, `school_id` vorbereitet), Zugangscodes `tp_codes`
+  (`tp_make_codes(plan, anzahl, max_uses)` im SQL-Editor). Lehrkräfte lesen nur ihr eigenes Konto; schreiben dürfen nur `tp_redeem_code`,
+  der Service-Schlüssel bzw. der SQL-Editor (`tp_set_plan`).
 - Grenze Supabase Free: eine Edge Function darf höchstens 150 s laufen (Pro: 400 s). Lange Aufträge mit hoher Denktiefe können daran scheitern.
 - Tests: `tests/ki-server.spec.js` (Funktion allein), `tests/beta-zugang.spec.js` (App + echte Funktion, Datenbank/Bedrock simuliert, `tests/support/beta.js`).
 

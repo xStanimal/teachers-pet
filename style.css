@@ -5116,3 +5116,4 @@ label.ls-tile-add { border-style: dashed; border-color: rgba(120, 80, 50, 0.2); 
 .ai-own-keys { margin: 0 0 12px; }
 .ai-own-keys > summary { cursor: pointer; color: var(--primary); font-weight: 700; font-size: 13.5px; margin-bottom: 10px; }
 .ai-own-keys > summary[hidden] { display: none; }
+.cr-tp-model { text-align: center; margin: 4px 0 8px; }

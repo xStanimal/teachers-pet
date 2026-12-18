@@ -93,6 +93,7 @@ function edHasSheet() {
 function crOnOpen(lessonId) {
   crPendingLessonKey = '';
   edClearAiStatus();
+  if (typeof tpAiReady === 'function' && tpAiReady()) tpFetchUsage();   // Modell und Rest für Schritt 2
   const topic = document.getElementById('aiTopic');
   const les = lessonId && state.lessons.find(l => l.id === lessonId);
   if (topic) topic.value = les && les.topic ? les.topic : '';
@@ -165,6 +166,7 @@ function crSyncType() {
   const topic = document.getElementById('aiTopic');
   if (topic) topic.placeholder = type === 'vocab_list' ? 'z. B. Unit 3, Station 1' : type === 'exam' ? 'z. B. Klassenarbeit Nr. 2: Simple Past' : 'z. B. Simple Past – unregelmäßige Verben';
   crModal()?.querySelectorAll('.cr-tile').forEach(b => b.classList.toggle('on', b.dataset.type === type));
+  tpRenderCreateModel(type);
 }
 
 /* Stunden zur Auswahl: die nächsten zwei Wochen (auch aus der Vorlage) und die letzten Stunden des Kurses */

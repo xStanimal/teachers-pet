@@ -7,6 +7,22 @@ const TP_AI_FUNCTION = 'ai';
 let tpUsage = null;            // letzter bekannter Stand { plan, planLabel, model, period, used, limit, admin, enabled }
 let tpPasswordMode = false;    // Cloud-Dialog: alte Anmeldung mit Passwort / eigenem Server zeigen
 let tpCodeEmail = '';          // E-Mail, an die zuletzt ein Code ging
+let tpPendingAccessCode = '';
+let tpUsageStamp = 0;          // zählt jede neue Angabe zum Verbrauch: alte Abfragen überschreiben keine neueren  // Zugangscode, der nach der Anmeldung eingelöst wird
+
+/* Anspruchsvolle Aufträge laufen über Claude Sonnet, alles andere über das Standardmodell des Tarifs (meist Haiku).
+   Der Server weicht auf Haiku aus, wenn das Sonnet-Kontingent aufgebraucht ist. */
+const TP_SONNET_TYPES = ['exam', 'full_lesson', 'lesson_phase'];
+
+function tpWantSonnet() {
+  const modal = document.getElementById('aiAssistantModal');
+  if (!modal || !modal.classList.contains('open')) return false;   // z. B. Lehrplan auslesen: einfach
+  const sel = document.getElementById('aiPresetType');
+  const type = (sel && sel.value) || '';
+  if (TP_SONNET_TYPES.includes(type)) return true;
+  if (typeof activeQuickTest !== 'undefined' && activeQuickTest && activeQuickTest.type === 'exam') return true;
+  return false;
+}
 
 /* Fest eingestellter Server aus config.js oder null */
 function tpCloudPreset() {
@@ -44,22 +60,30 @@ function tpAiNoteUsage(resp) {
   const used = resp.headers.get('x-tp-used');
   if (used === null) return;
   const limit = resp.headers.get('x-tp-limit');
-  tpUsage = { ...(tpUsage || {}), used: Number(used), limit: limit === '' || limit === null ? null : Number(limit),
-    model: resp.headers.get('x-tp-model') || (tpUsage && tpUsage.model) };
+  tpUsageStamp++;
+  const tier = resp.headers.get('x-tp-model') === 'haiku' ? 'haiku' : 'sonnet';
+  tpUsage = { ...(tpUsage || {}), [tier]: { used: Number(used), limit: limit === '' || limit === null ? null : Number(limit) } };
   tpRenderUsage();
+  if (resp.headers.get('x-tp-fallback') === '1') {
+    showToast('Das Sonnet-Kontingent ist aufgebraucht. Dieses Material entsteht mit Claude Haiku.');
+  }
 }
 
 /* Stand beim Server abfragen (Tarif, Modell, verbraucht) */
 async function tpFetchUsage() {
   if (!tpAiReady()) { tpUsage = null; tpRenderUsage(); return null; }
+  const stamp = ++tpUsageStamp;
+  let next;
   try {
     const req = await tpAiRequest();
     const resp = await fetch(req.url, { method: 'POST', headers: req.headers, body: JSON.stringify({ action: 'status' }) });
     const data = await resp.json().catch(() => null);
-    tpUsage = resp.ok && data ? data : { error: (data && data.error && data.error.message) || `Fehler ${resp.status}` };
+    next = resp.ok && data ? data : { error: (data && data.error && data.error.message) || `Fehler ${resp.status}` };
   } catch (e) {
-    tpUsage = { error: e.message || String(e) };
+    next = { error: e.message || String(e) };
   }
+  if (stamp !== tpUsageStamp) return tpUsage;   // inzwischen kam ein neuerer Stand (z. B. aus einem KI-Auftrag)
+  tpUsage = next;
   tpRenderUsage();
   return tpUsage;
 }
@@ -69,12 +93,40 @@ function tpUsageText(u = tpUsage) {
   if (u.error) return 'KI-Kontingent gerade nicht abrufbar.';
   if (u.account === false) return 'Für dieses Konto ist die KI von Teacher’s Pet nicht freigeschaltet.';
   if (u.enabled === false) return 'Die KI von Teacher’s Pet ist für dieses Konto gerade nicht freigeschaltet.';
-  const model = u.model === 'haiku' ? 'Claude Haiku' : 'Claude Sonnet';
+  if (tpNeedsAccessCode(u)) return 'Noch keine KI freigeschaltet: Bitte den Zugangscode eingeben.';
   const when = u.period === 'month' ? 'diesen Monat' : 'diese Woche';
-  const parts = [u.planLabel ? `Tarif ${u.planLabel}` : '', model];
-  if (u.limit == null) parts.push(u.used != null ? `${when} ${u.used} Materialien, ohne Limit` : 'ohne Limit');
-  else parts.push(`${when} ${u.used} von ${u.limit} Materialien`);
-  return parts.filter(Boolean).join(' · ');
+  const one = (t, name) => {
+    const q = u[t] || {};
+    if (q.limit == null) return u.admin ? `${name} ${q.used || 0} (ohne Limit)` : '';
+    if (!q.limit) return '';
+    return `${name} ${q.used || 0} von ${q.limit}`;
+  };
+  const parts = [one('haiku', 'Haiku'), one('sonnet', 'Sonnet')].filter(Boolean);
+  return [u.planLabel ? `Tarif ${u.planLabel}` : '', parts.length ? `${when}: ${parts.join(', ')} Materialien` : ''].filter(Boolean).join(' · ');
+}
+
+/* Schritt 2 im Erstellen: mit welchem Modell der Auftrag läuft und wie viel noch übrig ist */
+function tpRenderCreateModel(type) {
+  const el = document.getElementById('crTpModel');
+  if (!el) return;
+  const u = tpUsage;
+  const on = typeof aiProvider === 'function' && aiProvider(resolveAiModel(getAiConfig())) === 'tp' && u && u.account && !u.error && !tpNeedsAccessCode(u);
+  if (!on) { el.hidden = true; return; }
+  if (type === undefined) type = document.getElementById('aiPresetType')?.value || '';
+  const hard = TP_SONNET_TYPES.includes(type);
+  const left = (t) => { const q = u[t] || {}; return q.limit == null ? (u.admin ? Infinity : 0) : q.limit - (q.used || 0); };
+  let tier = hard ? 'sonnet' : (u.model === 'sonnet' ? 'sonnet' : 'haiku');
+  let note = hard ? ' (anspruchsvoller Auftrag)' : '';
+  if (tier === 'sonnet' && left('sonnet') <= 0 && left('haiku') > 0) { tier = 'haiku'; note = ' (Sonnet-Kontingent aufgebraucht)'; }
+  const l = left(tier);
+  const rest = l === Infinity ? '' : l > 0 ? ` · noch ${l} ${u.period === 'month' ? 'diesen Monat' : 'diese Woche'}` : ' · Kontingent aufgebraucht';
+  el.textContent = `Läuft mit Claude ${tier === 'sonnet' ? 'Sonnet' : 'Haiku'}${note}${rest}`;
+  el.hidden = false;
+}
+
+/* Konto ohne Tarif (selbst erstellt, Code noch nicht eingelöst) */
+function tpNeedsAccessCode(u = tpUsage) {
+  return !!(u && u.account !== false && !u.error && !u.admin && !((u.haiku || {}).limit > 0) && !((u.sonnet || {}).limit > 0));
 }
 
 function tpRenderUsage() {
@@ -85,6 +137,9 @@ function tpRenderUsage() {
     el.textContent = text;
     el.hidden = !text;
   });
+  tpRenderCreateModel();
+  const redeem = document.getElementById('tpRedeemBox');
+  if (redeem) redeem.hidden = !(currentUser && tpNeedsAccessCode());
 }
 
 /* ---------- Anmeldung per Code aus der E-Mail (fester Server) ---------- */
@@ -102,12 +157,21 @@ async function cloudSendCode() {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return showCloudError('Bitte eine gültige E-Mail-Adresse eingeben.');
   const client = tpPresetClient();
   if (!client) return showCloudError('Kein Server eingestellt.');
+  const accessInput = document.getElementById('tpAccessCodeInput');
+  const access = tpNormCode(accessInput ? accessInput.value : '');
   showCloudError('');
   const btn = document.getElementById('tpSendCodeBtn');
   btn.disabled = true;
   try {
+    if (access) {
+      // Neues Konto nur mit gültigem Zugangscode; eingelöst wird er nach der Anmeldung (tp_redeem_code)
+      const { data: label, error: codeErr } = await client.rpc('tp_check_code', { p_code: access });
+      if (codeErr) throw new Error('Der Zugangscode konnte nicht geprüft werden: ' + codeErr.message);
+      if (!label) { showCloudError('Dieser Zugangscode ist ungültig oder schon verbraucht.'); return; }
+    }
+    tpPendingAccessCode = access;
     const { error } = await client.auth.signInWithOtp({
-      email, options: { shouldCreateUser: false, emailRedirectTo: location.origin + location.pathname }
+      email, options: { shouldCreateUser: !!access, emailRedirectTo: location.origin + location.pathname }
     });
     if (error) throw error;
     tpCodeEmail = email;
@@ -118,7 +182,7 @@ async function cloudSendCode() {
   } catch (err) {
     const msg = String(err.message || err);
     showCloudError(/signup|not allowed|not found|user/i.test(msg)
-      ? 'Für diese E-Mail ist noch kein Zugang freigeschaltet. Bitte die Adresse prüfen, unter der du eingeladen wurdest.'
+      ? 'Für diese E-Mail gibt es noch kein Konto. Für ein neues Konto bitte den Zugangscode eintragen.'
       : /rate|seconds|too many/i.test(msg) ? 'Bitte kurz warten, bevor ein neuer Code geschickt wird.' : 'Der Code konnte nicht geschickt werden: ' + msg);
   } finally {
     btn.disabled = false;
@@ -134,8 +198,10 @@ async function cloudVerifyCode() {
   try {
     let res = await client.auth.verifyOtp({ email, token, type: 'email' });
     if (res.error) {
-      const again = await client.auth.verifyOtp({ email, token, type: 'invite' });   // Code aus der Einladung
-      if (!again.error) res = again;
+      for (const type of ['signup', 'invite']) {   // Code aus der Bestätigung eines neuen Kontos bzw. der Einladung
+        const again = await client.auth.verifyOtp({ email, token, type });
+        if (!again.error) { res = again; break; }
+      }
     }
     if (res.error) throw res.error;
     await cloudSignedIn(res.data.user || (res.data.session && res.data.session.user), email);
@@ -154,8 +220,39 @@ async function cloudSignedIn(user, email) {
   const tpStep = document.getElementById('tpCodeStep');
   if (tpStep) tpStep.hidden = true;
   saveSbConfig('', '', email || user.email || '', masterKey);   // fester Server: URL/Schlüssel kommen aus config.js
+  if (tpPendingAccessCode) await tpRedeemCode(tpPendingAccessCode, { quiet: true });
   updateCloudModalUI();
   await syncOnStartupOrResume();   // ohne Daten-Passwort: vorhandene Daten → Entsperren, sonst Festlegen (syncRun)
+}
+
+function tpNormCode(v) {
+  return String(v || '').toUpperCase().replace(/\s+/g, '').trim();
+}
+
+/* Zugangscode einlösen: setzt den Tarif des Kontos */
+async function tpRedeemCode(code, { quiet = false } = {}) {
+  code = tpNormCode(code);
+  if (!code) return showCloudError('Bitte den Zugangscode eingeben.');
+  if (!supabaseClient || !currentUser) return showCloudError('Bitte zuerst anmelden.');
+  const { data, error } = await supabaseClient.rpc('tp_redeem_code', { p_code: code });
+  if (error) {
+    showCloudError(/ungültig|verbraucht/i.test(error.message) ? 'Dieser Zugangscode ist ungültig oder schon verbraucht.' : 'Der Code konnte nicht eingelöst werden: ' + error.message);
+    return false;
+  }
+  tpPendingAccessCode = '';
+  tpUsageStamp++;
+  const input = document.getElementById('tpAccessCodeInput');
+  if (input) input.value = '';
+  tpUsage = data || null;
+  tpRenderUsage();
+  if (!quiet) showToast(`Zugangscode eingelöst: ${data && data.planLabel ? 'Tarif ' + data.planLabel : 'KI freigeschaltet'}.`);
+  return true;
+}
+
+function tpRedeemFromBox() {
+  return tpRedeemCode(document.getElementById('tpRedeemInput').value).then(ok => {
+    if (ok) document.getElementById('tpRedeemInput').value = '';
+  });
 }
 
 function cloudShowPasswordLogin(on = true) {

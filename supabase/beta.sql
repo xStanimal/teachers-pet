@@ -1,5 +1,9 @@
--- Teacher's Pet: Konten, Tarife und KI-Kontingent (Beta). Einmal im SQL-Editor von Supabase ausführen.
+-- Teacher's Pet: Konten, Tarife, Zugangscodes und KI-Kontingent. Im SQL-Editor von Supabase ausführen.
 -- Ändert nichts an notenmanager_data (verschlüsselte Daten) und darf mehrfach ausgeführt werden.
+--
+-- Jeder Tarif hat ein Standardmodell und je ein Kontingent für Haiku und Sonnet. Anspruchsvolle Aufträge
+-- (Klassenarbeit, Stundenplanung) laufen über Sonnet, alles andere über das Standardmodell. Ist Sonnet aufgebraucht,
+-- weicht der Server auf Haiku aus. Lehrkräfte erstellen ihr Konto selbst mit einem Zugangscode, der den Tarif festlegt.
 
 -- Schulen (für spätere Schullizenzen; jetzt nur vorbereitet)
 create table if not exists public.tp_schools (
@@ -11,34 +15,56 @@ create table if not exists public.tp_schools (
   created_at timestamptz not null default now()
 );
 
--- Tarife: welches Modell, wie viele Materialien je Zeitraum. Werte für Plus/Pro/Schule sind vorläufig.
+-- Tarife. Kontingent 0 = Modell nicht enthalten. Werte außer Beta sind vorläufig.
 create table if not exists public.tp_plans (
-  id text primary key,            -- beta | free | plus | pro | school
+  id text primary key,
   label text not null,
-  model text not null check (model in ('haiku', 'sonnet')),
+  model text not null check (model in ('haiku', 'sonnet')),   -- Standardmodell für einfache Aufträge
   period text not null check (period in ('week', 'month')),
-  quota int not null              -- Materialien je Zeitraum
+  haiku_quota int not null default 0,
+  sonnet_quota int not null default 0
 );
-insert into public.tp_plans (id, label, model, period, quota) values
-  ('beta',   'Beta',   'sonnet', 'week',  15),
-  ('free',   'Gratis', 'haiku',  'month', 10),
-  ('plus',   'Plus',   'sonnet', 'month', 40),
-  ('pro',    'Pro',    'sonnet', 'month', 150),
-  ('school', 'Schule', 'sonnet', 'month', 60)
+alter table public.tp_plans add column if not exists haiku_quota int not null default 0;
+alter table public.tp_plans add column if not exists sonnet_quota int not null default 0;
+insert into public.tp_plans (id, label, model, period, haiku_quota, sonnet_quota) values
+  ('none',        'Ohne KI',     'haiku',  'month', 0,   0),
+  ('beta_haiku',  'Beta Haiku',  'haiku',  'week',  20,  5),
+  ('beta_sonnet', 'Beta Sonnet', 'sonnet', 'week',  10,  15),
+  ('free',        'Gratis',      'haiku',  'month', 10,  0),
+  ('plus',        'Plus',        'haiku',  'month', 60,  20),
+  ('pro',         'Pro',         'sonnet', 'month', 100, 100),
+  ('school',      'Schule',      'haiku',  'month', 60,  20)
 on conflict (id) do nothing;
 
--- Ein Konto je Lehrkraft. model/quota leer = Wert des Tarifs.
+-- Ein Konto je Lehrkraft. haiku_quota/sonnet_quota leer = Wert des Tarifs.
 create table if not exists public.tp_accounts (
   user_id uuid primary key references auth.users(id) on delete cascade,
   email text,
-  plan text not null default 'beta' references public.tp_plans(id),
-  model text check (model in ('haiku', 'sonnet')),
-  quota int,
+  plan text not null default 'none' references public.tp_plans(id),
+  haiku_quota int,
+  sonnet_quota int,
+  access_code text,               -- mit diesem Code erstellt bzw. freigeschaltet
   school_id uuid references public.tp_schools(id) on delete set null,
   is_admin boolean not null default false,   -- kein Limit (Stan)
   ai_enabled boolean not null default true,
   valid_until date,               -- danach keine KI über Teacher's Pet mehr
   paid_until date,                -- bezahlt bis (Rechnung)
+  note text,
+  created_at timestamptz not null default now()
+);
+alter table public.tp_accounts add column if not exists haiku_quota int;
+alter table public.tp_accounts add column if not exists sonnet_quota int;
+alter table public.tp_accounts add column if not exists access_code text;
+alter table public.tp_accounts alter column plan set default 'none';
+
+-- Zugangscodes, die Stan verteilt. Ein Code legt den Tarif fest und gilt für max_uses Konten.
+create table if not exists public.tp_codes (
+  code text primary key,
+  plan text not null references public.tp_plans(id),
+  max_uses int not null default 1,
+  uses int not null default 0,
+  valid_until date,
+  school_id uuid references public.tp_schools(id) on delete set null,
   note text,
   created_at timestamptz not null default now()
 );
@@ -48,25 +74,29 @@ create table if not exists public.tp_ai_usage (
   id bigserial primary key,
   user_id uuid not null references auth.users(id) on delete cascade,
   job text not null,
+  tier text not null default 'sonnet' check (tier in ('haiku', 'sonnet')),
   model text not null,
   status text not null default 'started',   -- started | ok | failed
   input_tokens int, output_tokens int, cache_read_tokens int, cache_write_tokens int,
   created_at timestamptz not null default now()
 );
+alter table public.tp_ai_usage add column if not exists tier text not null default 'sonnet';
 create index if not exists tp_ai_usage_user_time on public.tp_ai_usage (user_id, created_at);
 
 -- Zugriff: Lehrkräfte sehen nur ihr eigenes Konto, ändern können sie nichts. Der KI-Server nutzt den Service-Schlüssel.
 alter table public.tp_schools enable row level security;
 alter table public.tp_plans enable row level security;
 alter table public.tp_accounts enable row level security;
+alter table public.tp_codes enable row level security;
 alter table public.tp_ai_usage enable row level security;
 drop policy if exists "Eigenes Konto lesen" on public.tp_accounts;
 create policy "Eigenes Konto lesen" on public.tp_accounts for select using (auth.uid() = user_id);
 drop policy if exists "Tarife lesen" on public.tp_plans;
 create policy "Tarife lesen" on public.tp_plans for select using (true);
 grant select on public.tp_accounts, public.tp_plans to authenticated;
+revoke all on public.tp_codes from anon, authenticated;
 
--- Neue Anmeldung (Einladung) bekommt automatisch ein Konto im Tarif Beta
+-- Neues Konto (selbst erstellt oder eingeladen) startet ohne KI, bis ein Zugangscode eingelöst ist
 create or replace function public.tp_on_new_user() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
@@ -81,22 +111,24 @@ insert into public.tp_accounts (user_id, email, plan, is_admin)
 select id, email, 'pro', true from auth.users
 on conflict (user_id) do nothing;
 
--- Stand des Kontingents: Tarif, Modell, verbraucht/erlaubt im laufenden Zeitraum (Woche ab Montag, Monat ab dem 1., deutsche Zeit)
+-- Stand des Kontingents: Tarif, Standardmodell, je Modell verbraucht/erlaubt im laufenden Zeitraum
+-- (Woche ab Montag, Monat ab dem 1., deutsche Zeit). limit null = ohne Limit (Admin).
 create or replace function public.tp_quota(p_user uuid) returns json
 language plpgsql stable security definer set search_path = public as $$
 declare
-  a public.tp_accounts; p public.tp_plans; v_start timestamptz; v_used int; v_limit int;
+  a public.tp_accounts; p public.tp_plans; v_start timestamptz; v_h int; v_s int;
 begin
   select * into a from public.tp_accounts where user_id = p_user;
   if not found then return json_build_object('account', false); end if;
   select * into p from public.tp_plans where id = a.plan;
   v_start := (date_trunc(p.period, now() at time zone 'Europe/Berlin')) at time zone 'Europe/Berlin';
-  select count(distinct job) into v_used from public.tp_ai_usage
-    where user_id = p_user and created_at >= v_start and status = 'ok';
-  v_limit := case when a.is_admin then null else coalesce(a.quota, p.quota) end;
+  select count(distinct job) filter (where tier = 'haiku'), count(distinct job) filter (where tier = 'sonnet')
+    into v_h, v_s from public.tp_ai_usage where user_id = p_user and created_at >= v_start and status = 'ok';
   return json_build_object(
-    'account', true, 'plan', a.plan, 'planLabel', p.label, 'model', coalesce(a.model, p.model),
-    'period', p.period, 'since', v_start, 'used', v_used, 'limit', v_limit, 'admin', a.is_admin,
+    'account', true, 'plan', a.plan, 'planLabel', p.label, 'model', p.model,
+    'period', p.period, 'since', v_start, 'admin', a.is_admin,
+    'haiku', json_build_object('used', v_h, 'limit', case when a.is_admin then null else coalesce(a.haiku_quota, p.haiku_quota) end),
+    'sonnet', json_build_object('used', v_s, 'limit', case when a.is_admin then null else coalesce(a.sonnet_quota, p.sonnet_quota) end),
     'enabled', a.ai_enabled and (a.valid_until is null or a.valid_until >= (now() at time zone 'Europe/Berlin')::date)
   );
 end $$;
@@ -108,27 +140,87 @@ revoke all on function public.tp_quota(uuid) from public, anon, authenticated;
 revoke all on function public.tp_my_quota() from public, anon;
 grant execute on function public.tp_my_quota() to authenticated;
 
--- Für Stan im SQL-Editor: Tarif setzen, z. B.  select tp_set_plan('kollegin@schule.de', 'beta', 'haiku', 20);
-create or replace function public.tp_set_plan(p_email text, p_plan text, p_model text default null, p_quota int default null)
+-- Für die App vor dem Erstellen eines Kontos: ist der Code gültig? Gibt nur den Namen des Tarifs zurück.
+create or replace function public.tp_check_code(p_code text) returns text
+language sql stable security definer set search_path = public as $$
+  select p.label from public.tp_codes c join public.tp_plans p on p.id = c.plan
+  where c.code = upper(trim(p_code)) and c.uses < c.max_uses
+    and (c.valid_until is null or c.valid_until >= (now() at time zone 'Europe/Berlin')::date)
+$$;
+revoke all on function public.tp_check_code(text) from public;
+grant execute on function public.tp_check_code(text) to anon, authenticated;
+
+-- Für die App nach der Anmeldung: Code einlösen, Tarif setzen
+create or replace function public.tp_redeem_code(p_code text) returns json
+language plpgsql security definer set search_path = public as $$
+declare c public.tp_codes; v_code text := upper(trim(p_code));
+begin
+  if auth.uid() is null then raise exception 'Nicht angemeldet'; end if;
+  select * into c from public.tp_codes where code = v_code for update;
+  if not found or c.uses >= c.max_uses or (c.valid_until is not null and c.valid_until < (now() at time zone 'Europe/Berlin')::date) then
+    if exists (select 1 from public.tp_accounts where user_id = auth.uid() and access_code = v_code) then
+      return public.tp_quota(auth.uid());   -- schon mit diesem Code freigeschaltet
+    end if;
+    raise exception 'Zugangscode ungültig oder schon verbraucht';
+  end if;
+  insert into public.tp_accounts (user_id, email) select id, email from auth.users where id = auth.uid() on conflict (user_id) do nothing;
+  update public.tp_accounts set plan = c.plan, access_code = v_code, school_id = coalesce(c.school_id, school_id),
+    haiku_quota = null, sonnet_quota = null
+    where user_id = auth.uid() and not is_admin;
+  update public.tp_codes set uses = uses + 1 where code = v_code;
+  return public.tp_quota(auth.uid());
+end $$;
+revoke all on function public.tp_redeem_code(text) from public, anon;
+grant execute on function public.tp_redeem_code(text) to authenticated;
+
+-- Für Stan im SQL-Editor: Zugangscodes erzeugen, z. B.  select * from tp_make_codes('beta_haiku', 3);
+-- Ein Code pro Lehrkraft (max_uses 1) oder einer für mehrere (z. B. eine Fachschaft: max_uses 5).
+create or replace function public.tp_make_codes(p_plan text, p_count int default 1, p_max_uses int default 1, p_note text default null)
+returns table (code text, plan text, max_uses int)
+language plpgsql security definer set search_path = public as $$
+declare v_code text; i int; chars text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+begin
+  if not exists (select 1 from public.tp_plans where id = p_plan) then raise exception 'Unbekannter Tarif %', p_plan; end if;
+  for i in 1..greatest(1, p_count) loop
+    loop
+      v_code := 'TP-' || (select string_agg(substr(chars, 1 + floor(random() * length(chars))::int, 1), '') from generate_series(1, 4))
+             || '-' || (select string_agg(substr(chars, 1 + floor(random() * length(chars))::int, 1), '') from generate_series(1, 4));
+      exit when not exists (select 1 from public.tp_codes c where c.code = v_code);
+    end loop;
+    insert into public.tp_codes (code, plan, max_uses, note) values (v_code, p_plan, greatest(1, p_max_uses), p_note);
+    code := v_code; plan := p_plan; max_uses := greatest(1, p_max_uses);
+    return next;
+  end loop;
+end $$;
+revoke all on function public.tp_make_codes(text, int, int, text) from public, anon, authenticated;
+
+-- Für Stan im SQL-Editor: Tarif direkt setzen, z. B.  select tp_set_plan('kollegin@schule.de', 'beta_haiku');
+-- Optional eigene Kontingente: select tp_set_plan('kollegin@schule.de', 'beta_haiku', 25, 8);
+create or replace function public.tp_set_plan(p_email text, p_plan text, p_haiku int default null, p_sonnet int default null)
 returns json language plpgsql security definer set search_path = public as $$
 declare v_id uuid;
 begin
   select id into v_id from auth.users where lower(email) = lower(p_email);
   if v_id is null then raise exception 'Kein Konto mit der E-Mail %', p_email; end if;
-  insert into public.tp_accounts (user_id, email, plan, model, quota) values (v_id, p_email, p_plan, p_model, p_quota)
-  on conflict (user_id) do update set plan = excluded.plan, model = excluded.model, quota = excluded.quota;
+  insert into public.tp_accounts (user_id, email, plan, haiku_quota, sonnet_quota) values (v_id, p_email, p_plan, p_haiku, p_sonnet)
+  on conflict (user_id) do update set plan = excluded.plan, haiku_quota = excluded.haiku_quota, sonnet_quota = excluded.sonnet_quota;
   return public.tp_quota(v_id);
 end $$;
-revoke all on function public.tp_set_plan(text, text, text, int) from public, anon, authenticated;
+drop function if exists public.tp_set_plan(text, text, text, int);
+revoke all on function public.tp_set_plan(text, text, int, int) from public, anon, authenticated;
 
 -- Übersicht für Stan: wer hat wie viel verbraucht (laufender Zeitraum)
-create or replace view public.tp_overview with (security_invoker = true) as
-select a.email, a.plan, coalesce(a.model, p.model) as model, a.is_admin,
-       (public.tp_quota(a.user_id) ->> 'used')::int as used,
-       (public.tp_quota(a.user_id) ->> 'limit')::int as "limit",
-       a.valid_until, a.paid_until, a.note
-from public.tp_accounts a join public.tp_plans p on p.id = a.plan;
+drop view if exists public.tp_overview;
+create view public.tp_overview with (security_invoker = true) as
+select a.email, a.plan, a.is_admin,
+       (q ->> 'haiku')::json ->> 'used' as haiku_used, (q ->> 'haiku')::json ->> 'limit' as haiku_limit,
+       (q ->> 'sonnet')::json ->> 'used' as sonnet_used, (q ->> 'sonnet')::json ->> 'limit' as sonnet_limit,
+       a.access_code, a.valid_until, a.paid_until, a.note, a.created_at
+from public.tp_accounts a, lateral (select public.tp_quota(a.user_id) as q) x
+order by a.created_at;
 revoke all on public.tp_overview from anon, authenticated;
+
+-- Übersicht der Codes: select * from tp_codes order by created_at;
 
 -- Der KI-Server (Service-Schlüssel) darf zählen und das Kontingent lesen
 grant select, insert, update on public.tp_ai_usage to service_role;

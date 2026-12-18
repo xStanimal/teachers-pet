@@ -24,8 +24,8 @@ window.supabase = {
         async getSession() { return { data: { session: JSON.parse(localStorage.getItem(sessionKey) || 'null') }, error: null }; },
         async signInWithOtp({ email, options }) {
           window.__otp = { email, options };
-          if (email === 'unbekannt@schule.de') return { data: {}, error: { message: 'Signups not allowed for otp' } };
-          return { data: {}, error: null };
+          const r = await window.__tpWorld('otp', { email, create: !!(options && options.shouldCreateUser) });
+          return r.error ? { data: {}, error: { message: r.error } } : { data: {}, error: null };
         },
         async verifyOtp({ email, token, type }) {
           if (token !== '123456' || type !== 'email') return { data: {}, error: { message: 'Token has expired or is invalid' } };
@@ -34,6 +34,11 @@ window.supabase = {
         async signInWithPassword({ email }) { return { data: setSession(email), error: null }; },
         async signUp({ email }) { return this.signInWithPassword({ email }); },
         async signOut() { localStorage.removeItem(sessionKey); return { error: null }; }
+      },
+      async rpc(fn, args) {
+        const s = JSON.parse(localStorage.getItem(sessionKey) || 'null');
+        const r = await window.__tpWorld('rpc', { fn, args, email: s && s.user.email });
+        return r.error ? { data: null, error: { message: r.error } } : { data: r.data, error: null };
       },
       from(table) {
         const q = { table, filters: {} };
@@ -49,9 +54,46 @@ window.supabase = {
   }
 };`;
 
-/* Simulierte Datenbank des KI-Servers: Konten mit Tarif, Zählung der Aufrufe */
-function serverWorld({ quotaFor }) {
-  const world = { usage: [], upstream: [], nextId: 1 };
+const PLANS = {
+  none: { label: 'Ohne KI', model: 'haiku', period: 'month', haiku: 0, sonnet: 0 },
+  beta_haiku: { label: 'Beta Haiku', model: 'haiku', period: 'week', haiku: 20, sonnet: 5 },
+  beta_sonnet: { label: 'Beta Sonnet', model: 'sonnet', period: 'week', haiku: 10, sonnet: 15 }
+};
+
+/* Simulierte Datenbank des KI-Servers: Konten mit Tarif, Zugangscodes, Zählung der Aufrufe.
+   Angemeldete Testkonten (kollegin@schule.de) haben Beta Haiku, neue Konten starten ohne KI. */
+function serverWorld({ quotaFor, accounts = {} }) {
+  const world = { usage: [], upstream: [], nextId: 1, accounts: { 'kollegin@schule.de': 'beta_haiku', ...accounts },
+    codes: { 'TP-HAIK-2026': { plan: 'beta_haiku', uses: 0, max: 1 } } };
+  world.quota = (uid) => {
+    if (quotaFor) return quotaFor(uid);
+    const email = uid.replace(/^user-/, '');
+    const plan = PLANS[world.accounts[email]];
+    if (!plan) return { account: false };
+    const used = (t) => new Set(world.usage.filter(r => r.user_id === uid && r.status === 'ok' && r.tier === t).map(r => r.job)).size;
+    return { account: true, plan: world.accounts[email], planLabel: plan.label, model: plan.model, period: plan.period, admin: false, enabled: true,
+      haiku: { used: used('haiku'), limit: plan.haiku }, sonnet: { used: used('sonnet'), limit: plan.sonnet } };
+  };
+  world.browser = (op, args) => {
+    if (op === 'otp') {
+      if (world.accounts[args.email]) return {};
+      if (!args.create) return { error: 'Signups not allowed for otp' };
+      world.accounts[args.email] = 'none';
+      return {};
+    }
+    if (op === 'rpc' && args.fn === 'tp_check_code') {
+      const c = world.codes[String(args.args.p_code).toUpperCase()];
+      return { data: c && c.uses < c.max ? PLANS[c.plan].label : null };
+    }
+    if (op === 'rpc' && args.fn === 'tp_redeem_code') {
+      const c = world.codes[String(args.args.p_code).toUpperCase()];
+      if (!c || c.uses >= c.max) return { error: 'Zugangscode ungültig oder schon verbraucht' };
+      c.uses++;
+      world.accounts[args.email] = c.plan;
+      return { data: world.quota('user-' + args.email) };
+    }
+    return { error: 'unbekannt: ' + op };
+  };
   world.fetch = async (url, init = {}) => {
     url = String(url);
     if (url === SERVER + '/auth/v1/user') {
@@ -59,10 +101,7 @@ function serverWorld({ quotaFor }) {
       return m ? Response.json({ id: 'user-' + m[1], email: m[1] }) : new Response('{}', { status: 401 });
     }
     if (url.startsWith(SERVER + '/rest/v1/rpc/tp_quota')) {
-      const uid = JSON.parse(init.body).p_user;
-      const q = quotaFor(uid);
-      const used = new Set(world.usage.filter(r => r.user_id === uid && r.status === 'ok').map(r => r.job)).size;
-      return Response.json(q.account === false ? q : { ...q, used });
+      return Response.json(world.quota(JSON.parse(init.body).p_user));
     }
     if (url.startsWith(SERVER + '/rest/v1/tp_ai_usage')) {
       if (init.method === 'POST') {
@@ -94,9 +133,10 @@ function serverWorld({ quotaFor }) {
   return world;
 }
 
-async function setup(context, { seed = {}, quotaFor } = {}) {
+async function setup(context, { seed = {}, quotaFor, accounts } = {}) {
   const cloud = new FakeCloud();
-  const world = serverWorld({ quotaFor: quotaFor || (() => ({ account: true, plan: 'beta', planLabel: 'Beta', model: 'haiku', period: 'week', limit: 20, admin: false, enabled: true })) });
+  const world = serverWorld({ quotaFor, accounts });
+  await context.exposeFunction('__tpWorld', (op, args) => world.browser(op, args));
   await serveApp(context);
   await context.route(/\/vendor\/supabase-[\d.]+\.min\.js$/, route => route.fulfill({ status: 200, contentType: 'text/javascript', body: STUB }));
   await context.route('https://app.test/config.js', route => route.fulfill({ status: 200, contentType: 'text/javascript', body: CONFIG }));

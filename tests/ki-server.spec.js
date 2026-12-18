@@ -1,7 +1,7 @@
 // KI-Server (supabase/functions/ai): Anmeldung, Kontingent, Modell je Tarif, Zählung je Material.
 // Datenbank und KI-Anbieter sind simuliert; es läuft nur die Funktion selbst, ohne Browser.
 const { test, expect } = require('@playwright/test');
-const { handle, cleanBody, upstreamConfig } = require('../supabase/functions/ai/index.ts');
+const { handle, cleanBody, upstreamConfig, chooseTier } = require('../supabase/functions/ai/index.ts');
 
 const ENV = { SUPABASE_URL: 'https://db.test', SUPABASE_SERVICE_ROLE_KEY: 'service', AI_API_KEY: 'bedrock-key' };
 
@@ -56,7 +56,8 @@ const AUFTRAG = {
   body: { model: 'tp-included', max_tokens: 64000, messages: [{ role: 'user', content: 'Arbeitsblatt' }], system: [{ type: 'text', text: 'sys' }],
     output_config: { effort: 'xhigh', format: { type: 'json_schema', schema: {} } }, fallbacks: 'default', tools: [{ name: 'boese' }] }
 };
-const BETA_HAIKU = { account: true, plan: 'beta', model: 'haiku', period: 'week', used: 3, limit: 20, admin: false, enabled: true };
+const BETA_HAIKU = { account: true, plan: 'beta_haiku', planLabel: 'Beta Haiku', model: 'haiku', period: 'week', admin: false, enabled: true,
+  haiku: { used: 3, limit: 20 }, sonnet: { used: 1, limit: 5 } };
 
 test('Auftrag geht mit dem Modell des Tarifs an Bedrock EU, Zählung mit Tokens', async () => {
   const w = fakeWorld({ quota: BETA_HAIKU });
@@ -91,8 +92,8 @@ test('Ohne gültige Anmeldung kein Aufruf', async () => {
 });
 
 test('Kontingent aufgebraucht: neues Material abgelehnt, Nachbessern am selben Material geht', async () => {
-  const full = { ...BETA_HAIKU, used: 20 };
-  const w = fakeWorld({ quota: full, usage: [{ id: 99, user_id: 'u1', job: 'drf_alt', status: 'ok', created_at: new Date().toISOString() }] });
+  const full = { ...BETA_HAIKU, haiku: { used: 20, limit: 20 } };
+  const w = fakeWorld({ quota: full, usage: [{ id: 99, user_id: 'u1', job: 'drf_alt', tier: 'haiku', status: 'ok', created_at: new Date().toISOString() }] });
   try {
     const neu = await handle(request({ ...AUFTRAG, job: 'drf_neu' }), ENV);
     expect(neu.status).toBe(403);
@@ -122,10 +123,10 @@ test('Überlastung wird als 529 gemeldet (App versucht es erneut)', async () => 
 });
 
 test('Admin ohne Limit, Abfrage des Stands', async () => {
-  const w = fakeWorld({ quota: { ...BETA_HAIKU, admin: true, limit: null, used: 500, model: 'sonnet' } });
+  const w = fakeWorld({ quota: { ...BETA_HAIKU, admin: true, model: 'sonnet', haiku: { used: 0, limit: null }, sonnet: { used: 500, limit: null } } });
   try {
     const st = await handle(request({ action: 'status' }), ENV);
-    expect((await st.json()).used).toBe(500);
+    expect((await st.json()).sonnet.used).toBe(500);
     const resp = await handle(request(AUFTRAG), ENV);
     expect(resp.status).toBe(200);
     expect(resp.headers.get('x-tp-limit')).toBe('');
@@ -139,4 +140,42 @@ test('Anbieter Anthropic direkt umschaltbar, Fallback nur dort', () => {
   expect(up).toEqual({ provider: 'anthropic', model: 'claude-sonnet-5-5', url: 'https://api.anthropic.com/v1/messages' });
   expect(cleanBody(AUFTRAG.body, up.model, up.provider).fallbacks).toBe('default');
   expect(upstreamConfig({ MODEL_HAIKU: 'global.anthropic.claude-haiku-5-5' }, 'haiku').model).toBe('global.anthropic.claude-haiku-5-5');
+});
+
+test('Anspruchsvoller Auftrag läuft über Sonnet, zählt im Sonnet-Kontingent', async () => {
+  const w = fakeWorld({ quota: BETA_HAIKU });
+  try {
+    const resp = await handle(request({ ...AUFTRAG, want: 'sonnet' }), ENV);
+    expect(resp.status).toBe(200);
+    expect(resp.headers.get('x-tp-model')).toBe('sonnet');
+    expect(resp.headers.get('x-tp-used')).toBe('2');
+    expect(resp.headers.get('x-tp-limit')).toBe('5');
+    await resp.text();
+    expect(w.upstreamCalls[0].body.model).toBe('eu.anthropic.claude-sonnet-5-5');
+    expect(w.usage[0]).toMatchObject({ tier: 'sonnet', status: 'ok' });
+  } finally { w.restore(); }
+});
+
+test('Sonnet aufgebraucht: Ausweichen auf Haiku mit Hinweis; Haiku aufgebraucht: kein Sprung zu Sonnet', async () => {
+  const w = fakeWorld({ quota: { ...BETA_HAIKU, sonnet: { used: 5, limit: 5 } } });
+  try {
+    const resp = await handle(request({ ...AUFTRAG, want: 'sonnet' }), ENV);
+    expect(resp.status).toBe(200);
+    expect(resp.headers.get('x-tp-model')).toBe('haiku');
+    expect(resp.headers.get('x-tp-fallback')).toBe('1');
+    await resp.text();
+  } finally { w.restore(); }
+  expect(chooseTier({ ...BETA_HAIKU, haiku: { used: 20, limit: 20 } }, undefined, null).tier).toBeNull();
+  expect(chooseTier({ ...BETA_HAIKU, model: 'sonnet', sonnet: { used: 15, limit: 15 } }, undefined, null)).toMatchObject({ tier: 'haiku', fallback: true });
+  expect(chooseTier(BETA_HAIKU, undefined, 'sonnet')).toMatchObject({ tier: 'sonnet', isNew: false });   // Nachbessern bleibt beim Modell
+});
+
+test('Konto ohne Tarif (noch kein Zugangscode): verständliche Meldung, kein Aufruf', async () => {
+  const w = fakeWorld({ quota: { ...BETA_HAIKU, plan: 'none', haiku: { used: 0, limit: 0 }, sonnet: { used: 0, limit: 0 } } });
+  try {
+    const resp = await handle(request(AUFTRAG), ENV);
+    expect(resp.status).toBe(403);
+    expect((await resp.json()).error.message).toContain('Zugangscode');
+    expect(w.upstreamCalls).toHaveLength(0);
+  } finally { w.restore(); }
 });

@@ -666,11 +666,12 @@
             <label>Diese Stunden kennt die KI (Gedächtnis)</label>
             <div id="aiContextLessonsList" class="cr-ctx" onchange="updateAiThinkingHint()"></div>
           </div>
-          <button type="button" class="btn btn-sm" onclick="copySmartPromptFallback()">📋 Prompt kopieren (ohne API-Schlüssel)</button>
+          <button type="button" class="btn btn-sm" onclick="copySmartPromptFallback()">📋 Prompt kopieren (für einen anderen KI-Chat)</button>
           <div class="hint">Deine Wahl wird pro Kurs gemerkt.</div>
         </details>
 
         <div id="crError" class="cr-error" role="alert" hidden></div>
+        <div id="crTpModel" class="hint cr-tp-model" hidden></div>
         <div class="cr-go">
           <button id="aiGenerateBtn" class="tp-btn tp-btn-fox tp-btn-xl" onclick="runAiGeneration()">✨ Erstellen</button>
         </div>
@@ -936,8 +937,9 @@
       <div id="e2eStatusBadge" style="display:none; font-size:11.5px; font-weight:700; color:var(--green-800);">🛡️ AES-256 E2E-Verschlüsselung aktiv</div>
       <div id="cloudLoginForm" style="margin-top:9px;">
         <div id="cloudCodeLogin" hidden>
-          <p class="hint" style="margin:0 0 8px;">Melde dich mit der E-Mail an, für die dein Zugang freigeschaltet ist. Du bekommst einen Anmeldecode per E-Mail, ein Passwort brauchst du nicht.</p>
+          <p class="hint" style="margin:0 0 8px;">Anmelden oder neues Konto erstellen: Du bekommst einen Anmeldecode per E-Mail, ein Passwort für die Anmeldung brauchst du nicht.</p>
           <div class="form-group"><label>E-Mail</label><input type="email" id="tpEmailInput" class="form-control" autocomplete="email" onkeydown="if (event.key === 'Enter') cloudSendCode()" /></div>
+          <div class="form-group"><label>Zugangscode <span class="hint" style="font-weight:400;">(nur für ein neues Konto)</span></label><input type="text" id="tpAccessCodeInput" class="form-control" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="TP-XXXX-XXXX" onkeydown="if (event.key === 'Enter') cloudSendCode()" /></div>
           <button class="btn btn-primary" id="tpSendCodeBtn" onclick="cloudSendCode()">Anmeldecode schicken</button>
           <div id="tpCodeStep" hidden style="margin-top:12px;">
             <div class="form-group"><label>Code aus der E-Mail an <span id="tpCodeSentTo"></span></label><input type="text" id="tpCodeInput" class="form-control" inputmode="numeric" autocomplete="one-time-code" maxlength="12" onkeydown="if (event.key === 'Enter') cloudVerifyCode()" /></div>
@@ -971,6 +973,10 @@
         <div style="display:flex; gap:7px; flex-wrap:wrap;"><button class="btn btn-primary btn-sm" id="cloudPushBtn" onclick="forcePushToCloud()">⬆️ Hochladen</button><button class="btn btn-sm" id="cloudPullBtn" onclick="forcePullFromCloud()">⬇️ Laden</button><button class="btn btn-danger btn-sm" onclick="cloudLogout()">Abmelden</button></div>
       </div>
       <div id="tpQuotaLine" class="hint" hidden style="margin-top:8px;"></div>
+      <div id="tpRedeemBox" hidden style="margin-top:10px;">
+        <div class="form-group"><label>Zugangscode eingeben, um die KI freizuschalten</label>
+          <div style="display:flex; gap:6px;"><input type="text" id="tpRedeemInput" class="form-control" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="TP-XXXX-XXXX" onkeydown="if (event.key === 'Enter') tpRedeemFromBox()" /><button class="btn btn-primary btn-sm" onclick="tpRedeemFromBox()">Einlösen</button></div></div>
+      </div>
       <div id="cloudErrorBox" class="sync-error-msg"></div>
     </div>
     <div class="form-group" id="cloudSqlGroup">

@@ -1,6 +1,10 @@
 // Teacher's Pet: KI-Zugang für Lehrkräfte ohne eigenen Schlüssel (Supabase Edge Function „ai“).
-// Die App schickt denselben Auftrag wie an Claude, dieser Server prüft Konto und Kontingent, setzt das Modell des Tarifs
-// ein und reicht die Antwort gestreamt durch. Der KI-Schlüssel liegt nur hier als Secret, nie im Browser.
+// Die App schickt denselben Auftrag wie an Claude, dieser Server prüft Konto und Kontingent, wählt das Modell
+// und reicht die Antwort gestreamt durch. Der KI-Schlüssel liegt nur hier als Secret, nie im Browser.
+//
+// Modellwahl: Jeder Tarif hat ein Standardmodell und je ein Kontingent für Haiku und Sonnet. Die App meldet
+// anspruchsvolle Aufträge (Klassenarbeit, Stundenplanung) mit want: 'sonnet', die laufen über Sonnet; alles andere
+// über das Standardmodell. Ist Sonnet aufgebraucht oder nicht im Tarif, weicht der Server auf Haiku aus (nie umgekehrt).
 //
 // Secrets (Supabase → Edge Functions → Secrets):
 //   AI_PROVIDER   bedrock (Standard) | anthropic
@@ -26,7 +30,7 @@ const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Access-Control-Expose-Headers': 'x-tp-used, x-tp-limit, x-tp-model'
+  'Access-Control-Expose-Headers': 'x-tp-used, x-tp-limit, x-tp-model, x-tp-fallback'
 };
 
 type Env = Record<string, string | undefined>;
@@ -96,9 +100,25 @@ async function currentUser(env: Env, req: Request) {
 /* Zählt Aufrufe und Materialien direkt in der Tabelle (für die Prüfung vor dem Aufruf) */
 async function usageFacts(env: Env, userId: string, job: string) {
   const dayStart = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
-  const r = await sbFetch(env, `/rest/v1/tp_ai_usage?select=job,status,created_at&user_id=eq.${userId}&created_at=gte.${dayStart}`);
+  const r = await sbFetch(env, `/rest/v1/tp_ai_usage?select=job,tier,status,created_at&user_id=eq.${userId}&created_at=gte.${dayStart}`);
   const rows: any[] = r.ok ? await r.json() : [];
-  return { callsToday: rows.length, jobSeen: rows.some(x => x.job === job && x.status !== 'failed') };
+  const seen = rows.find(x => x.job === job && x.status !== 'failed');
+  return { callsToday: rows.length, jobSeen: !!seen, jobTier: seen ? (seen.tier === 'haiku' ? 'haiku' : 'sonnet') : null };
+}
+
+/* Welches Modell bekommt dieser Auftrag? Ein schon begonnenes Material bleibt beim selben Modell (zählt einmal). */
+export function chooseTier(quota: any, want: string | undefined, jobTier: string | null) {
+  const left = (t: string) => {
+    const q = quota[t] || {};
+    if (q.limit == null) return quota.admin ? Infinity : 0;
+    return q.limit - (q.used || 0);
+  };
+  const allowed = (t: string) => quota.admin || ((quota[t] || {}).limit || 0) > 0;
+  if (jobTier && allowed(jobTier)) return { tier: jobTier, fallback: false, isNew: false };
+  const first = want === 'sonnet' ? 'sonnet' : (quota.model === 'sonnet' ? 'sonnet' : 'haiku');
+  if (left(first) > 0) return { tier: first, fallback: false, isNew: true };
+  if (first === 'sonnet' && left('haiku') > 0) return { tier: 'haiku', fallback: true, isNew: true };
+  return { tier: null, fallback: false, isNew: true };
 }
 
 async function insertUsage(env: Env, row: Record<string, unknown>) {
@@ -171,17 +191,24 @@ export async function handle(req: Request, env: Env): Promise<Response> {
   if (!quota.admin && facts.callsToday >= maxCalls) {
     return fail(403, 'tp_daily', 'Heute wurden schon sehr viele KI-Aufrufe gestartet. Bitte morgen weitermachen.');
   }
-  const isNew = !facts.jobSeen;
-  if (quota.limit != null && isNew && quota.used >= quota.limit) {
-    const when = quota.period === 'week' ? 'diese Woche' : 'diesen Monat';
-    return fail(403, 'tp_quota', `Das Kontingent für ${when} ist aufgebraucht (${quota.used} von ${quota.limit} Materialien). Es gilt wieder ab ${quota.period === 'week' ? 'Montag' : 'dem 1. des nächsten Monats'}.`);
+  if (!quota.admin && !(quota.haiku?.limit > 0) && !(quota.sonnet?.limit > 0)) {
+    return fail(403, 'tp_no_plan', 'Für dieses Konto ist noch keine KI freigeschaltet. Bitte den Zugangscode eingeben (Mehr → Konto & Cloud).');
   }
+  const pick = chooseTier(quota, payload.want, facts.jobTier);
+  if (!pick.tier) {
+    const when = quota.period === 'week' ? 'diese Woche' : 'diesen Monat';
+    const t = payload.want === 'sonnet' || quota.model === 'sonnet' ? 'sonnet' : 'haiku';
+    const q = quota[t] || {};
+    return fail(403, 'tp_quota', `Das Kontingent für ${when} ist aufgebraucht (${q.used || 0} von ${q.limit || 0} Materialien). Es gilt wieder ab ${quota.period === 'week' ? 'Montag' : 'dem 1. des nächsten Monats'}.`);
+  }
+  const tier = pick.tier;
+  const isNew = pick.isNew;
 
-  const up = upstreamConfig(env, quota.model);
+  const up = upstreamConfig(env, tier);
   let body;
   try { body = cleanBody(payload.body, up.model, up.provider); } catch (e) { return fail(400, 'tp_body', (e as Error).message); }
 
-  const usageId = await insertUsage(env, { user_id: user.id, job, model: up.model, status: 'started' });
+  const usageId = await insertUsage(env, { user_id: user.id, job, tier, model: up.model, status: 'started' });
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     'anthropic-version': req.headers.get('anthropic-version') || '2026-10-21',
@@ -207,7 +234,8 @@ export async function handle(req: Request, env: Env): Promise<Response> {
     return fail(status, status === 529 ? 'overloaded_error' : 'api_error', msg || `KI-Dienst meldet Fehler ${resp.status}.`);
   }
 
-  const used = quota.used + (isNew ? 1 : 0);
+  const tq = quota[tier] || {};
+  const used = (tq.used || 0) + (isNew ? 1 : 0);
   const metered = resp.body.pipeThrough(meterStream(async (info) => {
     await updateUsage(env, usageId, {
       status: info.ok ? 'ok' : 'failed', input_tokens: info.input, output_tokens: info.output,
@@ -218,7 +246,8 @@ export async function handle(req: Request, env: Env): Promise<Response> {
     status: 200,
     headers: {
       ...CORS, 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache',
-      'x-tp-used': String(used), 'x-tp-limit': quota.limit == null ? '' : String(quota.limit), 'x-tp-model': quota.model
+      'x-tp-used': String(used), 'x-tp-limit': tq.limit == null ? '' : String(tq.limit), 'x-tp-model': tier,
+      'x-tp-fallback': pick.fallback ? '1' : ''
     }
   });
 }

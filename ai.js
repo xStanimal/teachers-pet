@@ -546,7 +546,7 @@ async function claudeStream(apiKey, body, timeoutMs, onProgress) {
     const req = await tpAiRequest();
     url = req.url;
     headers = { ...req.headers, 'anthropic-version': ANTHROPIC_API_VERSION };
-    payload = { job: tpAiJobId(), body: { ...body, stream: true } };
+    payload = { job: tpAiJobId(), want: tpWantSonnet() ? 'sonnet' : undefined, body: { ...body, stream: true } };
   } else {
     headers = {
       'Content-Type': 'application/json',
