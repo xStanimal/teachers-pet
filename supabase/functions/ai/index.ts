@@ -32,10 +32,10 @@ const MODELS = {
 };
 const MAX_OUTPUT_TOKENS = 32000;
 const MAX_BODY_CHARS = 8_000_000;          // reicht für 4 Buchseiten-Fotos
-const EFFORTS = ['low', 'medium', 'high'];
+const EFFORTS = ['low', 'medium', 'high'];  // „sehr hoch“ wird auf hoch begrenzt (Kosten, Laufzeit)
 // So viele Materialien zählt ein Auftrag dieser Art (gemessen: ganze Stunde ≈ 3,5 Sonnet-Blätter, Stundenphase ≈ 2)
 export const JOB_UNITS: Record<string, number> = { full_lesson: 3, lesson_phase: 2 };
-export function jobUnits(kind: unknown) { return JOB_UNITS[String(kind || '')] || 1; }  // „sehr hoch“ wird auf hoch begrenzt (Kosten, Laufzeit)
+export function jobUnits(kind: unknown) { return JOB_UNITS[String(kind || '')] || 1; }
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
