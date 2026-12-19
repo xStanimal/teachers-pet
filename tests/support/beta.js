@@ -3,6 +3,7 @@ const { serveApp, seedStorage, KEYS } = require('./app');
 const { FakeCloud } = require('./cloud');
 const { autoResponder } = require('./ai-responses');
 const { handle } = require('../../supabase/functions/ai/index.ts');
+const { eventStream } = require('./eventstream');
 
 const SERVER = 'https://beta.supabase.co';
 const CONFIG = `const TP_CLOUD = { url: '${SERVER}', key: 'publishable-test' };`;
@@ -121,14 +122,14 @@ function serverWorld({ quotaFor, accounts = {} }) {
     const body = JSON.parse(init.body);
     world.upstream.push({ url, headers: init.headers, body });
     const r = await autoResponder({ provider: 'anthropic', url, headers: init.headers, body });
-    const ev = (o) => `event: ${o.type}\ndata: ${JSON.stringify(o)}\n\n`;
-    return new Response(
-      ev({ type: 'message_start', message: { usage: { input_tokens: 900, output_tokens: 1 } } }) +
-      ev({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }) +
-      ev({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: JSON.stringify(r.json) } }) +
-      ev({ type: 'content_block_stop', index: 0 }) +
-      ev({ type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 400 } }) +
-      ev({ type: 'message_stop' }), { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
+    return new Response(eventStream([
+      { type: 'message_start', message: { usage: { input_tokens: 900, output_tokens: 1 } } },
+      { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+      { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: JSON.stringify(r.json) } },
+      { type: 'content_block_stop', index: 0 },
+      { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 400 } },
+      { type: 'message_stop' }
+    ]), { status: 200, headers: { 'Content-Type': 'application/vnd.amazon.eventstream' } });
   };
   return world;
 }

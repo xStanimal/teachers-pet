@@ -253,8 +253,12 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   bzw. Monat, deutsche Zeit; gezählt werden Aufträge mit mindestens einem erfolgreichen Aufruf, je Modell `tier`), Tageslimit `MAX_CALLS_PER_DAY`,
   wählt das Modell per `chooseTier` (begonnenes Material bleibt beim Modell; Sonnet aufgebraucht/nicht im Tarif → Haiku mit `x-tp-fallback`,
   nie Haiku → Sonnet), begrenzt `max_tokens` (32000) und Denktiefe (höchstens hoch), lässt nur bekannte Felder durch
-  (`cleanBody`), reicht den SSE-Strom durch und schreibt Tokens in `tp_ai_usage`. Anbieter per Secret `AI_PROVIDER`: `bedrock` (Standard,
-  `bedrock-mantle.{AI_REGION}.api.aws/anthropic/v1/messages`, rechnet nur in genau dieser Region, EU = `eu-west-1` (Standard) oder `eu-north-1`; Modell-IDs ohne Präfix `anthropic.claude-…`, Standard Haiku 4.5 + Sonnet 5 (für alle Konten offen; 5.5er per Secret `MODEL_HAIKU`/`MODEL_SONNET`, sobald AWS sie freigibt), Haiku 4.5 ohne `effort`, kein `fallbacks`) oder `anthropic`.
+  (`cleanBody`), reicht den SSE-Strom durch und schreibt Tokens in `tp_ai_usage`. Anbieter per Secret `AI_PROVIDER`: `bedrock` (Standard, bedrock-runtime
+  `…/model/{id}/invoke-with-response-stream` in `AI_REGION` (Standard `eu-central-1` Frankfurt), EU-Profile `eu.anthropic.claude-haiku-4-5-20251001-v1:0` und
+  `eu.anthropic.claude-sonnet-4-6`, Schlüssel als `Authorization: Bearer`, Auftrag ohne `model`/`stream` mit `anthropic_version: bedrock-2023-05-31`,
+  Sonnet 4.6 mit `thinking: adaptive`, Haiku 4.5 ohne `effort`; der binäre AWS-Ereignisstrom wird in `eventStreamToSse` zu SSE wie bei Claude),
+  `bedrock-mantle` (`bedrock-mantle.{AI_REGION}.api.aws/anthropic/v1/messages`, EU nur `eu-west-1`/`eu-north-1`, IDs ohne Präfix; für Stans neues
+  AWS-Konto gesperrt) oder `anthropic`. 5.5er-Modelle per Secret `MODEL_HAIKU`/`MODEL_SONNET`, sobald AWS sie freigibt; kein `fallbacks` bei Bedrock.
   Fehler des Anbieters nie als 401/403 weitergeben (die App hielte sonst die Anmeldung für ungültig); Überlastung als 529 (App wiederholt).
 - Tarife `tp_plans` (`model` = Standardmodell, `haiku_quota`/`sonnet_quota` je Zeitraum, 0 = nicht enthalten; `none`, `beta_haiku`,
   `beta_sonnet`, `free`, `plus`, `pro`, `school`, Werte außer Beta vorläufig), Konto `tp_accounts` (neues Konto per Trigger im Tarif `none`,
