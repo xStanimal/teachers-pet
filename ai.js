@@ -546,7 +546,7 @@ async function claudeStream(apiKey, body, timeoutMs, onProgress) {
     const req = await tpAiRequest();
     url = req.url;
     headers = { ...req.headers, 'anthropic-version': ANTHROPIC_API_VERSION };
-    payload = { job: tpAiJobId(), want: tpWantSonnet() ? 'sonnet' : undefined, body: { ...body, stream: true } };
+    payload = { job: tpAiJobId(), want: tpWantSonnet() ? 'sonnet' : undefined, kind: tpAiJobKind(), body: { ...body, stream: true } };
   } else {
     headers = {
       'Content-Type': 'application/json',
@@ -621,6 +621,8 @@ async function claudeStream(apiKey, body, timeoutMs, onProgress) {
       const status = streamError.type === 'overloaded_error' ? 529 : (streamError.type === 'rate_limit_error' ? 429 : 500);
       return { status, ok: false, error: streamError.message };
     }
+    // Strom ohne Abschluss (Verbindung oder Server hat abgebrochen): sonst käme nur ein abgeschnittenes, ungültiges JSON an
+    if (!stopReason) return { status: 500, ok: false, error: 'Die Antwort der KI brach unterwegs ab. Bitte erneut versuchen.' };
     const text = blocks.filter(b => b && b.type === 'text').map(b => b.text).join('');
     return { status: 200, ok: true, stopReason, stopDetails, text };
   } finally {

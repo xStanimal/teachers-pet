@@ -71,7 +71,12 @@ function serverWorld({ quotaFor, accounts = {} }) {
     const email = uid.replace(/^user-/, '');
     const plan = PLANS[world.accounts[email]];
     if (!plan) return { account: false };
-    const used = (t) => new Set(world.usage.filter(r => r.user_id === uid && r.status === 'ok' && r.tier === t).map(r => r.job)).size;
+    // wie tp_quota: je Auftrag einmal, gewichtet mit units
+    const used = (t) => {
+      const jobs = new Map();
+      world.usage.filter(r => r.user_id === uid && r.status === 'ok' && r.tier === t).forEach(r => jobs.set(r.job, Math.max(jobs.get(r.job) || 0, r.units || 1)));
+      return [...jobs.values()].reduce((a, b) => a + b, 0);
+    };
     return { account: true, plan: world.accounts[email], planLabel: plan.label, model: plan.model, period: plan.period, admin: false, enabled: true,
       haiku: { used: used('haiku'), limit: plan.haiku }, sonnet: { used: used('sonnet'), limit: plan.sonnet } };
   };

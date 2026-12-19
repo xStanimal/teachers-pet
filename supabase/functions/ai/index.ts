@@ -15,10 +15,12 @@
 //   MODEL_HAIKU / MODEL_SONNET   optional, sonst Standard je Anbieter (siehe MODELS)
 //   AI_BASE_URL   optional, eigener Endpunkt (z. B. zum Testen)
 //   MAX_CALLS_PER_DAY  optional, Schutz gegen Endlosschleifen (Standard 80 Aufrufe je Konto und Tag)
+//   MAX_STREAM_SECONDS optional, Laufzeitgrenze der Antwort (Standard 140 s, Supabase Free beendet nach 150 s; Pro: 390)
 // SUPABASE_URL und SUPABASE_SERVICE_ROLE_KEY stellt Supabase selbst bereit.
 //
 // Ein Material kann mehrere Aufrufe brauchen (z. B. Grafik nachbessern): Die App schickt dafür dieselbe Auftrags-ID (job),
 // gezählt wird jede ID einmal, und nur, wenn mindestens ein Aufruf geklappt hat.
+// Ganze Stundenplanungen sind teurer (Plan + mehrere Materialien): Sie zählen mehrfach (JOB_UNITS, Spalte units).
 
 // bedrock (bedrock-runtime, Frankfurt): EU-Profile; neue AWS-Konten bekommen dort Claude 4.x (Haiku 4.5, Sonnet 4.6),
 // die 5er-Modelle schaltet AWS erst später frei (dann MODEL_HAIKU/MODEL_SONNET setzen, z. B. eu.anthropic.claude-sonnet-5-5).
@@ -31,6 +33,9 @@ const MODELS = {
 const MAX_OUTPUT_TOKENS = 32000;
 const MAX_BODY_CHARS = 8_000_000;          // reicht für 4 Buchseiten-Fotos
 const EFFORTS = ['low', 'medium', 'high'];  // „sehr hoch“ wird auf hoch begrenzt (Kosten, Laufzeit)
+// So viele Materialien zählt ein Auftrag dieser Art (gemessen: ganze Stunde ≈ 3,5 Sonnet-Blätter, Stundenphase ≈ 2)
+export const JOB_UNITS: Record<string, number> = { full_lesson: 3, lesson_phase: 2 };
+export function jobUnits(kind: unknown) { return JOB_UNITS[String(kind || '')] || 1; }
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -173,14 +178,14 @@ async function currentUser(env: Env, req: Request) {
 /* Zählt Aufrufe und Materialien direkt in der Tabelle (für die Prüfung vor dem Aufruf) */
 async function usageFacts(env: Env, userId: string, job: string) {
   const dayStart = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
-  const r = await sbFetch(env, `/rest/v1/tp_ai_usage?select=job,tier,status,created_at&user_id=eq.${userId}&created_at=gte.${dayStart}`);
+  const r = await sbFetch(env, `/rest/v1/tp_ai_usage?select=job,tier,status,units,created_at&user_id=eq.${userId}&created_at=gte.${dayStart}`);
   const rows: any[] = r.ok ? await r.json() : [];
   const seen = rows.find(x => x.job === job && x.status !== 'failed');
   return { callsToday: rows.length, jobSeen: !!seen, jobTier: seen ? (seen.tier === 'haiku' ? 'haiku' : 'sonnet') : null };
 }
 
 /* Welches Modell bekommt dieser Auftrag? Ein schon begonnenes Material bleibt beim selben Modell (zählt einmal). */
-export function chooseTier(quota: any, want: string | undefined, jobTier: string | null) {
+export function chooseTier(quota: any, want: string | undefined, jobTier: string | null, units = 1) {
   const left = (t: string) => {
     const q = quota[t] || {};
     if (q.limit == null) return quota.admin ? Infinity : 0;
@@ -189,8 +194,8 @@ export function chooseTier(quota: any, want: string | undefined, jobTier: string
   const allowed = (t: string) => quota.admin || ((quota[t] || {}).limit || 0) > 0;
   if (jobTier && allowed(jobTier)) return { tier: jobTier, fallback: false, isNew: false };
   const first = want === 'sonnet' ? 'sonnet' : (quota.model === 'sonnet' ? 'sonnet' : 'haiku');
-  if (left(first) > 0) return { tier: first, fallback: false, isNew: true };
-  if (first === 'sonnet' && left('haiku') > 0) return { tier: 'haiku', fallback: true, isNew: true };
+  if (left(first) >= units) return { tier: first, fallback: false, isNew: true };
+  if (first === 'sonnet' && left('haiku') >= units) return { tier: 'haiku', fallback: true, isNew: true };
   return { tier: null, fallback: false, isNew: true };
 }
 
@@ -202,6 +207,27 @@ async function insertUsage(env: Env, row: Record<string, unknown>) {
 
 async function updateUsage(env: Env, id: number, patch: Record<string, unknown>) {
   await sbFetch(env, `/rest/v1/tp_ai_usage?id=eq.${id}`, { method: 'PATCH', body: JSON.stringify(patch) }).catch(() => {});
+}
+
+/* Laufzeitgrenze: Supabase beendet eine Funktion hart nach 150 s (Free). Dann käme in der App nur ein abgeschnittenes,
+   ungültiges JSON an. Kurz vorher brechen wir selbst ab und schicken einen verständlichen Fehler. */
+export function deadlineStream(limitMs: number) {
+  const enc = new TextEncoder();
+  let timer: number | undefined;
+  let closed = false;
+  return new TransformStream({
+    start(controller) {
+      timer = setTimeout(() => {
+        if (closed) return;
+        closed = true;
+        const err = { type: 'error', error: { type: 'tp_timeout', message: `Die KI hat für dieses Material zu lange gebraucht (über ${Math.round(limitMs / 1000)} s) und wurde abgebrochen. Bitte erneut versuchen, am besten mit geringerer Denktiefe.` } };
+        controller.enqueue(enc.encode(`\n\nevent: error\ndata: ${JSON.stringify(err)}\n\n`));
+        controller.terminate();
+      }, limitMs) as unknown as number;
+    },
+    transform(chunk, controller) { if (!closed) controller.enqueue(chunk); },
+    flush() { closed = true; clearTimeout(timer); }
+  });
 }
 
 /* Liest Token-Zahlen und Fehler aus dem Datenstrom mit, ohne ihn zu verändern */
@@ -267,12 +293,15 @@ export async function handle(req: Request, env: Env): Promise<Response> {
   if (!quota.admin && !(quota.haiku?.limit > 0) && !(quota.sonnet?.limit > 0)) {
     return fail(403, 'tp_no_plan', 'Für dieses Konto ist noch keine KI freigeschaltet. Bitte den Zugangscode eingeben (Mehr → Konto & Cloud).');
   }
-  const pick = chooseTier(quota, payload.want, facts.jobTier);
+  const units = jobUnits(payload.kind);
+  const pick = chooseTier(quota, payload.want, facts.jobTier, units);
   if (!pick.tier) {
     const when = quota.period === 'week' ? 'diese Woche' : 'diesen Monat';
     const t = payload.want === 'sonnet' || quota.model === 'sonnet' ? 'sonnet' : 'haiku';
     const q = quota[t] || {};
-    return fail(403, 'tp_quota', `Das Kontingent für ${when} ist aufgebraucht (${q.used || 0} von ${q.limit || 0} Materialien). Es gilt wieder ab ${quota.period === 'week' ? 'Montag' : 'dem 1. des nächsten Monats'}.`);
+    const need = units > 1 ? ` Eine ${payload.kind === 'full_lesson' ? 'ganze Stundenplanung' : 'Stundenphase'} zählt ${units} Materialien.` : '';
+    const state = (q.limit || 0) - (q.used || 0) > 0 ? 'reicht nicht' : 'ist aufgebraucht';
+    return fail(403, 'tp_quota', `Das Kontingent für ${when} ${state} (${q.used || 0} von ${q.limit || 0} Materialien verbraucht).${need} Es gilt wieder ab ${quota.period === 'week' ? 'Montag' : 'dem 1. des nächsten Monats'}.`);
   }
   const tier = pick.tier;
   const isNew = pick.isNew;
@@ -281,7 +310,7 @@ export async function handle(req: Request, env: Env): Promise<Response> {
   let body;
   try { body = cleanBody(payload.body, up.model, up.provider); } catch (e) { return fail(400, 'tp_body', (e as Error).message); }
 
-  const usageId = await insertUsage(env, { user_id: user.id, job, tier, model: up.model, status: 'started' });
+  const usageId = await insertUsage(env, { user_id: user.id, job, tier, model: up.model, status: 'started', units });
   const headers: Record<string, string> = up.provider === 'bedrock'
     ? { 'Content-Type': 'application/json', Accept: 'application/vnd.amazon.eventstream', Authorization: `Bearer ${env.AI_API_KEY || ''}` }
     : {
@@ -310,9 +339,10 @@ export async function handle(req: Request, env: Env): Promise<Response> {
   }
 
   const tq = quota[tier] || {};
-  const used = (tq.used || 0) + (isNew ? 1 : 0);
+  const used = (tq.used || 0) + (isNew ? units : 0);
   const sseBody = up.provider === 'bedrock' ? resp.body.pipeThrough(eventStreamToSse()) : resp.body;
-  const metered = sseBody.pipeThrough(meterStream(async (info) => {
+  const limitMs = (Number(env.MAX_STREAM_SECONDS) || 140) * 1000;
+  const metered = sseBody.pipeThrough(deadlineStream(limitMs)).pipeThrough(meterStream(async (info) => {
     await updateUsage(env, usageId, {
       status: info.ok ? 'ok' : 'failed', input_tokens: info.input, output_tokens: info.output,
       cache_read_tokens: info.cacheRead, cache_write_tokens: info.cacheWrite

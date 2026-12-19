@@ -81,6 +81,8 @@ create table if not exists public.tp_ai_usage (
   created_at timestamptz not null default now()
 );
 alter table public.tp_ai_usage add column if not exists tier text not null default 'sonnet';
+-- Ganze Stundenplanung = mehrere Materialien (vom KI-Server gesetzt, siehe JOB_UNITS)
+alter table public.tp_ai_usage add column if not exists units int not null default 1;
 create index if not exists tp_ai_usage_user_time on public.tp_ai_usage (user_id, created_at);
 
 -- Zugriff: Lehrkräfte sehen nur ihr eigenes Konto, ändern können sie nichts. Der KI-Server nutzt den Service-Schlüssel.
@@ -122,8 +124,10 @@ begin
   if not found then return json_build_object('account', false); end if;
   select * into p from public.tp_plans where id = a.plan;
   v_start := (date_trunc(p.period, now() at time zone 'Europe/Berlin')) at time zone 'Europe/Berlin';
-  select count(distinct job) filter (where tier = 'haiku'), count(distinct job) filter (where tier = 'sonnet')
-    into v_h, v_s from public.tp_ai_usage where user_id = p_user and created_at >= v_start and status = 'ok';
+  -- je Auftrag einmal, gewichtet mit units (ganze Stundenplanung zählt mehrfach)
+  select coalesce(sum(u) filter (where t = 'haiku'), 0), coalesce(sum(u) filter (where t = 'sonnet'), 0) into v_h, v_s
+    from (select job, min(tier) as t, max(units) as u from public.tp_ai_usage
+          where user_id = p_user and created_at >= v_start and status = 'ok' group by job) j;
   return json_build_object(
     'account', true, 'plan', a.plan, 'planLabel', p.label, 'model', p.model,
     'period', p.period, 'since', v_start, 'admin', a.is_admin,
