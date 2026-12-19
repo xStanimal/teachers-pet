@@ -16,6 +16,9 @@
 //   AI_BASE_URL   optional, eigener Endpunkt (z. B. zum Testen)
 //   MAX_CALLS_PER_DAY  optional, Schutz gegen Endlosschleifen (Standard 80 Aufrufe je Konto und Tag)
 //   MAX_STREAM_SECONDS optional, Laufzeitgrenze der Antwort (Standard 140 s, Supabase Free beendet nach 150 s; Pro: 390)
+//   WORKER_WALL_SECONDS optional, Lebensdauer eines Supabase-Workers (Free 150, Pro 400). Ein Worker bedient oft mehrere
+//                 Anfragen nacheinander (z. B. erst die Kontingent-Abfrage, dann den KI-Auftrag) und die Grenze zählt ab
+//                 seinem Start, nicht ab der Anfrage. Deshalb rechnet der Server die schon verbrauchte Zeit ab.
 // SUPABASE_URL und SUPABASE_SERVICE_ROLE_KEY stellt Supabase selbst bereit.
 //
 // Ein Material kann mehrere Aufrufe brauchen (z. B. Grafik nachbessern): Die App schickt dafür dieselbe Auftrags-ID (job),
@@ -211,6 +214,15 @@ async function updateUsage(env: Env, id: number, patch: Record<string, unknown>)
 
 /* Laufzeitgrenze: Supabase beendet eine Funktion hart nach 150 s (Free). Dann käme in der App nur ein abgeschnittenes,
    ungültiges JSON an. Kurz vorher brechen wir selbst ab und schicken einen verständlichen Fehler. */
+const WORKER_STARTED = Date.now();
+
+/* Zeit für die Antwort: höchstens MAX_STREAM_SECONDS und nie über das Ende des Workers hinaus (8 s Reserve) */
+export function streamLimitMs(env: Env, now = Date.now(), startedAt = WORKER_STARTED) {
+  const max = (Number(env.MAX_STREAM_SECONDS) || 140) * 1000;
+  const wall = (Number(env.WORKER_WALL_SECONDS) || 150) * 1000;
+  return Math.max(1000, Math.min(max, wall - (now - startedAt) - 8000));
+}
+
 export function deadlineStream(limitMs: number) {
   const enc = new TextEncoder();
   let timer: number | undefined;
@@ -341,7 +353,7 @@ export async function handle(req: Request, env: Env): Promise<Response> {
   const tq = quota[tier] || {};
   const used = (tq.used || 0) + (isNew ? units : 0);
   const sseBody = up.provider === 'bedrock' ? resp.body.pipeThrough(eventStreamToSse()) : resp.body;
-  const limitMs = (Number(env.MAX_STREAM_SECONDS) || 140) * 1000;
+  const limitMs = streamLimitMs(env);
   const metered = sseBody.pipeThrough(deadlineStream(limitMs)).pipeThrough(meterStream(async (info) => {
     await updateUsage(env, usageId, {
       status: info.ok ? 'ok' : 'failed', input_tokens: info.input, output_tokens: info.output,

@@ -268,7 +268,8 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - Gewichtung: ganze Stundenplanung zählt 3, Stundenphase 2 Materialien (`JOB_UNITS` im Server, `TP_JOB_UNITS` in account.js, App schickt `kind`
   über `tpAiJobKind`, Spalte `tp_ai_usage.units`, `tp_quota` summiert je Auftrag `max(units)`). Ein neuer Auftrag braucht so viele freie Materialien.
 - Grenze Supabase Free: eine Edge Function darf höchstens 150 s laufen (Pro: 400 s). Der Server bricht vorher selbst ab (`deadlineStream`,
-  `MAX_STREAM_SECONDS`, Standard 140) und schickt einen Fehler `tp_timeout`; die App meldet einen Strom ohne `stop_reason` als Abbruch statt
+  `MAX_STREAM_SECONDS`, Standard 140) und schickt einen Fehler `tp_timeout`. Die Grenze gilt je Worker ab dessen Start, und ein Worker bedient oft mehrere
+  Anfragen nacheinander (erst Kontingent-Abfrage, dann KI-Auftrag): `streamLimitMs` zieht die schon verbrauchte Zeit ab (`WORKER_WALL_SECONDS`, Free 150, Pro 400); die App meldet einen Strom ohne `stop_reason` als Abbruch statt
   „kein gültiges JSON“. Material zum Verlaufsplan läuft deshalb mit höchstens mittlerer Denktiefe (`lpMaterialEffort`).
 - Tests: `tests/ki-server.spec.js` (Funktion allein), `tests/beta-zugang.spec.js` (App + echte Funktion, Datenbank/Bedrock simuliert, `tests/support/beta.js`).
 

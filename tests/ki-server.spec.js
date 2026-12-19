@@ -1,7 +1,7 @@
 // KI-Server (supabase/functions/ai): Anmeldung, Kontingent, Modell je Tarif, Zählung je Material.
 // Datenbank und KI-Anbieter sind simuliert; es läuft nur die Funktion selbst, ohne Browser.
 const { test, expect } = require('@playwright/test');
-const { handle, cleanBody, upstreamConfig, chooseTier, jobUnits } = require('../supabase/functions/ai/index.ts');
+const { handle, cleanBody, upstreamConfig, chooseTier, jobUnits, streamLimitMs } = require('../supabase/functions/ai/index.ts');
 const { eventStream, exceptionMessage } = require('./support/eventstream');
 
 const ENV = { SUPABASE_URL: 'https://db.test', SUPABASE_SERVICE_ROLE_KEY: 'service', AI_API_KEY: 'bedrock-key' };
@@ -233,6 +233,18 @@ test('Laufzeitgrenze: zu lange Antwort endet mit verständlichem Fehler statt ab
     await new Promise(r => setTimeout(r, 50));
     expect(w.usage[0].status).toBe('failed');
   } finally { w.restore(); }
+});
+
+test('Laufzeitgrenze zählt ab dem Start des Workers, nicht ab der Anfrage', () => {
+  const t0 = 1_000_000;
+  // frischer Worker: volle 140 s
+  expect(streamLimitMs({}, t0, t0)).toBe(140000);
+  // Worker lief schon 27 s (Kontingent-Abfrage davor): 150 − 27 − 8 = 115 s
+  expect(streamLimitMs({}, t0 + 27000, t0)).toBe(115000);
+  // Supabase Pro: 400 s Lebensdauer, Antwort darf 390 s laufen
+  expect(streamLimitMs({ WORKER_WALL_SECONDS: '400', MAX_STREAM_SECONDS: '390' }, t0 + 27000, t0)).toBe(365000);
+  // nie negativ
+  expect(streamLimitMs({}, t0 + 200000, t0)).toBe(1000);
 });
 
 test('Konto ohne Tarif (noch kein Zugangscode): verständliche Meldung, kein Aufruf', async () => {
