@@ -31,7 +31,7 @@ const EFFORTS = ['low', 'medium', 'high'];  // „sehr hoch“ wird auf hoch beg
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, anthropic-version',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
   'Access-Control-Expose-Headers': 'x-tp-used, x-tp-limit, x-tp-model, x-tp-fallback'
 };
