@@ -2,19 +2,18 @@
 // Datenbank und KI-Anbieter sind simuliert; es läuft nur die Funktion selbst, ohne Browser.
 const { test, expect } = require('@playwright/test');
 const { handle, cleanBody, upstreamConfig, chooseTier } = require('../supabase/functions/ai/index.ts');
+const { eventStream, exceptionMessage } = require('./support/eventstream');
 
 const ENV = { SUPABASE_URL: 'https://db.test', SUPABASE_SERVICE_ROLE_KEY: 'service', AI_API_KEY: 'bedrock-key' };
 
-function sse(events) {
-  return events.map(e => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join('');
-}
-const OK_STREAM = sse([
+const OK_EVENTS = [
   { type: 'message_start', message: { usage: { input_tokens: 1200, output_tokens: 1, cache_read_input_tokens: 800 } } },
   { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
   { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: '{"ok":true}' } },
   { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 345 } },
   { type: 'message_stop' }
-]);
+];
+const OK_STREAM = eventStream(OK_EVENTS);
 
 /* Simulierte Datenbank und KI. quota = Antwort von tp_quota */
 function fakeWorld({ quota, usage = [], upstream = () => new Response(OK_STREAM, { status: 200 }) }) {
@@ -69,9 +68,12 @@ test('Auftrag geht mit dem Modell des Tarifs an Bedrock EU, Zählung mit Tokens'
     const text = await resp.text();
     expect(text).toContain('{\\"ok\\":true}');
     const call = w.upstreamCalls[0];
-    expect(call.url).toBe('https://bedrock-mantle.eu-west-1.api.aws/anthropic/v1/messages');
-    expect(call.headers['x-api-key']).toBe('bedrock-key');
-    expect(call.body.model).toBe('anthropic.claude-haiku-4-5');
+    expect(call.url).toBe('https://bedrock-runtime.eu-central-1.amazonaws.com/model/eu.anthropic.claude-haiku-4-5-20251001-v1%3A0/invoke-with-response-stream');
+    expect(call.headers.Authorization).toBe('Bearer bedrock-key');
+    expect(call.body.model).toBeUndefined();          // steht bei bedrock-runtime in der Adresse
+    expect(call.body.stream).toBeUndefined();
+    expect(call.body.anthropic_version).toBe('bedrock-2023-05-31');
+    expect(call.body.thinking).toBeUndefined();       // Haiku 4.5 ohne Denken
     expect(call.body.max_tokens).toBe(32000);
     expect(call.body.output_config.effort).toBeUndefined();   // Haiku 4.5 kennt keine Denktiefe
     expect(call.body.output_config.format).toBeTruthy();
@@ -131,7 +133,7 @@ test('Admin ohne Limit, Abfrage des Stands', async () => {
     expect(resp.status).toBe(200);
     expect(resp.headers.get('x-tp-limit')).toBe('');
     await resp.text();
-    expect(w.upstreamCalls[0].body.model).toBe('anthropic.claude-sonnet-5');
+    expect(w.upstreamCalls[0].url).toContain('/model/eu.anthropic.claude-sonnet-4-6/');
   } finally { w.restore(); }
 });
 
@@ -139,12 +141,31 @@ test('Anbieter Anthropic direkt umschaltbar, Fallback nur dort', () => {
   const up = upstreamConfig({ AI_PROVIDER: 'anthropic' }, 'sonnet');
   expect(up).toEqual({ provider: 'anthropic', model: 'claude-sonnet-5-5', url: 'https://api.anthropic.com/v1/messages' });
   expect(cleanBody(AUFTRAG.body, up.model, up.provider).fallbacks).toBe('default');
-  expect(upstreamConfig({ MODEL_HAIKU: 'anthropic.claude-haiku-5-5' }, 'haiku').model).toBe('anthropic.claude-haiku-5-5');
+  expect(upstreamConfig({ MODEL_HAIKU: 'eu.anthropic.claude-haiku-5-5' }, 'haiku').model).toBe('eu.anthropic.claude-haiku-5-5');
+  const mantle = upstreamConfig({ AI_PROVIDER: 'bedrock-mantle' }, 'sonnet');
+  expect(mantle).toEqual({ provider: 'bedrock-mantle', model: 'anthropic.claude-sonnet-5', url: 'https://bedrock-mantle.eu-west-1.api.aws/anthropic/v1/messages' });
+  expect(cleanBody(AUFTRAG.body, mantle.model, mantle.provider)).toMatchObject({ model: 'anthropic.claude-sonnet-5', stream: true });
+});
+
+test('bedrock-runtime: Sonnet 4.6 denkt adaptiv, Ereignisstrom wird zu SSE, Fehler im Strom kommen an', async () => {
+  const b = cleanBody({ ...AUFTRAG.body, output_config: { effort: 'max' } }, 'eu.anthropic.claude-sonnet-4-6', 'bedrock');
+  expect(b.thinking).toEqual({ type: 'adaptive' });
+  expect(b.output_config.effort).toBe('high');
+  const w = fakeWorld({ quota: BETA_HAIKU, upstream: () => new Response(Buffer.concat([eventStream(OK_EVENTS.slice(0, 3)), exceptionMessage('throttlingException', 'Too many requests')]), { status: 200 }) });
+  try {
+    const resp = await handle(request({ ...AUFTRAG, want: 'sonnet' }), ENV);
+    const text = await resp.text();
+    expect(text).toContain('event: message_start');
+    expect(text).toContain('{\\"ok\\":true}');
+    expect(text).toContain('"type":"overloaded_error"');
+    expect(w.usage[0].status).toBe('failed');
+  } finally { w.restore(); }
 });
 
 test('Denktiefe: Haiku 4.5 ohne effort, Sonnet und Haiku 5.5 mit (höchstens hoch)', () => {
   const body = { ...AUFTRAG.body, output_config: { effort: 'xhigh' } };
-  expect(cleanBody(body, 'anthropic.claude-haiku-4-5', 'bedrock').output_config).toBeUndefined();
+  expect(cleanBody(body, 'eu.anthropic.claude-haiku-4-5-20251001-v1:0', 'bedrock').output_config).toBeUndefined();
+  expect(cleanBody(body, 'anthropic.claude-haiku-4-5', 'bedrock-mantle').output_config).toBeUndefined();
   expect(cleanBody(body, 'anthropic.claude-sonnet-5', 'bedrock').output_config.effort).toBe('high');
   expect(cleanBody(body, 'anthropic.claude-haiku-5-5', 'bedrock').output_config.effort).toBe('high');
 });
@@ -158,7 +179,8 @@ test('Anspruchsvoller Auftrag läuft über Sonnet, zählt im Sonnet-Kontingent',
     expect(resp.headers.get('x-tp-used')).toBe('2');
     expect(resp.headers.get('x-tp-limit')).toBe('5');
     await resp.text();
-    expect(w.upstreamCalls[0].body.model).toBe('anthropic.claude-sonnet-5');
+    expect(w.upstreamCalls[0].url).toContain('/model/eu.anthropic.claude-sonnet-4-6/');
+    expect(w.upstreamCalls[0].body.thinking).toEqual({ type: 'adaptive' });
     expect(w.usage[0]).toMatchObject({ tier: 'sonnet', status: 'ok' });
   } finally { w.restore(); }
 });

@@ -7,10 +7,11 @@
 // über das Standardmodell. Ist Sonnet aufgebraucht oder nicht im Tarif, weicht der Server auf Haiku aus (nie umgekehrt).
 //
 // Secrets (Supabase → Edge Functions → Secrets):
-//   AI_PROVIDER   bedrock (Standard) | anthropic
+//   AI_PROVIDER   bedrock (Standard: bedrock-runtime, EU-Profil) | bedrock-mantle | anthropic
 //   AI_API_KEY    Bedrock-API-Schlüssel bzw. Claude-API-Schlüssel
-//   AI_REGION     AWS-Region, Standard eu-west-1 (Irland). bedrock-mantle rechnet immer in genau dieser Region,
-//                 Claude gibt es dort in der EU nur in eu-west-1 (Irland) und eu-north-1 (Stockholm).
+//   AI_REGION     AWS-Region. bedrock: Standard eu-central-1 (Frankfurt), das EU-Profil (eu.…) verteilt nur auf
+//                 EU-Rechenzentren. bedrock-mantle: Standard eu-west-1 (Irland), rechnet genau in dieser Region
+//                 (Claude in der EU nur eu-west-1 und eu-north-1).
 //   MODEL_HAIKU / MODEL_SONNET   optional, sonst Standard je Anbieter (siehe MODELS)
 //   AI_BASE_URL   optional, eigener Endpunkt (z. B. zum Testen)
 //   MAX_CALLS_PER_DAY  optional, Schutz gegen Endlosschleifen (Standard 80 Aufrufe je Konto und Tag)
@@ -19,10 +20,12 @@
 // Ein Material kann mehrere Aufrufe brauchen (z. B. Grafik nachbessern): Die App schickt dafür dieselbe Auftrags-ID (job),
 // gezählt wird jede ID einmal, und nur, wenn mindestens ein Aufruf geklappt hat.
 
-// Bedrock (bedrock-mantle): Modell-IDs ohne eu.-Präfix. Claude Haiku 4.5 und Sonnet 5 sind für alle Bedrock-Konten offen;
-// Haiku 5.5 / Sonnet 5.5 schaltet AWS bei neuen Konten erst später frei (dann MODEL_HAIKU/MODEL_SONNET setzen).
+// bedrock (bedrock-runtime, Frankfurt): EU-Profile; neue AWS-Konten bekommen dort Claude 4.x (Haiku 4.5, Sonnet 4.6),
+// die 5er-Modelle schaltet AWS erst später frei (dann MODEL_HAIKU/MODEL_SONNET setzen, z. B. eu.anthropic.claude-sonnet-5-5).
+// bedrock-mantle: Modell-IDs ohne eu.-Präfix, Antwort direkt als SSE.
 const MODELS = {
-  bedrock: { haiku: 'anthropic.claude-haiku-4-5', sonnet: 'anthropic.claude-sonnet-5' },
+  bedrock: { haiku: 'eu.anthropic.claude-haiku-4-5-20251001-v1:0', sonnet: 'eu.anthropic.claude-sonnet-4-6' },
+  'bedrock-mantle': { haiku: 'anthropic.claude-haiku-4-5', sonnet: 'anthropic.claude-sonnet-5' },
   anthropic: { haiku: 'claude-haiku-5-5', sonnet: 'claude-sonnet-5-5' }
 };
 const MAX_OUTPUT_TOKENS = 32000;
@@ -45,8 +48,8 @@ function fail(status: number, type: string, message: string) {
   return json(status, { type: 'error', error: { type, message } });
 }
 
-function providerOf(env: Env) {
-  return env.AI_PROVIDER === 'anthropic' ? 'anthropic' : 'bedrock';
+function providerOf(env: Env): 'anthropic' | 'bedrock' | 'bedrock-mantle' {
+  return env.AI_PROVIDER === 'anthropic' ? 'anthropic' : (env.AI_PROVIDER === 'bedrock-mantle' ? 'bedrock-mantle' : 'bedrock');
 }
 
 export function upstreamConfig(env: Env, tier: string) {
@@ -54,7 +57,8 @@ export function upstreamConfig(env: Env, tier: string) {
   const model = (tier === 'haiku' ? env.MODEL_HAIKU : env.MODEL_SONNET) || MODELS[provider][tier === 'haiku' ? 'haiku' : 'sonnet'];
   const url = env.AI_BASE_URL
     || (provider === 'anthropic' ? 'https://api.anthropic.com/v1/messages'
-      : `https://bedrock-mantle.${env.AI_REGION || 'eu-west-1'}.api.aws/anthropic/v1/messages`);
+      : provider === 'bedrock-mantle' ? `https://bedrock-mantle.${env.AI_REGION || 'eu-west-1'}.api.aws/anthropic/v1/messages`
+      : `https://bedrock-runtime.${env.AI_REGION || 'eu-central-1'}.amazonaws.com/model/${encodeURIComponent(model)}/invoke-with-response-stream`);
   return { provider, model, url };
 }
 
@@ -75,7 +79,70 @@ export function cleanBody(body: any, model: string, provider: string) {
   if (oc.format) out.output_config.format = oc.format;
   if (!Object.keys(out.output_config).length) delete out.output_config;
   if (provider === 'anthropic' && body.fallbacks && /sonnet/.test(model)) out.fallbacks = 'default';   // gibt es bei Bedrock nicht
+  if (provider === 'bedrock') {
+    // bedrock-runtime: Modell steht in der Adresse, Strom über eigenen Endpunkt, Version im Auftrag
+    delete out.model;
+    delete out.stream;
+    out.anthropic_version = 'bedrock-2023-05-31';
+    // Claude 4.x denkt nur mit ausdrücklichem adaptive (Haiku 4.5 kann das nicht)
+    if (/claude-(sonnet|opus)-4-[6-9]/.test(model)) out.thinking = { type: 'adaptive' };
+  }
   return out;
+}
+
+/* AWS-Ereignisstrom (binär, application/vnd.amazon.eventstream) → SSE wie bei der Claude-API.
+   Nachricht: Gesamtlänge (4) · Länge der Kopfzeilen (4) · Prüfsumme (4) · Kopfzeilen · Inhalt · Prüfsumme (4).
+   Inhalt eines „chunk“ = {"bytes": Base64 eines Claude-Ereignisses}; Ausnahmen werden zu einem SSE-Fehler. */
+function eventHeaders(buf: Uint8Array) {
+  const out: Record<string, string> = {};
+  const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  const dec = new TextDecoder();
+  let i = 0;
+  while (i < buf.length) {
+    const nameLen = buf[i++];
+    const name = dec.decode(buf.subarray(i, i + nameLen)); i += nameLen;
+    const type = buf[i++];
+    if (type === 0 || type === 1) { out[name] = String(type === 0); continue; }
+    const fixed: Record<number, number> = { 2: 1, 3: 2, 4: 4, 5: 8, 8: 8, 9: 16 };
+    if (fixed[type]) { i += fixed[type]; continue; }
+    const len = dv.getUint16(i); i += 2;            // 6 = Bytes, 7 = Text
+    if (type === 7) out[name] = dec.decode(buf.subarray(i, i + len));
+    i += len;
+  }
+  return out;
+}
+
+export function eventStreamToSse() {
+  const enc = new TextEncoder();
+  const dec = new TextDecoder();
+  let buf = new Uint8Array(0);
+  const sse = (o: any) => enc.encode(`event: ${o.type}\ndata: ${JSON.stringify(o)}\n\n`);
+  return new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      const all = new Uint8Array(buf.length + chunk.length);
+      all.set(buf); all.set(chunk, buf.length);
+      buf = all;
+      while (buf.length >= 12) {
+        const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+        const total = dv.getUint32(0), hLen = dv.getUint32(4);
+        if (buf.length < total) break;
+        const h = eventHeaders(buf.subarray(12, 12 + hLen));
+        const payload = dec.decode(buf.subarray(12 + hLen, total - 4));
+        buf = buf.slice(total);
+        let p: any = {};
+        try { p = JSON.parse(payload || '{}'); } catch (_e) { p = {}; }
+        if (h[':message-type'] === 'event' && h[':event-type'] === 'chunk' && p.bytes) {
+          const bin = atob(p.bytes);
+          const ev = JSON.parse(dec.decode(Uint8Array.from(bin, c => c.charCodeAt(0))));
+          controller.enqueue(sse(ev));
+        } else if (h[':message-type'] === 'exception' || h[':message-type'] === 'error') {
+          const kind = h[':exception-type'] || h[':error-code'] || 'error';
+          const busy = /throttl|unavailable|overload|timeout/i.test(kind);
+          controller.enqueue(sse({ type: 'error', error: { type: busy ? 'overloaded_error' : 'api_error', message: p.message || p.Message || kind } }));
+        }
+      }
+    }
+  });
 }
 
 async function sbFetch(env: Env, path: string, init: RequestInit = {}) {
@@ -215,11 +282,13 @@ export async function handle(req: Request, env: Env): Promise<Response> {
   try { body = cleanBody(payload.body, up.model, up.provider); } catch (e) { return fail(400, 'tp_body', (e as Error).message); }
 
   const usageId = await insertUsage(env, { user_id: user.id, job, tier, model: up.model, status: 'started' });
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    'anthropic-version': req.headers.get('anthropic-version') || '2026-10-21',
-    'x-api-key': env.AI_API_KEY || ''
-  };
+  const headers: Record<string, string> = up.provider === 'bedrock'
+    ? { 'Content-Type': 'application/json', Accept: 'application/vnd.amazon.eventstream', Authorization: `Bearer ${env.AI_API_KEY || ''}` }
+    : {
+      'Content-Type': 'application/json',
+      'anthropic-version': req.headers.get('anthropic-version') || '2026-10-21',
+      'x-api-key': env.AI_API_KEY || ''
+    };
   if (body.fallbacks) headers['anthropic-beta'] = 'server-side-fallback-2026-07-01';
 
   let resp: Response;
@@ -242,7 +311,8 @@ export async function handle(req: Request, env: Env): Promise<Response> {
 
   const tq = quota[tier] || {};
   const used = (tq.used || 0) + (isNew ? 1 : 0);
-  const metered = resp.body.pipeThrough(meterStream(async (info) => {
+  const sseBody = up.provider === 'bedrock' ? resp.body.pipeThrough(eventStreamToSse()) : resp.body;
+  const metered = sseBody.pipeThrough(meterStream(async (info) => {
     await updateUsage(env, usageId, {
       status: info.ok ? 'ok' : 'failed', input_tokens: info.input, output_tokens: info.output,
       cache_read_tokens: info.cacheRead, cache_write_tokens: info.cacheWrite
