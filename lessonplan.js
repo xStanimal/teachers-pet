@@ -52,7 +52,7 @@ const AI_LESSON_PLAN_SCHEMA = {
         properties: {
           minutes: { type: 'integer', description: 'Dauer der Phase in Minuten.' },
           phase: { type: 'string', description: 'Name der Phase, z. B. Einstieg, Erarbeitung, Sicherung.' },
-          teacher: { type: 'string', description: 'Lehrerhandeln bzw. Ablauf. Impulse und Arbeitsaufträge wörtlich in „…“.' },
+          teacher: { type: 'string', description: 'Lehrerhandeln bzw. Ablauf. Impulse und Arbeitsaufträge wörtlich in »…«.' },
           students: { type: 'string', description: 'Erwartetes Schülerhandeln. Im schlichten Plan leer.' },
           socialForm: { type: 'string', description: 'Sozialform als Kürzel: EA, PA, GA, UG, LV, SV oder Plenum.' },
           media: { type: 'string', description: 'Medien, z. B. Tafel, Beamer, Buch S. 34.' },
@@ -101,7 +101,7 @@ function updateAiPlanOptions() {
 /* ---------- Prompt ---------- */
 
 function lessonPlanSystemInstruction() {
-  return `Du bist eine erfahrene Lehrkraft und Fachleitung im Studienseminar an einer deutschen Schule (Schwerpunkt Sekundarstufe I). Du planst sofort umsetzbaren, fachlich korrekten Unterricht für die Lehrkraft selbst. Das Ergebnis ist die Lehreransicht, kein Schülerblatt.
+  return `Du bist eine erfahrene Lehrkraft und Fachleitung im Studienseminar an einer deutschen Schule (Sekundarstufe I und II). Du planst sofort umsetzbaren, fachlich korrekten Unterricht für die Lehrkraft selbst. Das Ergebnis ist die Lehreransicht, kein Schülerblatt.
 
 QUALITÄT
 - Fachliche Korrektheit hat Vorrang. Erfinde keine Fakten, Zitate oder Quellen.
@@ -114,7 +114,7 @@ VERLAUF (Feld "phases")
 - Folge einem üblichen Artikulationsschema: Einstieg/Motivation, Problemstellung bzw. Zielangabe, Erarbeitung, Sicherung bzw. Präsentation, Übung/Anwendung, Reflexion bzw. Abschluss. Passe die Phasen an Thema und Fach an.
 - Die Minuten aller Phasen ergeben zusammen genau die STUNDENLÄNGE aus dem Kontext. Die didaktische Reserve zählt nicht mit.
 - Sozialform als Kürzel: EA, PA, GA, UG (Unterrichtsgespräch), LV (Lehrervortrag), SV (Schülervortrag), Plenum.
-- Bei UNTERRICHTSBESUCH: ja planst du ausführlich wie im Referendariat: Lehrerhandeln mit Impulsen und Arbeitsaufträgen wörtlich in „…“, erwartetes Schülerhandeln konkret, Stundenziel als „Die SuS können …“, 2–4 operationalisierte Teilziele bzw. Kompetenzen, Lernvoraussetzungen kurz, eine konkrete didaktische Reserve und eine Sicherung, die das Stundenziel überprüfbar macht.
+- Bei UNTERRICHTSBESUCH: ja planst du ausführlich wie im Referendariat: Lehrerhandeln mit Impulsen und Arbeitsaufträgen wörtlich in »…«, erwartetes Schülerhandeln konkret, Stundenziel als »Die SuS können …«, 2–4 operationalisierte Teilziele bzw. Kompetenzen, Lernvoraussetzungen kurz, eine konkrete didaktische Reserve und eine Sicherung, die das Stundenziel überprüfbar macht.
 - Bei UNTERRICHTSBESUCH: nein planst du schlicht und knapp für den Alltag: "teacher" enthält den Ablauf der Phase in 1–2 Sätzen, "students" bleibt leer, "competencies" und "prerequisites" bleiben leer. Stundenziel, Reserve und Hausaufgabe trotzdem angeben.
 - Bei einer EINZELNEN STUNDENPHASE planst du nur diese Phase, gegliedert in 2–4 Schritte als "phases".
 
@@ -127,7 +127,7 @@ TAFELBILD (Feld "board")
 - So, wie es am Ende der Stunde an der Tafel steht: übersichtlich, mit Überschrift, knapp. Erlaubtes HTML: p, b, i, u, br, ul, ol, li, table, tr, th, td, span. Keine Styles, Skripte oder Bilder.
 
 ANTWORTFORMAT
-Antworte ausschließlich als JSON-Objekt (ohne Markdown-Rahmen) mit den Feldern title, notes, goal, competencies, prerequisites, phases (minutes, phase, teacher, students, socialForm, media, material), reserve, homework, board und materials (id, title, brief, minutes). Texte in phases, goal, reserve und homework sind reiner Text ohne HTML.`;
+Antworte ausschließlich als JSON-Objekt (ohne Markdown-Rahmen) mit den Feldern title, notes, goal, competencies, prerequisites, phases (minutes, phase, teacher, students, socialForm, media, material), reserve, homework, board und materials (id, title, brief, minutes). Texte in phases, goal, reserve und homework sind reiner Text ohne HTML. Jede Phase steht genau einmal in "phases", die Phasen schließen lückenlos aneinander an.`;
 }
 
 /* Zusatz für den Kontext: Art der Planung und Länge */
@@ -208,6 +208,18 @@ function normalizeLessonPlan(parsed, ctx) {
 
 /* ---------- Erzeugen ---------- */
 
+/* Prüft einen frisch erzeugten Plan auf grobe Mängel; Rückgabe = kurze Beschreibung oder '' */
+function lpPlanProblem(plan) {
+  const out = [];
+  const sum = lpTotalMinutes(plan);
+  if (plan.length && sum < plan.length * 0.85) out.push(`nur ${sum} von ${plan.length} Minuten verplant`);
+  const seen = new Set();
+  if (plan.phases.some(p => { const k = `${p.phase}|${p.teacher}`; const dup = seen.has(k); seen.add(k); return dup; })) out.push('Phasen doppelt');
+  if (plan.visit && plan.phases.filter(p => !String(p.students || '').trim()).length > plan.phases.length / 2) out.push('erwartetes Schülerhandeln fehlt');
+  if (plan.type === 'full_lesson' && !String(plan.board || '').trim()) out.push('Tafelbild fehlt');
+  return out.join(', ');
+}
+
 async function runLessonPlanGeneration() {
   if (!closeQuickTest() || !closeWsVersions()) return;
   const ai = aiPrepare();
@@ -230,14 +242,24 @@ async function runLessonPlanGeneration() {
   const payload = buildAiPromptPayload();
   const les = activeAiLessonId ? state.lessons.find(l => l.id === activeAiLessonId) : null;
   try {
-    const { text, usedFallback } = await aiGenerate({
-      cfg: aiCfg, model, system: payload.systemInstruction, userText: payload.contextText, schema: AI_LESSON_PLAN_SCHEMA,
-      effort, timeoutMs: aiTimeoutMs(model, 'sheet'), onStatus: setStatus, onProgress: setStatus
-    });
-    const plan = normalizeLessonPlan(parseAiJson(text), {
+    const planCtx = {
       type: payload.type, visit, minutes: getAiDurationMinutes(), course: payload.course,
       date: les ? les.date : '', slot: les ? (les.slot || '') : '', reflections: payload.reflections || []
+    };
+    const askPlan = (userText) => aiGenerate({
+      cfg: aiCfg, model, system: payload.systemInstruction, userText, schema: AI_LESSON_PLAN_SCHEMA,
+      effort, timeoutMs: aiTimeoutMs(model, 'sheet'), onStatus: setStatus, onProgress: setStatus
     });
+    let { text, usedFallback } = await askPlan(payload.contextText);
+    let plan = normalizeLessonPlan(parseAiJson(text), planCtx);
+    // Unvollständiger Plan (zu wenig Zeit verplant, doppelte Phasen …): einmal neu planen lassen. Zählt als derselbe Auftrag.
+    const problem = lpPlanProblem(plan);
+    if (problem) {
+      setStatus(`⏳ Der erste Entwurf war unvollständig (${problem}). ${aiModelLabel(model)} plant noch einmal…`);
+      const again = await askPlan(`${payload.contextText}\n\nHINWEIS: Ein erster Entwurf war unvollständig (${problem}). Plane die Stunde vollständig neu und halte alle Vorgaben ein.`);
+      const plan2 = normalizeLessonPlan(parseAiJson(again.text), planCtx);
+      if (!lpPlanProblem(plan2) || lpTotalMinutes(plan2) > lpTotalMinutes(plan)) { plan = plan2; usedFallback = again.usedFallback; }
+    }
     activeLessonPlan = plan;
     showLessonPlanView('plan');
     draftAiFinished(true);   // drafts.js

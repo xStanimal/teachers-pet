@@ -74,6 +74,33 @@ for (const provider of ['gemini', 'anthropic']) {
       expect(await page.evaluate(() => state.lessons[0].generatedMaterials.map(m => m.kind))).toEqual(['lessonplan']);
     });
 
+    test('Komplette Stunde: unvollständiger Plan wird einmal neu geplant, Anführungszeichen-Regel im Auftrag', async ({ page }) => {
+      // Erster Plan wie im Fehlerfall vom 19.12.: zu wenig Minuten, Phase doppelt, kein Material
+      await page.evaluate(() => { window.__lpBroken = true; });
+      requests.length = 0;
+      await page.evaluate(() => {
+        const orig = window.aiGenerate;
+        window.aiGenerate = async (opts) => {
+          const r = await orig(opts);
+          if (window.__lpBroken && opts.schema === AI_LESSON_PLAN_SCHEMA) {
+            window.__lpBroken = false;
+            const p = JSON.parse(r.text);
+            p.phases = [p.phases[0], p.phases[0]];
+            p.materials = [];
+            return { ...r, text: JSON.stringify(p) };
+          }
+          return r;
+        };
+      });
+      await start(page, 'full_lesson');
+      await expect.poll(() => page.evaluate(() => activeLessonPlan && activeLessonPlan.materials.filter(m => m.html).length), { timeout: 20000 }).toBe(1);
+      const planCalls = requests.filter(r => JSON.stringify(r.body).includes('"phases"'));
+      expect(planCalls.length).toBe(2);
+      expect(JSON.stringify(planCalls[1].body)).toContain('Ein erster Entwurf war unvollständig');
+      expect(JSON.stringify(planCalls[0].body)).toContain('ANFÜHRUNGSZEICHEN');
+      expect(await page.evaluate(() => activeLessonPlan.phases.length)).toBe(3);
+    });
+
     test('Vokabelliste, Merkkarten, Tafelbild', async ({ page }) => {
       await start(page, 'vocab_list');
       await done(page);
