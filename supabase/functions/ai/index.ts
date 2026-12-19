@@ -9,7 +9,8 @@
 // Secrets (Supabase → Edge Functions → Secrets):
 //   AI_PROVIDER   bedrock (Standard) | anthropic
 //   AI_API_KEY    Bedrock-API-Schlüssel bzw. Claude-API-Schlüssel
-//   AI_REGION     AWS-Region, Standard eu-central-1 (Frankfurt)
+//   AI_REGION     AWS-Region, Standard eu-west-1 (Irland). bedrock-mantle rechnet immer in genau dieser Region,
+//                 Claude gibt es dort in der EU nur in eu-west-1 (Irland) und eu-north-1 (Stockholm).
 //   MODEL_HAIKU / MODEL_SONNET   optional, sonst Standard je Anbieter (siehe MODELS)
 //   AI_BASE_URL   optional, eigener Endpunkt (z. B. zum Testen)
 //   MAX_CALLS_PER_DAY  optional, Schutz gegen Endlosschleifen (Standard 80 Aufrufe je Konto und Tag)
@@ -18,8 +19,10 @@
 // Ein Material kann mehrere Aufrufe brauchen (z. B. Grafik nachbessern): Die App schickt dafür dieselbe Auftrags-ID (job),
 // gezählt wird jede ID einmal, und nur, wenn mindestens ein Aufruf geklappt hat.
 
+// Bedrock (bedrock-mantle): Modell-IDs ohne eu.-Präfix. Claude Haiku 4.5 und Sonnet 5 sind für alle Bedrock-Konten offen;
+// Haiku 5.5 / Sonnet 5.5 schaltet AWS bei neuen Konten erst später frei (dann MODEL_HAIKU/MODEL_SONNET setzen).
 const MODELS = {
-  bedrock: { haiku: 'eu.anthropic.claude-haiku-5-5', sonnet: 'eu.anthropic.claude-sonnet-5-5' },
+  bedrock: { haiku: 'anthropic.claude-haiku-4-5', sonnet: 'anthropic.claude-sonnet-5' },
   anthropic: { haiku: 'claude-haiku-5-5', sonnet: 'claude-sonnet-5-5' }
 };
 const MAX_OUTPUT_TOKENS = 32000;
@@ -51,7 +54,7 @@ export function upstreamConfig(env: Env, tier: string) {
   const model = (tier === 'haiku' ? env.MODEL_HAIKU : env.MODEL_SONNET) || MODELS[provider][tier === 'haiku' ? 'haiku' : 'sonnet'];
   const url = env.AI_BASE_URL
     || (provider === 'anthropic' ? 'https://api.anthropic.com/v1/messages'
-      : `https://bedrock-mantle.${env.AI_REGION || 'eu-central-1'}.api.aws/anthropic/v1/messages`);
+      : `https://bedrock-mantle.${env.AI_REGION || 'eu-west-1'}.api.aws/anthropic/v1/messages`);
   return { provider, model, url };
 }
 
@@ -66,8 +69,11 @@ export function cleanBody(body: any, model: string, provider: string) {
   };
   if (body.system) out.system = body.system;
   const oc = body.output_config || {};
-  out.output_config = { effort: EFFORTS.includes(oc.effort) ? oc.effort : (oc.effort === 'xhigh' || oc.effort === 'max' ? 'high' : 'medium') };
+  out.output_config = {};
+  // Haiku 4.5 kennt keine Denktiefe (effort) und lehnt das Feld ab
+  if (!/haiku-4-5/.test(model)) out.output_config.effort = EFFORTS.includes(oc.effort) ? oc.effort : (oc.effort === 'xhigh' || oc.effort === 'max' ? 'high' : 'medium');
   if (oc.format) out.output_config.format = oc.format;
+  if (!Object.keys(out.output_config).length) delete out.output_config;
   if (provider === 'anthropic' && body.fallbacks && /sonnet/.test(model)) out.fallbacks = 'default';   // gibt es bei Bedrock nicht
   return out;
 }

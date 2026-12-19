@@ -103,9 +103,9 @@ test('KI über Teacher’s Pet: ohne Schlüssel, Modell des Tarifs, Zählung je 
 
   expect(world.upstream.length).toBeGreaterThan(0);
   const call = world.upstream[0];
-  expect(call.url).toBe('https://bedrock-mantle.eu-central-1.api.aws/anthropic/v1/messages');
+  expect(call.url).toBe('https://bedrock-mantle.eu-west-1.api.aws/anthropic/v1/messages');
   expect(call.headers['x-api-key']).toBe('bedrock-test');
-  expect(call.body.model).toBe('eu.anthropic.claude-haiku-5-5');
+  expect(call.body.model).toBe('anthropic.claude-haiku-4-5');
   expect(JSON.stringify(call.body)).not.toContain('Quirinus');   // Namensfilter gilt auch hier
   const jobs = new Set(world.usage.map(r => r.job));
   expect(jobs.size).toBe(1);                                      // Blatt + Grafik-Nachbesserung = ein Material
@@ -144,7 +144,7 @@ test('Lehreransicht (ganze Stunde) läuft über Sonnet, Material dazu zählt nic
   });
   await expect.poll(() => world.usage.length, { timeout: 20000 }).toBeGreaterThan(1);
   await expect.poll(() => world.usage.every(r => r.status !== 'started'), { timeout: 20000 }).toBe(true);
-  expect(world.upstream.every(c => c.body.model === 'eu.anthropic.claude-sonnet-5-5')).toBe(true);
+  expect(world.upstream.every(c => c.body.model === 'anthropic.claude-sonnet-5')).toBe(true);
   expect(new Set(world.usage.map(r => r.job)).size).toBe(1);
   expect(errors).toEqual([]);
 });
