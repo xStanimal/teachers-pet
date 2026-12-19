@@ -428,6 +428,10 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - Danach je Material (M1, M2, …) ein eigener Aufruf mit dem normalen Arbeitsblatt-Prompt (`buildAiPromptPayload({ type, minutes, extra })`),
   gezeichnet im bestehenden Editor (`#printArea`), HTML in `activeLessonPlan.materials[].html`.
 - Plan in `#planArea` (eigene Daten, `data-lp`-Felder schreiben bei Eingabe zurück), Reiter `#lpTabs`, Klassen `lp-active`/`lp-on-plan` am Modal.
+- Prüfung nach dem Erzeugen: `lpPlanProblem` (zu wenig Minuten, doppelte Phasen, beim Unterrichtsbesuch fehlendes Schülerhandeln, fehlendes Tafelbild)
+  → einmal automatisch neu planen (gleicher Auftrag, zählt nicht doppelt).
+- Anführungszeichen: Jede KI-Antwort mit Schema bekommt `AI_JSON_QUOTE_RULE` (ai.js) an die Systemanweisung: nur »…«, nie ". Ein gerades "
+  beendet bei strukturierter Ausgabe das Feld, das Modell schreibt dann im nächsten Feld weiter (Inhalte in falschen Spalten, Plan bricht ab).
 - Drucken: Paket in `#lpBundle` + `body.lp-print-bundle`; Querformat über benannte Seite `@page lp-land`.
 - Gespeichert als `generatedMaterials`-Eintrag mit `kind: 'lessonplan'` und `plan` (Material-HTML ohne SVG).
 - Reflexionen (`lesson.reflection`) früherer Stunden zum selben Thema gehen in jeden KI-Kontext (`relatedReflections`).

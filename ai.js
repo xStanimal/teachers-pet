@@ -716,11 +716,15 @@ function aiFallbackNote(usedFallback, read = false) {
     : `⚠️ Notlösung mit ${aiModelLabel(AI_FALLBACK_MODEL)}, bitte genau prüfen. `;
 }
 
+/* Bei JSON-Antworten beendet ein gerades Anführungszeichen " im Text das Feld: Das Modell schreibt dann im nächsten Feld weiter
+   (Inhalte rutschen in falsche Spalten, Felder bleiben leer). Deshalb gilt für jede Antwort mit Schema diese feste Regel. */
+const AI_JSON_QUOTE_RULE = '\n\nANFÜHRUNGSZEICHEN: Verwende in allen Texten der Antwort nie das gerade Zeichen ". Für wörtliche Rede, Impulse, Zitate und Begriffe nimm »…« bzw. ‹…›, auch in englischen oder anderen fremdsprachigen Texten.';
+
 async function aiGenerate(opts) {
   const { cfg, model, imageBase64, schema, effort, timeoutMs, onStatus, onProgress } = opts;
   if (!ensurePrivacyAck()) throw new Error('Bitte zuerst den Datenschutzhinweis lesen und mit „Verstanden“ bestätigen, dann erneut starten.');
   // Datenschutz: Schülernamen vor dem Senden durch Kürzel ersetzen, in der Antwort lokal wieder einsetzen (privacy.js)
-  const { system, userText, tokens } = privacyPrepareRequest(opts.system, opts.userText);
+  const { system, userText, tokens } = privacyPrepareRequest(opts.system && schema ? opts.system + AI_JSON_QUOTE_RULE : opts.system, opts.userText);
   const restore = (text) => privacyRestore(text, tokens, !!schema);
   const apiKey = aiKeyFor(cfg, model);
   const images = Array.isArray(opts.images) && opts.images.length ? opts.images : (imageBase64 ? [imageBase64] : []);
