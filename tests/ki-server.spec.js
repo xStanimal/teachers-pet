@@ -186,3 +186,11 @@ test('Konto ohne Tarif (noch kein Zugangscode): verständliche Meldung, kein Auf
     expect(w.upstreamCalls).toHaveLength(0);
   } finally { w.restore(); }
 });
+
+test('CORS: Vorabanfrage erlaubt alle Kopfzeilen, die die App schickt', async () => {
+  // Fehlt eine davon, blockiert der Browser den Auftrag („Keine Verbindung zur KI“), obwohl die Funktion läuft
+  const res = await handle(new Request('https://db.test/functions/v1/ai', { method: 'OPTIONS' }), ENV);
+  expect(res.status).toBe(200);
+  const allowed = res.headers.get('Access-Control-Allow-Headers').split(',').map(s => s.trim().toLowerCase());
+  for (const h of ['authorization', 'apikey', 'content-type', 'anthropic-version']) expect(allowed).toContain(h);
+});
