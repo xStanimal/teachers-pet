@@ -125,7 +125,7 @@ test('KI über Teacher’s Pet: ohne Schlüssel, Modell des Tarifs, Zählung je 
   expect(errors).toEqual([]);
 });
 
-test('Lehreransicht (ganze Stunde) läuft über Sonnet, Material dazu zählt nicht extra', async ({ context, page }) => {
+test('Lehreransicht (ganze Stunde) läuft über Sonnet, zählt als 3 Materialien, Material dazu nicht extra', async ({ context, page }) => {
   const { world } = await setup(context, {
     seed: {
       [KEYS.state]: sampleState(),
@@ -145,6 +145,11 @@ test('Lehreransicht (ganze Stunde) läuft über Sonnet, Material dazu zählt nic
   await expect.poll(() => world.usage.every(r => r.status !== 'started'), { timeout: 20000 }).toBe(true);
   expect(world.upstream.every(c => c.url.includes('/model/eu.anthropic.claude-sonnet-4-6/'))).toBe(true);
   expect(new Set(world.usage.map(r => r.job)).size).toBe(1);
+  expect(world.usage.every(r => r.units === 3)).toBe(true);
+  expect(world.quota('user-kollegin@schule.de').sonnet.used).toBe(3);
+  // Material zum Plan mit höchstens mittlerer Denktiefe (Laufzeitgrenze des Servers)
+  const efforts = world.upstream.map(c => c.body.output_config && c.body.output_config.effort);
+  expect(efforts.slice(1).every(e => e === 'medium' || e === 'low')).toBe(true);
   expect(errors).toEqual([]);
 });
 

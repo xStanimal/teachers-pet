@@ -1,7 +1,7 @@
 // KI-Server (supabase/functions/ai): Anmeldung, Kontingent, Modell je Tarif, Zählung je Material.
 // Datenbank und KI-Anbieter sind simuliert; es läuft nur die Funktion selbst, ohne Browser.
 const { test, expect } = require('@playwright/test');
-const { handle, cleanBody, upstreamConfig, chooseTier } = require('../supabase/functions/ai/index.ts');
+const { handle, cleanBody, upstreamConfig, chooseTier, jobUnits } = require('../supabase/functions/ai/index.ts');
 const { eventStream, exceptionMessage } = require('./support/eventstream');
 
 const ENV = { SUPABASE_URL: 'https://db.test', SUPABASE_SERVICE_ROLE_KEY: 'service', AI_API_KEY: 'bedrock-key' };
@@ -197,6 +197,42 @@ test('Sonnet aufgebraucht: Ausweichen auf Haiku mit Hinweis; Haiku aufgebraucht:
   expect(chooseTier({ ...BETA_HAIKU, haiku: { used: 20, limit: 20 } }, undefined, null).tier).toBeNull();
   expect(chooseTier({ ...BETA_HAIKU, model: 'sonnet', sonnet: { used: 15, limit: 15 } }, undefined, null)).toMatchObject({ tier: 'haiku', fallback: true });
   expect(chooseTier(BETA_HAIKU, undefined, 'sonnet')).toMatchObject({ tier: 'sonnet', isNew: false });   // Nachbessern bleibt beim Modell
+});
+
+test('Ganze Stundenplanung zählt 3, Stundenphase 2; reicht das Kontingent nicht, kein Aufruf', async () => {
+  expect([jobUnits('full_lesson'), jobUnits('lesson_phase'), jobUnits('worksheet'), jobUnits(undefined)]).toEqual([3, 2, 1, 1]);
+  let w = fakeWorld({ quota: BETA_HAIKU });
+  try {
+    const resp = await handle(request({ ...AUFTRAG, want: 'sonnet', kind: 'full_lesson' }), ENV);
+    expect(resp.status).toBe(200);
+    expect(resp.headers.get('x-tp-used')).toBe('4');   // 1 + 3
+    await resp.text();
+    expect(w.usage[0].units).toBe(3);
+  } finally { w.restore(); }
+  // Sonnet: noch 2 übrig, Haiku: noch 1 → keins reicht für 3
+  w = fakeWorld({ quota: { ...BETA_HAIKU, haiku: { used: 19, limit: 20 }, sonnet: { used: 3, limit: 5 } } });
+  try {
+    const resp = await handle(request({ ...AUFTRAG, want: 'sonnet', kind: 'full_lesson' }), ENV);
+    expect(resp.status).toBe(403);
+    expect((await resp.json()).error.message).toContain('zählt 3 Materialien');
+    expect(w.upstreamCalls.length).toBe(0);
+  } finally { w.restore(); }
+});
+
+test('Laufzeitgrenze: zu lange Antwort endet mit verständlichem Fehler statt abgeschnittenem JSON', async () => {
+  const enc = new TextEncoder();
+  const slow = new ReadableStream({
+    start(c) { c.enqueue(eventStream(OK_EVENTS.slice(0, 2))); /* danach nichts mehr */ }
+  });
+  const w = fakeWorld({ quota: BETA_HAIKU, upstream: () => new Response(slow, { status: 200 }) });
+  try {
+    const resp = await handle(request(AUFTRAG), { ...ENV, MAX_STREAM_SECONDS: '0.3' });
+    const text = await resp.text();
+    expect(text).toContain('tp_timeout');
+    expect(text).toContain('zu lange gebraucht');
+    await new Promise(r => setTimeout(r, 50));
+    expect(w.usage[0].status).toBe('failed');
+  } finally { w.restore(); }
 });
 
 test('Konto ohne Tarif (noch kein Zugangscode): verständliche Meldung, kein Aufruf', async () => {

@@ -14,6 +14,17 @@ let tpUsageStamp = 0;          // zählt jede neue Angabe zum Verbrauch: alte Ab
    Der Server weicht auf Haiku aus, wenn das Sonnet-Kontingent aufgebraucht ist. */
 const TP_SONNET_TYPES = ['exam', 'full_lesson', 'lesson_phase'];
 
+/* Ganze Stundenplanungen sind teurer: Sie zählen mehrfach (gleiche Werte wie JOB_UNITS im KI-Server) */
+const TP_JOB_UNITS = { full_lesson: 3, lesson_phase: 2 };
+
+/* Art des laufenden Auftrags für den Server (nur Stundenplanung zählt mehrfach) */
+function tpAiJobKind() {
+  const modal = document.getElementById('aiAssistantModal');
+  if (!modal || !modal.classList.contains('open')) return undefined;
+  const type = document.getElementById('aiPresetType')?.value || '';
+  return TP_JOB_UNITS[type] ? type : undefined;
+}
+
 function tpWantSonnet() {
   const modal = document.getElementById('aiAssistantModal');
   if (!modal || !modal.classList.contains('open')) return false;   // z. B. Lehrplan auslesen: einfach
@@ -116,10 +127,12 @@ function tpRenderCreateModel(type) {
   const hard = TP_SONNET_TYPES.includes(type);
   const left = (t) => { const q = u[t] || {}; return q.limit == null ? (u.admin ? Infinity : 0) : q.limit - (q.used || 0); };
   let tier = hard ? 'sonnet' : (u.model === 'sonnet' ? 'sonnet' : 'haiku');
+  const units = TP_JOB_UNITS[type] || 1;
   let note = hard ? ' (anspruchsvoller Auftrag)' : '';
-  if (tier === 'sonnet' && left('sonnet') <= 0 && left('haiku') > 0) { tier = 'haiku'; note = ' (Sonnet-Kontingent aufgebraucht)'; }
+  if (tier === 'sonnet' && left('sonnet') < units && left('haiku') >= units) { tier = 'haiku'; note = ' (Sonnet-Kontingent reicht nicht)'; }
   const l = left(tier);
-  const rest = l === Infinity ? '' : l > 0 ? ` · noch ${l} ${u.period === 'month' ? 'diesen Monat' : 'diese Woche'}` : ' · Kontingent aufgebraucht';
+  const cnt = units > 1 ? ` · zählt ${units} Materialien` : '';
+  const rest = l === Infinity ? cnt : l >= units ? `${cnt} · noch ${l} ${u.period === 'month' ? 'diesen Monat' : 'diese Woche'}` : `${cnt} · Kontingent reicht nicht`;
   el.textContent = `Läuft mit Claude ${tier === 'sonnet' ? 'Sonnet' : 'Haiku'}${note}${rest}`;
   el.hidden = false;
 }

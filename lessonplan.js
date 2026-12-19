@@ -208,6 +208,10 @@ function normalizeLessonPlan(parsed, ctx) {
 
 /* ---------- Erzeugen ---------- */
 
+function lpMaterialEffort(effort) {
+  return ['high', 'xhigh', 'max'].includes(effort) ? 'medium' : effort;
+}
+
 /* Prüft einen frisch erzeugten Plan auf grobe Mängel; Rückgabe = kurze Beschreibung oder '' */
 function lpPlanProblem(plan) {
   const out = [];
@@ -269,7 +273,8 @@ async function runLessonPlanGeneration() {
       const mat = plan.materials[i];
       setStatus(`⏳ Erstelle Material ${mat.id} von ${plan.materials.length} im Arbeitsblatt-Design: „${mat.title}“…`);
       try {
-        await generatePlanMaterial(mat, { aiCfg, model, effort, setStatus });
+        // Material mit höchstens mittlerer Denktiefe: hohe Denktiefe dauert bei Sonnet oft über 150 s (Grenze des Servers)
+        await generatePlanMaterial(mat, { aiCfg, model, effort: lpMaterialEffort(effort), setStatus });
         made++;
       } catch (err) {
         console.warn('Material fehlgeschlagen', mat.id, err);
@@ -345,7 +350,7 @@ async function createMaterialForPhase(idx) {
   storeCurrentPlanMaterial();
   setStatus(`⏳ Erstelle ${mat.id}: „${mat.title}“ im Arbeitsblatt-Design…`);
   try {
-    await generatePlanMaterial(mat, { aiCfg, model, effort, setStatus });
+    await generatePlanMaterial(mat, { aiCfg, model, effort: lpMaterialEffort(effort), setStatus });
     setStatus(`✅ ${mat.id} erstellt und in der Zeile „${phase.phase}“ verlinkt.`);
     showLessonPlanView(mat.id);
   } catch (err) {
