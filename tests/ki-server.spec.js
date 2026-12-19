@@ -69,11 +69,11 @@ test('Auftrag geht mit dem Modell des Tarifs an Bedrock EU, Zählung mit Tokens'
     const text = await resp.text();
     expect(text).toContain('{\\"ok\\":true}');
     const call = w.upstreamCalls[0];
-    expect(call.url).toBe('https://bedrock-mantle.eu-central-1.api.aws/anthropic/v1/messages');
+    expect(call.url).toBe('https://bedrock-mantle.eu-west-1.api.aws/anthropic/v1/messages');
     expect(call.headers['x-api-key']).toBe('bedrock-key');
-    expect(call.body.model).toBe('eu.anthropic.claude-haiku-5-5');
+    expect(call.body.model).toBe('anthropic.claude-haiku-4-5');
     expect(call.body.max_tokens).toBe(32000);
-    expect(call.body.output_config.effort).toBe('high');
+    expect(call.body.output_config.effort).toBeUndefined();   // Haiku 4.5 kennt keine Denktiefe
     expect(call.body.output_config.format).toBeTruthy();
     expect(call.body.fallbacks).toBeUndefined();   // gibt es bei Bedrock nicht
     expect(call.body.tools).toBeUndefined();       // fremde Felder werden nicht durchgereicht
@@ -131,7 +131,7 @@ test('Admin ohne Limit, Abfrage des Stands', async () => {
     expect(resp.status).toBe(200);
     expect(resp.headers.get('x-tp-limit')).toBe('');
     await resp.text();
-    expect(w.upstreamCalls[0].body.model).toBe('eu.anthropic.claude-sonnet-5-5');
+    expect(w.upstreamCalls[0].body.model).toBe('anthropic.claude-sonnet-5');
   } finally { w.restore(); }
 });
 
@@ -139,7 +139,14 @@ test('Anbieter Anthropic direkt umschaltbar, Fallback nur dort', () => {
   const up = upstreamConfig({ AI_PROVIDER: 'anthropic' }, 'sonnet');
   expect(up).toEqual({ provider: 'anthropic', model: 'claude-sonnet-5-5', url: 'https://api.anthropic.com/v1/messages' });
   expect(cleanBody(AUFTRAG.body, up.model, up.provider).fallbacks).toBe('default');
-  expect(upstreamConfig({ MODEL_HAIKU: 'global.anthropic.claude-haiku-5-5' }, 'haiku').model).toBe('global.anthropic.claude-haiku-5-5');
+  expect(upstreamConfig({ MODEL_HAIKU: 'anthropic.claude-haiku-5-5' }, 'haiku').model).toBe('anthropic.claude-haiku-5-5');
+});
+
+test('Denktiefe: Haiku 4.5 ohne effort, Sonnet und Haiku 5.5 mit (höchstens hoch)', () => {
+  const body = { ...AUFTRAG.body, output_config: { effort: 'xhigh' } };
+  expect(cleanBody(body, 'anthropic.claude-haiku-4-5', 'bedrock').output_config).toBeUndefined();
+  expect(cleanBody(body, 'anthropic.claude-sonnet-5', 'bedrock').output_config.effort).toBe('high');
+  expect(cleanBody(body, 'anthropic.claude-haiku-5-5', 'bedrock').output_config.effort).toBe('high');
 });
 
 test('Anspruchsvoller Auftrag läuft über Sonnet, zählt im Sonnet-Kontingent', async () => {
@@ -151,7 +158,7 @@ test('Anspruchsvoller Auftrag läuft über Sonnet, zählt im Sonnet-Kontingent',
     expect(resp.headers.get('x-tp-used')).toBe('2');
     expect(resp.headers.get('x-tp-limit')).toBe('5');
     await resp.text();
-    expect(w.upstreamCalls[0].body.model).toBe('eu.anthropic.claude-sonnet-5-5');
+    expect(w.upstreamCalls[0].body.model).toBe('anthropic.claude-sonnet-5');
     expect(w.usage[0]).toMatchObject({ tier: 'sonnet', status: 'ok' });
   } finally { w.restore(); }
 });

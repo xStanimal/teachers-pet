@@ -254,7 +254,7 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   wählt das Modell per `chooseTier` (begonnenes Material bleibt beim Modell; Sonnet aufgebraucht/nicht im Tarif → Haiku mit `x-tp-fallback`,
   nie Haiku → Sonnet), begrenzt `max_tokens` (32000) und Denktiefe (höchstens hoch), lässt nur bekannte Felder durch
   (`cleanBody`), reicht den SSE-Strom durch und schreibt Tokens in `tp_ai_usage`. Anbieter per Secret `AI_PROVIDER`: `bedrock` (Standard,
-  `bedrock-mantle.{AI_REGION}.api.aws/anthropic/v1/messages`, EU-Profil `eu.anthropic.claude-…`, kein `fallbacks`) oder `anthropic`.
+  `bedrock-mantle.{AI_REGION}.api.aws/anthropic/v1/messages`, rechnet nur in genau dieser Region, EU = `eu-west-1` (Standard) oder `eu-north-1`; Modell-IDs ohne Präfix `anthropic.claude-…`, Standard Haiku 4.5 + Sonnet 5 (für alle Konten offen; 5.5er per Secret `MODEL_HAIKU`/`MODEL_SONNET`, sobald AWS sie freigibt), Haiku 4.5 ohne `effort`, kein `fallbacks`) oder `anthropic`.
   Fehler des Anbieters nie als 401/403 weitergeben (die App hielte sonst die Anmeldung für ungültig); Überlastung als 529 (App wiederholt).
 - Tarife `tp_plans` (`model` = Standardmodell, `haiku_quota`/`sonnet_quota` je Zeitraum, 0 = nicht enthalten; `none`, `beta_haiku`,
   `beta_sonnet`, `free`, `plus`, `pro`, `school`, Werte außer Beta vorläufig), Konto `tp_accounts` (neues Konto per Trigger im Tarif `none`,
