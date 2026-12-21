@@ -26,10 +26,10 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   Sync-Basis in IndexedDB). Wird vor `privacy.js` geladen.
 - `config.js` – fester Cloud-Server für alle Lehrkräfte (`TP_CLOUD { url, key }`, Publishable-Schlüssel ist öffentlich). Leer = wie früher
   URL/Schlüssel im Cloud-Dialog. Wird als erstes Skript nach supabase-js geladen.
-- `account.js` – Konto & KI von Teacher’s Pet (Beta): Konto erstellen mit Zugangscode, Anmeldung per Code/Link aus der E-Mail am festen Server,
-  Daten-Passwort festlegen, KI über den eigenen Server mit Kontingent je Modell (Haiku/Sonnet). Wird vor `app.js` geladen.
+- `account.js` – Konto & KI von Teacher’s Pet (Beta): Anmeldemaske (E-Mail + Passwort), Zugangscode als Gutschein, „Konto & Abo“,
+  Daten-Passwort mit Wiederherstellungs-Code, KI über den eigenen Server mit Kontingent je Modell (Haiku/Sonnet). Wird vor `app.js` geladen.
 - `supabase/` – `beta.sql` (Tabellen `tp_plans`, `tp_accounts`, `tp_codes`, `tp_schools`, `tp_ai_usage`, Funktionen `tp_quota`, `tp_my_quota`,
-  `tp_check_code`, `tp_redeem_code`, `tp_make_codes`, `tp_set_plan`, Ansicht `tp_overview`; mehrfach ausführbar) und `functions/ai/index.ts` (Edge Function „ai“ = KI-Proxy).
+  `tp_check_code`, `tp_redeem_code`, `tp_make_codes`, `tp_set_plan`, Ansicht `tp_overview`, Tabelle `tp_key_backup`; mehrfach ausführbar) und `functions/ai/index.ts` (Edge Function „ai“ = KI-Proxy).
 - `privacy.js` – Datenschutz: Schülernamen vor jedem KI-Aufruf durch Kürzel ersetzen, Hinweis-Dialog. Wird vor `app.js` geladen.
 - `classprofile.js` – Klassenprofil pro Kurs (Kurs-Dialog `openCourseModal`/`saveCourse`, Prompt-Text, Hinweise). Wird vor `app.js` geladen.
 - `curriculum.js` – Lehrplan & Stoff pro Kurs (Behandelt, Lehrplan-Kompetenzen, Inhaltsverzeichnis, Stoffverteilung). Wird vor `app.js` geladen.
@@ -207,7 +207,7 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - Kopfleiste: Cloud-Anzeige `#syncStatusPill` (Wolke + Punkt), Blickschutz `#privacyToggleBtn` nur Symbol (`i-eye`/`i-eye-off`, `.tp-top-icon`).
 - Beispiele aus: steht das Beispiel allein in seiner Zeile (p/li/tr ohne weitere Antwortfelder, `wsLineHasOtherAnswers`), wird die Zeile
   `ws-ex-line-hidden` statt einer leeren Lücke.
-- Passwortmanager: einziges `type="password"` ist das Cloud-Login; Schlüssel/Master-Key sind `.secret-input` (Text mit `-webkit-text-security`),
+- Passwortmanager: `type="password"` nur für Anmelde-Passwörter (Cloud-Login, Anmeldemaske, Konto & Abo); Schlüssel/Master-Key sind `.secret-input` (Text mit `-webkit-text-security`),
   normale Felder bekommen `autocomplete="off"` (`noAutofill`, main.js).
 - Grafik-Achsen: Nachkommastellen immer über `figStepDecimals(step)` (figures.js), nie aus `log10` raten.
 
@@ -236,11 +236,23 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - Fester Server: `tpCloudPreset()` aus `config.js`. `initSupabase` nimmt gespeicherte URL/Schlüssel, sonst den festen Server (auch für die
   Rückkehr über den Link aus der E-Mail, supabase-js liest die Anmeldung aus der Adresse). Neue Clients nur über `cloudConnect(url, key)`
   (setzt `cloudConn`). Gespeichert wird bei fester Anmeldung `url: ''`, damit ein Serverwechsel in `config.js` greift.
-- Anmeldung und Konto erstellen: `cloudSendCode` (`signInWithOtp`; mit Zugangscode in `#tpAccessCodeInput` erst `tp_check_code` (anon),
-  dann `shouldCreateUser: true`, sonst nur bestehende Konten) → `cloudVerifyCode` (`verifyOtp` type `email`, sonst `signup`/`invite`) →
-  `cloudSignedIn` löst den Code ein (`tpRedeemCode` → `tp_redeem_code`, setzt den Tarif). Konto ohne Tarif (`tpNeedsAccessCode`): Feld
-  `#tpRedeemBox` im Cloud-Dialog. Ohne Master-Key: liegen Daten in der Cloud, fragt der Abgleich (`#unlockModal`), sonst `#cloudKeySetup` →
-  `cloudSetMasterKey` (zweimal, mind. 8 Zeichen). Mit Code-Anmeldung kein Master-Key-Feld; Passwort-Anmeldung und eigener Server bleiben (`tpPasswordMode`).
+- Anmeldung (fester Server, eigene Maske `#tpAuthModal`, Schritte über `data-step` an `.tp-auth`, `tpAuthStep(step)`, Öffnen `tpOpenAuth`):
+  E-Mail + Anmelde-Passwort (`tpLogin` → `signInWithPassword`), Konto erstellen (`tpSignUp`: Zugangscode Pflicht solange `TP_SIGNUP_NEEDS_CODE`,
+  vorher `tp_check_code` (anon), dann `signUp`; vorhandene E-Mail = `identities: []`), Bestätigen (`tpConfirmSignup`, `verifyOtp` type `signup`
+  oder Link), Passwort vergessen (`tpForgot` → `resetPasswordForEmail`, `tpResetPassword`: `verifyOtp` type `recovery` + `updateUser`; über den
+  Link meldet supabase-js `PASSWORD_RECOVERY`, `tpWatchAuth` aus `cloudConnect`). Konten aus der Code-Zeit ohne Passwort nehmen „Passwort vergessen?“.
+  Danach `tpAfterSignIn` → `cloudSignedIn` → `tpRedeemPending` (Zugangscode als Gutschein einlösen, bis zur Bestätigung per Link in
+  `TP_PENDING_CODE_KEY`) → Abgleich. Beim allerersten Start öffnet `tpMaybeWelcome` die Maske einmal (`TP_AUTH_SEEN_KEY`).
+- Anmelde-Passwort (Supabase Auth, `type=password`) und Daten-Passwort (Master-Key, `.secret-input`, nie ans Netz) bleiben getrennt. Ohne
+  Daten-Passwort: liegen Daten in der Cloud, fragt der Abgleich (`#unlockModal`), sonst `tpAskMasterKey` → Schritt `key` → `cloudSetMasterKey`
+  (zweimal, mind. 8 Zeichen), danach automatisch der Wiederherstellungs-Code.
+- Wiederherstellungs-Code (`tpRescueCreate`): 20 Zeichen aus `TP_RESCUE_ALPHABET` (100 Bit). Tabelle `tp_key_backup` (eigene Zeile, RLS) hält
+  nur `encryptStateObject({ k: Daten-Passwort }, Code)`; der Code wird nie gespeichert. Schritt `rescue` mit Drucken (Notfallblatt), Datei, Kopieren.
+  Im Entsperren-Dialog „Daten-Passwort vergessen?“ (`tpRescueUnlock`): entschlüsselt die Sicherung, prüft gegen die Cloud-Daten und trägt das
+  Passwort ein (und zeigt es). Ein neuer Code ersetzt den alten.
+- „Konto & Abo“ (`#tpAccountModal`, `tpOpenAccount`, Kachel in Mehr, Pille `#tpPlanPill` oben neben der Cloud, `tpRenderPill`): Tarif,
+  Kontingent je Modell als Balken (`tpRenderAccount`), Code einlösen (`tpAccRedeem` → `tpRedeemCode(code, { show })`), Wiederherstellungs-Code,
+  Anmelde-Passwort ändern, Abmelden. Im Cloud-Dialog steht am festen Server nur „Anmelden oder Konto erstellen“; eigener Server bleibt (`tpPasswordMode`).
 - KI: Modell `tp-included` (`TP_AI_MODEL`, Anbieter `tp`), Standard ohne eigene Schlüssel, wenn `tpAiOffered()`; dann liegen Modellwahl und
   Schlüsselfelder eingeklappt unter „Eigenen KI-Schlüssel verwenden“ (`aiSettingsOwnKeyUI`). Gleicher Auftrag wie an Claude (`aiIsClaude`),
   `claudeStream` schickt ihn mit Anmelde-Token an `/functions/v1/ai` als `{ job, want, body }`. `job` = `draftSession.id` (`tpAiJobId`):

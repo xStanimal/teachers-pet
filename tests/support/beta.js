@@ -23,17 +23,29 @@ window.supabase = {
     return {
       auth: {
         async getSession() { return { data: { session: JSON.parse(localStorage.getItem(sessionKey) || 'null') }, error: null }; },
-        async signInWithOtp({ email, options }) {
-          window.__otp = { email, options };
-          const r = await window.__tpWorld('otp', { email, create: !!(options && options.shouldCreateUser) });
-          return r.error ? { data: {}, error: { message: r.error } } : { data: {}, error: null };
+        async signInWithPassword({ email, password }) {
+          const r = await window.__tpWorld('login', { email, password });
+          return r.error ? { data: {}, error: { message: r.error } } : { data: setSession(email), error: null };
+        },
+        async signUp({ email, password, options }) {
+          window.__signup = { email, options };
+          const r = await window.__tpWorld('signup', { email, password });
+          const user = { id: 'user-' + email, email, identities: r.exists ? [] : [{ provider: 'email' }] };
+          return { data: { user, session: null }, error: null };
         },
         async verifyOtp({ email, token, type }) {
-          if (token !== '123456' || type !== 'email') return { data: {}, error: { message: 'Token has expired or is invalid' } };
-          return { data: setSession(email), error: null };
+          const r = await window.__tpWorld('verify', { email, token, type });
+          return r.error ? { data: {}, error: { message: r.error } } : { data: setSession(email), error: null };
         },
-        async signInWithPassword({ email }) { return { data: setSession(email), error: null }; },
-        async signUp({ email }) { return this.signInWithPassword({ email }); },
+        async resend({ type, email }) { window.__resend = { type, email }; return { data: {}, error: null }; },
+        async resetPasswordForEmail(email, options) { window.__reset = { email, options }; return { data: {}, error: null }; },
+        async updateUser({ password }) {
+          const s = JSON.parse(localStorage.getItem(sessionKey) || 'null');
+          if (!s) return { data: {}, error: { message: 'Auth session missing!' } };
+          const r = await window.__tpWorld('setpw', { email: s.user.email, password });
+          return r.error ? { data: {}, error: { message: r.error } } : { data: { user: s.user }, error: null };
+        },
+        onAuthStateChange(cb) { window.__authCb = cb; return { data: { subscription: { unsubscribe() {} } } }; },
         async signOut() { localStorage.removeItem(sessionKey); return { error: null }; }
       },
       async rpc(fn, args) {
@@ -42,6 +54,17 @@ window.supabase = {
         return r.error ? { data: null, error: { message: r.error } } : { data: r.data, error: null };
       },
       from(table) {
+        if (table !== 'notenmanager_data') {
+          const s = () => JSON.parse(localStorage.getItem(sessionKey) || 'null');
+          const t = { table, filters: {} };
+          const tb = {
+            select(cols) { t.op = 'select'; t.cols = cols; return tb; },
+            eq(col, val) { t.filters[col] = val; return tb; },
+            maybeSingle() { return window.__tpWorld('table', { ...t, uid: s() && s().user.id }); },
+            upsert(payload) { return window.__tpWorld('table', { table, op: 'upsert', payload, uid: s() && s().user.id }); }
+          };
+          return tb;
+        }
         const q = { table, filters: {} };
         const b = {
           select(cols) { q.op = 'select'; q.cols = cols; return b; },
@@ -65,7 +88,8 @@ const PLANS = {
    Angemeldete Testkonten (kollegin@schule.de) haben Beta Haiku, neue Konten starten ohne KI. */
 function serverWorld({ quotaFor, accounts = {} }) {
   const world = { usage: [], upstream: [], nextId: 1, accounts: { 'kollegin@schule.de': 'beta_haiku', ...accounts },
-    codes: { 'TP-HAIK-2026': { plan: 'beta_haiku', uses: 0, max: 1 } } };
+    codes: { 'TP-HAIK-2026': { plan: 'beta_haiku', uses: 0, max: 1 } },
+    auth: {}, verified: [], backups: {} };
   world.quota = (uid) => {
     if (quotaFor) return quotaFor(uid);
     const email = uid.replace(/^user-/, '');
@@ -81,11 +105,42 @@ function serverWorld({ quotaFor, accounts = {} }) {
       haiku: { used: used('haiku'), limit: plan.haiku }, sonnet: { used: used('sonnet'), limit: plan.sonnet } };
   };
   world.browser = (op, args) => {
-    if (op === 'otp') {
-      if (world.accounts[args.email]) return {};
-      if (!args.create) return { error: 'Signups not allowed for otp' };
-      world.accounts[args.email] = 'none';
+    // Supabase Auth: Konten mit Passwort, Bestätigung per Code 123456 (signup/recovery)
+    if (op === 'signup') {
+      if (world.auth[args.email]) return { exists: true };
+      world.auth[args.email] = { password: args.password, confirmed: false };
+      world.accounts[args.email] = world.accounts[args.email] || 'none';   // Trigger: neues Konto ohne Tarif
       return {};
+    }
+    if (op === 'login') {
+      const u = world.auth[args.email];
+      if (!u || u.password !== args.password) return { error: 'Invalid login credentials' };
+      if (!u.confirmed) return { error: 'Email not confirmed' };
+      return {};
+    }
+    if (op === 'verify') {
+      if (args.token !== '123456' || !['signup', 'recovery', 'email'].includes(args.type)) return { error: 'Token has expired or is invalid' };
+      world.verified.push(args.type);
+      world.auth[args.email] = { ...(world.auth[args.email] || {}), confirmed: true };
+      return {};
+    }
+    if (op === 'setpw') {
+      if (args.password.length < 6) return { error: 'Password should be at least 6 characters' };
+      world.auth[args.email] = { ...(world.auth[args.email] || {}), password: args.password, confirmed: true };
+      return {};
+    }
+    if (op === 'table') {
+      if (args.table !== 'tp_key_backup' || !args.uid) return { data: null, error: { message: 'nicht erlaubt' } };
+      if (args.op === 'upsert') {
+        if (args.payload.user_id !== args.uid) return { data: null, error: { message: 'RLS' } };
+        world.backups[args.uid] = { ...args.payload };
+        return { data: null, error: null };
+      }
+      const row = world.backups[args.filters.user_id === args.uid ? args.uid : ''];
+      if (!row) return { data: null, error: null };
+      const out = {};
+      args.cols.split(',').map(c => c.trim()).forEach(c => { out[c] = row[c]; });
+      return { data: out, error: null };
     }
     if (op === 'rpc' && args.fn === 'tp_check_code') {
       const c = world.codes[String(args.args.p_code).toUpperCase()];
