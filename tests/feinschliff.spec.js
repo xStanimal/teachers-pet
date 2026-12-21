@@ -106,10 +106,14 @@ test('KI-Meldung: klein, ganzer Text auf Antippen, Fehler bleiben offen', async 
   await expect(chip).toBeHidden();
 });
 
-test('Passwortmanager: nur das Cloud-Login ist ein Passwortfeld, normale Felder ohne Autofill', async ({ context, page }) => {
+test('Passwortmanager: nur Anmelde-Passwörter sind Passwortfelder, Daten-Passwort und normale Felder ohne Autofill', async ({ context, page }) => {
   await start(context, page);
-  const pw = await page.evaluate(() => [...document.querySelectorAll('input[type=password]')].map(i => i.id));
-  expect(pw).toEqual(['sbPassInput']);
+  const pw = await page.evaluate(() => [...document.querySelectorAll('input[type=password]')].map(i => i.id + ':' + i.autocomplete));
+  expect(pw).toEqual(['sbPassInput:current-password', 'tpLoginPass:current-password', 'tpSignupPass:new-password', 'tpResetPass:new-password', 'tpAccNewPass:new-password']);
+  for (const id of ['tpNewKeyInput', 'tpNewKeyRepeat', 'unlockKeyInput', 'unlockRescueInput']) {
+    await expect(page.locator('#' + id)).toHaveAttribute('data-1p-ignore', '');
+    await expect(page.locator('#' + id)).not.toHaveAttribute('type', 'password');
+  }
   await expect(page.locator('#sbEmailInput')).toHaveAttribute('autocomplete', 'username');
   await expect(page.locator('#anthropicApiKeyInput')).toHaveAttribute('autocomplete', 'off');
   await page.evaluate(() => switchMainTab('more'));

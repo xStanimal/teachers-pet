@@ -5117,3 +5117,68 @@ label.ls-tile-add { border-style: dashed; border-color: rgba(120, 80, 50, 0.2); 
 .ai-own-keys > summary { cursor: pointer; color: var(--primary); font-weight: 700; font-size: 13.5px; margin-bottom: 10px; }
 .ai-own-keys > summary[hidden] { display: none; }
 .cr-tp-model { text-align: center; margin: 4px 0 8px; }
+
+/* ---------- Konto: Anmeldemaske, Konto & Abo, Tarif-Pille (account.js) ---------- */
+.tp-plan-pill {
+  font: 600 12px/1 'Fredoka', system-ui, sans-serif;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--petrol-200);
+  background: var(--petrol-50);
+  color: var(--petrol-800);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.tp-plan-pill:hover { border-color: var(--petrol-600); }
+.tp-plan-pill.out { background: var(--petrol-600); border-color: var(--petrol-600); color: var(--surface); }
+.tp-plan-pill.warn { background: var(--warn-s); border-color: var(--amber-200); color: var(--warn); }
+.tp-plan-static { cursor: default; }
+@media (max-width: 520px) { .tp-plan-pill { padding: 6px 8px; max-width: 120px; overflow: hidden; text-overflow: ellipsis; } }
+
+.tp-auth-backdrop { background: rgba(43, 36, 32, 0.45); }
+.tp-auth { position: relative; max-width: 400px; padding: 26px 26px 18px; border-radius: 22px; }
+.tp-auth-close { position: absolute; top: 12px; right: 12px; }
+.tp-auth-head { text-align: center; margin-bottom: 16px; }
+.tp-auth-logo { width: 58px; height: 58px; border-radius: 50%; background: var(--petrol-600); padding: 6px; }
+.tp-auth-head h2 { font-family: 'Fredoka', system-ui, sans-serif; font-size: 22px; margin: 8px 0 4px; color: var(--ink-900); }
+.tp-auth-sub { margin: 0; color: var(--ink-500); font-size: 14px; }
+.tp-auth-step { display: none; }
+.tp-auth[data-step="login"] .tp-auth-step[data-for="login"],
+.tp-auth[data-step="signup"] .tp-auth-step[data-for="signup"],
+.tp-auth[data-step="confirm"] .tp-auth-step[data-for="confirm"],
+.tp-auth[data-step="forgot"] .tp-auth-step[data-for="forgot"],
+.tp-auth[data-step="reset"] .tp-auth-step[data-for="reset"],
+.tp-auth[data-step="key"] .tp-auth-step[data-for="key"],
+.tp-auth[data-step="rescue"] .tp-auth-step[data-for="rescue"] { display: block; }
+.tp-auth .form-group label { font-weight: 600; }
+.tp-auth-main { width: 100%; justify-content: center; margin-top: 4px; padding: 11px 16px; font-size: 15px; }
+.tp-auth-main:disabled { opacity: 0.55; cursor: default; }
+.tp-auth-links { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 12px; font-size: 13.5px; }
+.tp-auth-links a, .tp-auth-foot a { color: var(--petrol-700); }
+.tp-auth-foot { text-align: center; margin-top: 14px; font-size: 12.5px; }
+.tp-auth-foot a { color: var(--ink-500); }
+.tp-auth-note { background: var(--petrol-50); border: 1px solid var(--petrol-100); border-radius: 12px; padding: 10px 12px; font-size: 13.5px; margin-bottom: 12px; }
+.tp-auth-info { margin-top: 10px; font-size: 13px; color: var(--success); text-align: center; }
+.tp-otp-input { font-size: 20px; letter-spacing: 4px; text-align: center; }
+.tp-code-input { text-transform: uppercase; letter-spacing: 1px; }
+.tp-rescue-code { font: 700 19px/1.3 'Courier New', monospace; letter-spacing: 1px; white-space: nowrap; text-align: center; padding: 14px 8px;
+  border: 2px dashed var(--petrol-600); border-radius: 12px; background: var(--surface); color: var(--ink-900); user-select: all; word-break: break-all; }
+.tp-rescue-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin: 10px 0; }
+.tp-rescue-check { display: flex; gap: 8px; align-items: flex-start; font-size: 13.5px; margin: 8px 0 10px; }
+.tp-rescue-box { margin-top: 10px; font-size: 13.5px; }
+.tp-rescue-box summary { cursor: pointer; color: var(--petrol-700); }
+.tp-rescue-result { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: var(--danger-s); color: var(--red-800); }
+.tp-rescue-result.ok { background: var(--success-s); color: var(--success); font-weight: 600; }
+
+.tp-acc-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; background: var(--petrol-50); }
+.tp-acc-sec { margin-top: 16px; }
+.tp-acc-sec h3 { font-family: 'Fredoka', system-ui, sans-serif; font-size: 15px; margin: 0 0 8px; }
+.tp-quota-row { margin-bottom: 10px; }
+.tp-quota-head { display: flex; justify-content: space-between; gap: 8px; font-size: 13.5px; }
+.tp-quota-bar { height: 8px; border-radius: 99px; background: var(--slate-100); overflow: hidden; margin: 4px 0 2px; }
+.tp-quota-bar > div { height: 100%; background: var(--petrol-600); border-radius: 99px; }
+.tp-quota-bar > div.full { background: var(--fox-600); }
+.tp-acc-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.tp-acc-row-d { margin-top: 10px; }
+.tp-acc-row-d summary { cursor: pointer; }
+.tp-acc-row b, .tp-acc-row-d summary b { font-size: 14px; font-weight: 600; }

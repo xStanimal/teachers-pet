@@ -442,7 +442,7 @@ function flushLocalSave(immediatePush = false) {
     return;
   }
   if (!masterKey) {
-    setSyncPill('warn', 'Master-Key fehlt (klicken)');
+    setSyncPill('warn', 'Daten-Passwort fehlt (klicken)');
     return;
   }
   if (syncBlockedNewer) return;
@@ -484,6 +484,7 @@ function showCloudError(msg) {
 function cloudConnect(url, key) {
   cloudConn = { url: url.trim(), key: key.trim() };
   supabaseClient = window.supabase.createClient(cloudConn.url, cloudConn.key);
+  tpWatchAuth(supabaseClient);   // account.js: Link „Passwort zurücksetzen“ aus der E-Mail
   return supabaseClient;
 }
 
@@ -519,10 +520,13 @@ async function initSupabase() {
     if (session && session.user) {
       currentUser = session.user;
       if (!cfg.email && session.user.email) saveSbConfig(cfg.url || '', cfg.key || '', session.user.email, masterKey);   // über den Link angemeldet
+      await tpRedeemPending(session.user);   // Zugangscode vom Konto-Erstellen (Bestätigung per Link)
       updateCloudModalUI();
       await syncOnStartupOrResume();
     } else {
       setSyncPill('warn', 'Bitte in Cloud anmelden');
+      tpRenderPill();
+      tpMaybeWelcome();   // account.js: Anmeldemaske beim allerersten Start
     }
   } catch (err) {
     setSyncPill('error', 'Cloud-Verbindungsfehler');
@@ -633,8 +637,8 @@ async function syncRun() {
   if (remote.locked) return;
   if (!remote.exists) {
     if (!masterKey) {
-      setSyncPill('warn', 'Master-Key festlegen');
-      openSyncModal();
+      setSyncPill('warn', 'Daten-Passwort festlegen');
+      tpAskMasterKey();   // fester Server: Anmeldemaske, sonst Cloud-Dialog
       return;
     }
     await syncUpload(true);
@@ -767,7 +771,7 @@ async function updateMasterKeyAndSync() {
 }
 
 async function manualSyncNow() {
-  if (!supabaseClient || !currentUser) return openSyncModal();
+  if (!supabaseClient || !currentUser) return openCloudLogin();
   await syncOnStartupOrResume();
 }
 
@@ -889,6 +893,7 @@ async function cloudLogout() {
   if (supabaseClient) await supabaseClient.auth.signOut();
   currentUser = null;
   tpUsage = null;
+  tpRescueAt = undefined;
   updateCloudModalUI();
   setSyncPill('warn', 'Abgemeldet');
 }

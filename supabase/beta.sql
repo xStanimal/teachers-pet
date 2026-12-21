@@ -231,3 +231,15 @@ grant select, insert, update on public.tp_ai_usage to service_role;
 grant usage, select on sequence public.tp_ai_usage_id_seq to service_role;
 grant select on public.tp_accounts, public.tp_plans, public.tp_schools to service_role;
 grant execute on function public.tp_quota(uuid) to service_role;
+
+-- Wiederherstellungs-Code fürs Daten-Passwort: das Daten-Passwort liegt hier nur verschlüsselt mit einem zufälligen Code
+-- (100 Bit, AES-256-GCM/PBKDF2 wie die Daten), den nur die Lehrkraft hat. Ohne den Code kann niemand etwas damit anfangen.
+create table if not exists public.tp_key_backup (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  data jsonb not null,
+  updated_at timestamptz not null default now()
+);
+alter table public.tp_key_backup enable row level security;
+drop policy if exists "Eigene Sicherung" on public.tp_key_backup;
+create policy "Eigene Sicherung" on public.tp_key_backup for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+grant select, insert, update, delete on public.tp_key_backup to authenticated;

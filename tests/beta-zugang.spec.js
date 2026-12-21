@@ -5,51 +5,68 @@ const { test, expect } = require('@playwright/test');
 const { serveApp, seedStorage, openApp, sampleState, KEYS } = require('./support/app');
 const { setup } = require('./support/beta');
 
-test('Neue Lehrkraft: Konto mit Zugangscode erstellen, Daten-Passwort, verschlüsselt hochladen', async ({ context, page }) => {
+test('Neue Lehrkraft: Konto mit Passwort + Zugangscode, Daten-Passwort, Wiederherstellungs-Code', async ({ context, page }) => {
   const { cloud, world } = await setup(context, { seed: { [KEYS.state]: sampleState() } });
   const errors = await openApp(page);
-  await page.evaluate(() => openSyncModal());
-  await expect(page.locator('#cloudCodeLogin')).toBeVisible();
-  await expect(page.locator('#sbUrlInput')).toBeHidden();
+  // Beim ersten Start erscheint die eigene Anmeldemaske
+  await expect(page.locator('#tpAuthModal')).toHaveClass(/open/);
+  await expect(page.locator('#tpAuthTitle')).toHaveText('Willkommen bei Teacher’s Pet');
+  await expect(page.locator('#tpPlanPill')).toHaveText('Anmelden');
+  await page.getByText('Neues Konto erstellen').click();
 
   // Ohne Zugangscode kein neues Konto, falscher Code wird abgelehnt
-  await page.fill('#tpEmailInput', 'Neu@Schule.de');
-  await page.click('#tpSendCodeBtn');
-  await expect(page.locator('#cloudErrorBox')).toContainText('Zugangscode eintragen');
-  await page.fill('#tpAccessCodeInput', 'TP-FALSCH-1');
-  await page.click('#tpSendCodeBtn');
-  await expect(page.locator('#cloudErrorBox')).toContainText('ungültig');
-  await expect(page.locator('#tpCodeStep')).toBeHidden();
+  await page.fill('#tpSignupEmail', 'Neu@Schule.de');
+  await page.fill('#tpSignupPass', 'Login-Pass-99');
+  await page.click('#tpSignupBtn');
+  await expect(page.locator('#tpAuthError')).toContainText('Zugangscode eintragen');
+  await page.fill('#tpSignupCode', 'TP-FALSCH-1');
+  await page.click('#tpSignupBtn');
+  await expect(page.locator('#tpAuthError')).toContainText('ungültig');
+  expect(world.auth['neu@schule.de']).toBeUndefined();
 
-  await page.fill('#tpAccessCodeInput', ' tp-haik-2026 ');
-  await page.click('#tpSendCodeBtn');
-  await expect(page.locator('#tpCodeStep')).toBeVisible();
-  const otp = await page.evaluate(() => window.__otp);
-  expect(otp.email).toBe('neu@schule.de');
-  expect(otp.options).toEqual({ shouldCreateUser: true, emailRedirectTo: 'https://app.test/index.html' });
+  await page.fill('#tpSignupCode', ' tp-haik-2026 ');
+  await page.click('#tpSignupBtn');
+  await expect(page.locator('#tpAuthTitle')).toHaveText('E-Mail bestätigen');
+  expect(await page.evaluate(() => window.__signup)).toEqual({ email: 'neu@schule.de', options: { emailRedirectTo: 'https://app.test/index.html' } });
   expect(await page.evaluate(() => window.__clientUrl)).toBe('https://beta.supabase.co');
+  expect(world.auth['neu@schule.de'].password).toBe('Login-Pass-99');
 
-  await page.fill('#tpCodeInput', '000000');
-  await page.locator('#tpCodeStep button').click();
-  await expect(page.locator('#cloudErrorBox')).toContainText('abgelaufen');
-  await page.fill('#tpCodeInput', '123 456');
-  await page.locator('#tpCodeStep button').click();
+  await page.fill('#tpConfirmCode', '000000');
+  await page.locator('.tp-auth-step[data-for="confirm"] button[type=submit]').click();
+  await expect(page.locator('#tpAuthError')).toContainText('abgelaufen');
+  await page.fill('#tpConfirmCode', '123 456');
+  await page.locator('.tp-auth-step[data-for="confirm"] button[type=submit]').click();
 
-  await expect(page.locator('#cloudKeySetup')).toBeVisible();
-  await expect(page.locator('#cloudUserInfo')).toContainText('neu@schule.de');
-  await expect(page.locator('#tpQuotaLine')).toContainText('Tarif Beta Haiku · diese Woche: Haiku 0 von 20, Sonnet 0 von 5 Materialien');
-  expect(world.accounts['neu@schule.de']).toBe('beta_haiku');   // Code eingelöst
+  // Daten-Passwort: getrennt vom Anmelde-Passwort, einmal festlegen
+  await expect(page.locator('#tpAuthTitle')).toHaveText('Daten-Passwort festlegen');
+  expect(world.accounts['neu@schule.de']).toBe('beta_haiku');   // Code als Gutschein eingelöst
   expect(world.codes['TP-HAIK-2026'].uses).toBe(1);
   expect(cloud.row('neu@schule.de')).toBeUndefined();   // ohne Daten-Passwort geht nichts in die Cloud
-
   await page.fill('#tpNewKeyInput', 'kurz');
   await page.fill('#tpNewKeyRepeat', 'kurz');
-  await page.locator('#cloudKeySetup button').click();
-  await expect(page.locator('#cloudErrorBox')).toContainText('mindestens 8');
+  await page.locator('.tp-auth-step[data-for="key"] button[type=submit]').click();
+  await expect(page.locator('#tpAuthError')).toContainText('mindestens 8');
   await page.fill('#tpNewKeyInput', 'Fuchs-Geheim-7');
   await page.fill('#tpNewKeyRepeat', 'Fuchs-Geheim-7');
-  await page.locator('#cloudKeySetup button').click();
-  await expect(page.locator('#cloudKeySetup')).toBeHidden();
+  await page.locator('.tp-auth-step[data-for="key"] button[type=submit]').click();
+
+  // Danach der Wiederherstellungs-Code: in der Datenbank liegt nur das verschlüsselte Daten-Passwort
+  await expect(page.locator('#tpAuthTitle')).toHaveText('Dein Wiederherstellungs-Code');
+  const code = (await page.locator('#tpRescueCode').textContent()).trim();
+  expect(code).toMatch(/^[2-9A-HJ-NP-Z]{5}(-[2-9A-HJ-NP-Z]{5}){3}$/);
+  const backup = world.backups['user-neu@schule.de'];
+  expect(backup.data.e2e).toBe(true);
+  expect(JSON.stringify(backup)).not.toContain('Fuchs-Geheim-7');
+  expect(JSON.stringify(backup)).not.toContain(code.replace(/-/g, ''));
+  expect(await page.evaluate(([env, c]) => decryptStateObject(env, c.replace(/-/g, '')).then(o => o.k), [backup.data, code])).toBe('Fuchs-Geheim-7');
+  await expect(page.locator('#tpRescueDone')).toBeDisabled();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Als Datei speichern' }).click();
+  expect((await download).suggestedFilename()).toBe('Teachers-Pet-Notfallblatt.txt');
+  await page.check('#tpRescueOk');
+  await page.click('#tpRescueDone');
+  await expect(page.locator('#tpAuthModal')).not.toHaveClass(/open/);
+
   await expect.poll(() => cloud.row('neu@schule.de')).toBeTruthy();
   const row = cloud.row('neu@schule.de');
   expect(row.data.e2e).toBe(true);
@@ -57,9 +74,112 @@ test('Neue Lehrkraft: Konto mit Zugangscode erstellen, Daten-Passwort, verschlü
   const saved = await page.evaluate((k) => JSON.parse(localStorage.getItem(k)), KEYS.sb);
   expect(saved).toMatchObject({ url: '', key: '', email: 'neu@schule.de', masterKey: 'Fuchs-Geheim-7' });
 
-  // Neu laden: bleibt angemeldet über den festen Server
+  // Pille oben: Tarif und was noch übrig ist; „Konto & Abo“ mit Kontingent je Modell
+  await expect(page.locator('#tpPlanPill')).toHaveText('Beta Haiku · noch 20');
+  await page.click('#tpPlanPill');
+  await expect(page.locator('#tpAccEmail')).toHaveText('neu@schule.de');
+  await expect(page.locator('#tpAccPlan')).toHaveText('Beta Haiku');
+  await expect(page.locator('#tpAccQuota')).toContainText('Claude Haiku0 von 20 genutzt');
+  await expect(page.locator('#tpAccQuota')).toContainText('Claude Sonnet0 von 5 genutzt');
+  await expect(page.locator('#tpAccPeriod')).toContainText('neu ab Montag');
+  await expect(page.locator('#tpAccRescueState')).toContainText('Angelegt am');
+
+  // Neu laden: bleibt angemeldet über den festen Server, keine Anmeldemaske
   await page.reload();
   await page.waitForFunction(() => typeof currentUser !== 'undefined' && currentUser && currentUser.email === 'neu@schule.de');
+  await expect(page.locator('#tpAuthModal')).not.toHaveClass(/open/);
+  expect(errors).toEqual([]);
+});
+
+test('Neues Gerät: Passwort vergessen, Daten-Passwort per Wiederherstellungs-Code zurückholen', async ({ context, page }) => {
+  const { cloud, world } = await setup(context, { seed: { [KEYS.state]: sampleState() } });
+  const errors = await openApp(page);
+  // Konto aus der Code-Zeit (ohne Passwort) mit verschlüsselten Daten und Sicherung des Daten-Passworts
+  const code = 'ABCDE-FGH23-JKLMN-PQRST';
+  const envs = await page.evaluate(async (c) => ({
+    data: await encryptStateObject({ ...state, courses: [...state.courses, { ...state.courses[0], id: 'c_cloud', name: 'Aus der Cloud 9b' }], updatedAt: 5000 }, 'Altes-Daten-PW-1'),
+    backup: await encryptStateObject({ k: 'Altes-Daten-PW-1' }, c.replace(/-/g, ''))
+  }), code);
+  world.auth['alt@schule.de'] = { password: undefined, confirmed: true };
+  world.accounts['alt@schule.de'] = 'beta_haiku';
+  cloud.rows.set('user-alt@schule.de', { user_id: 'user-alt@schule.de', data: envs.data, updated_at: new Date(5000).toISOString() });
+  world.backups['user-alt@schule.de'] = { user_id: 'user-alt@schule.de', data: envs.backup, updated_at: '2026-12-20T10:00:00Z' };
+
+  await page.fill('#tpLoginEmail', 'alt@schule.de');
+  await page.fill('#tpLoginPass', 'irgendwas');
+  await page.click('#tpLoginBtn');
+  await expect(page.locator('#tpAuthError')).toContainText('Passwort vergessen');
+
+  await page.getByRole('link', { name: 'Passwort vergessen?' }).click();
+  await expect(page.locator('#tpForgotEmail')).toHaveValue('alt@schule.de');
+  await page.click('#tpForgotBtn');
+  expect(await page.evaluate(() => window.__reset)).toEqual({ email: 'alt@schule.de', options: { redirectTo: 'https://app.test/index.html' } });
+  await expect(page.locator('#tpAuthTitle')).toHaveText('Neues Passwort');
+  await page.fill('#tpResetCode', '123456');
+  await page.fill('#tpResetPass', 'Neues-Login-1');
+  await page.locator('.tp-auth-step[data-for="reset"] button[type=submit]').click();
+  await expect(page.locator('#tpAuthModal')).not.toHaveClass(/open/);
+  expect(world.verified).toContain('recovery');
+  expect(world.auth['alt@schule.de'].password).toBe('Neues-Login-1');
+
+  // Daten liegen in der Cloud, dieses Gerät kennt das Daten-Passwort nicht
+  await expect(page.locator('#unlockModal')).toHaveClass(/open/);
+  await page.locator('#unlockRescue summary').click();
+  await page.fill('#unlockRescueInput', 'ABCDE-FGH23-JKLMN-PQRSZ');
+  await page.getByRole('button', { name: 'Wiederherstellen' }).click();
+  await expect(page.locator('#unlockRescueResult')).toContainText('stimmt nicht');
+  await page.fill('#unlockRescueInput', 'abcde fgh23 jklmn pqrst');
+  await page.getByRole('button', { name: 'Wiederherstellen' }).click();
+  await expect(page.locator('#unlockRescueResult')).toContainText('Altes-Daten-PW-1');
+  await expect(page.locator('#unlockKeyInput')).toHaveValue('Altes-Daten-PW-1');
+  await page.getByRole('button', { name: 'Entschlüsseln' }).click();
+  await expect(page.locator('#unlockModal')).not.toHaveClass(/open/);
+  await page.waitForFunction(() => state.courses.some(c => c.name === 'Aus der Cloud 9b'));
+  expect(await page.evaluate(() => masterKey)).toBe('Altes-Daten-PW-1');
+
+  // Danach normal mit dem neuen Passwort anmelden
+  await page.evaluate(() => cloudLogout());
+  await expect(page.locator('#tpPlanPill')).toHaveText('Anmelden');
+  await page.click('#tpPlanPill');
+  await page.fill('#tpLoginEmail', 'alt@schule.de');
+  await page.fill('#tpLoginPass', 'Neues-Login-1');
+  await page.click('#tpLoginBtn');
+  await page.waitForFunction(() => currentUser && currentUser.email === 'alt@schule.de' && !isSyncing);
+  await expect(page.locator('#unlockModal')).not.toHaveClass(/open/);   // gleiches Konto: Daten-Passwort bleibt gemerkt
+  expect(errors).toEqual([]);
+});
+
+test('Konto erstellen mit vorhandener E-Mail: Hinweis statt neuem Konto', async ({ context, page }) => {
+  const { world } = await setup(context, { seed: { [KEYS.state]: sampleState() } });
+  world.auth['da@schule.de'] = { password: 'x', confirmed: true };
+  const errors = await openApp(page);
+  await page.evaluate(() => tpAuthStep('signup'));
+  await page.fill('#tpSignupEmail', 'da@schule.de');
+  await page.fill('#tpSignupPass', 'Login-Pass-99');
+  await page.fill('#tpSignupCode', 'TP-HAIK-2026');
+  await page.click('#tpSignupBtn');
+  await expect(page.locator('#tpAuthError')).toContainText('schon ein Konto');
+  expect(world.codes['TP-HAIK-2026'].uses).toBe(0);
+  // „Erst einmal ohne Konto“ schließt die Maske und sie kommt beim Neuladen nicht wieder
+  await page.click('#tpAuthSkip');
+  await expect(page.locator('#tpAuthModal')).not.toHaveClass(/open/);
+  await page.reload();
+  await page.waitForFunction(() => typeof renderAll === 'function' && document.readyState === 'complete');
+  await page.waitForTimeout(300);
+  await expect(page.locator('#tpAuthModal')).not.toHaveClass(/open/);
+
+  // Link „Passwort zurücksetzen“ aus der E-Mail: supabase-js meldet PASSWORD_RECOVERY, kein Code nötig
+  await page.evaluate(() => {
+    const user = { id: 'user-da@schule.de', email: 'da@schule.de' };
+    localStorage.setItem('__fakeSession', JSON.stringify({ user, access_token: 'token-da@schule.de' }));
+    window.__authCb('PASSWORD_RECOVERY', { user });
+  });
+  await expect(page.locator('#tpAuthTitle')).toHaveText('Neues Passwort');
+  await expect(page.locator('#tpResetCode')).toBeHidden();
+  await page.fill('#tpResetPass', 'Ganz-Neu-123');
+  await page.locator('.tp-auth-step[data-for="reset"] button[type=submit]').click();
+  await expect(page.locator('#tpAuthTitle')).toHaveText('Daten-Passwort festlegen');   // noch keine Daten in der Cloud
+  expect(world.auth['da@schule.de'].password).toBe('Ganz-Neu-123');
   expect(errors).toEqual([]);
 });
 
@@ -153,7 +273,7 @@ test('Lehreransicht (ganze Stunde) läuft über Sonnet, zählt als 3 Materialien
   expect(errors).toEqual([]);
 });
 
-test('Konto ohne Tarif: Zugangscode im Cloud-Fenster einlösen', async ({ context, page }) => {
+test('Konto ohne Tarif: Code unter „Konto & Abo“ einlösen', async ({ context, page }) => {
   const { world } = await setup(context, {
     accounts: { 'spaet@schule.de': 'none' },
     seed: {
@@ -164,13 +284,22 @@ test('Konto ohne Tarif: Zugangscode im Cloud-Fenster einlösen', async ({ contex
   });
   const errors = await openApp(page);
   await page.waitForFunction(() => currentUser && !isSyncing);
-  await page.evaluate(() => openSyncModal());
-  await expect(page.locator('#tpRedeemBox')).toBeVisible();
-  await expect(page.locator('#tpQuotaLine')).toContainText('Zugangscode');
-  await page.fill('#tpRedeemInput', 'TP-HAIK-2026');
-  await page.locator('#tpRedeemBox button').click();
-  await expect(page.locator('#tpRedeemBox')).toBeHidden();
-  await expect(page.locator('#tpQuotaLine')).toContainText('Tarif Beta Haiku');
+  await expect(page.locator('#tpPlanPill')).toHaveText('Code einlösen');
+  await page.evaluate(() => switchMainTab('more'));
+  await page.click('#moreAccountTile');
+  await expect(page.locator('#tpAccQuota')).toContainText('Zugangscode');
+  await expect(page.locator('#tpAccRescueState')).toContainText('Noch keiner');
+  await page.fill('#tpAccCode', 'TP-NIX');
+  await page.locator('#tpAccIn').getByRole('button', { name: 'Einlösen' }).click();
+  await expect(page.locator('#tpAccError')).toContainText('ungültig');
+  await page.fill('#tpAccCode', 'TP-HAIK-2026');
+  await page.locator('#tpAccIn').getByRole('button', { name: 'Einlösen' }).click();
+  await expect(page.locator('#tpAccPlan')).toHaveText('Beta Haiku');
+  await expect(page.locator('#tpPlanPill')).toHaveText('Beta Haiku · noch 20');
+  // Nachträglich einen Wiederherstellungs-Code anlegen
+  await page.click('#tpAccRescueBtn');
+  await expect(page.locator('#tpAuthTitle')).toHaveText('Dein Wiederherstellungs-Code');
+  expect(world.backups['user-spaet@schule.de']).toBeTruthy();
   expect(world.accounts['spaet@schule.de']).toBe('beta_haiku');
   expect(errors).toEqual([]);
 });
@@ -211,5 +340,7 @@ test('Ohne festen Server bleibt alles wie bisher (eigener Schlüssel, Passwort-A
   await page.evaluate(() => { closeModal('aiSettingsModal'); openSyncModal(); });
   await expect(page.locator('#sbUrlInput')).toBeVisible();
   await expect(page.locator('#cloudCodeLogin')).toBeHidden();
+  await expect(page.locator('#tpPlanPill')).toBeHidden();
+  await expect(page.locator('#tpAuthModal')).not.toHaveClass(/open/);
   expect(errors).toEqual([]);
 });
