@@ -1877,6 +1877,143 @@ ul.ws-ex-hidden, ol.ws-ex-hidden, table.ws-ex-hidden {
 .ws-color .ws-figure-svg .fig-r4 { stroke: #9333ea; fill: #9333ea; }
 .ws-color .ws-figure-svg .fig-r5 { stroke: #ea580c; fill: #ea580c; }
 
+/* ---------- Gezeichnete Szenen: Stadtplan und Raum (figures-scenes.js) ---------- */
+.ws-figure-svg {
+  --sa-red: #a8a8a8;
+  --sa-green: #cfcfcf;
+  --sa-darkgreen: #8a8a8a;
+  --sa-leaf: #c4c4c4;
+  --sa-grass: #f4f4f4;
+  --sa-park: #e2e2e2;
+  --sa-blue: #bdbdbd;
+  --sa-navy: #808080;
+  --sa-sky: #ededed;
+  --sa-water: #dadada;
+  --sa-yellow: #e6e6e6;
+  --sa-orange: #c0c0c0;
+  --sa-peach: #dedede;
+  --sa-pink: #d2d2d2;
+  --sa-purple: #b4b4b4;
+  --sa-teal: #bababa;
+  --sa-sand: #e4e4e4;
+  --sa-cream: #f5f5f5;
+  --sa-tan: #bcbcbc;
+  --sa-brown: #969696;
+  --sa-roof: #7c7c7c;
+  --sa-dark: #5f5f5f;
+  --sa-ink: #333333;
+  --sa-stone: #e6e6e6;
+  --sa-grey: #bababa;
+  --sa-slate: #8a8a8a;
+  --sa-white: #ffffff;
+  --sa-road: #d4d4d4;
+  --sa-wall: #f7f7f7;
+  --sa-walltile: #f4f4f4;
+  --sa-floor: #dcdcdc;
+  --sa-floortile: #dedede;
+  --sa-pin: #4b4b4b;
+}
+.ws-color .ws-figure-svg {
+  --sa-red: #d9785f;
+  --sa-green: #a9cf93;
+  --sa-darkgreen: #4f9a5b;
+  --sa-leaf: #8fbf72;
+  --sa-grass: #dcebc8;
+  --sa-park: #b9dc9c;
+  --sa-blue: #8fb0da;
+  --sa-navy: #5b76a3;
+  --sa-sky: #cfe8f0;
+  --sa-water: #a9d8ea;
+  --sa-yellow: #ffd978;
+  --sa-orange: #eda55c;
+  --sa-peach: #f6cba8;
+  --sa-pink: #f3b0bd;
+  --sa-purple: #b7a0d6;
+  --sa-teal: #7fc0bf;
+  --sa-sand: #ecd9ae;
+  --sa-cream: #faf0d9;
+  --sa-tan: #cfa67f;
+  --sa-brown: #a9774f;
+  --sa-roof: #8c5a44;
+  --sa-dark: #6b4534;
+  --sa-ink: #3b3630;
+  --sa-stone: #dde3e5;
+  --sa-grey: #aebbc1;
+  --sa-slate: #6f8791;
+  --sa-white: #ffffff;
+  --sa-road: #e4dfd6;
+  --sa-wall: #fbf3e2;
+  --sa-walltile: #e9f4f6;
+  --sa-floor: #e3c49c;
+  --sa-floortile: #d5dfe2;
+  --sa-pin: #e2652f;
+}
+.ws-figure-svg .sa { stroke: #3b3630; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.ws-figure-svg .sa-red { fill: var(--sa-red); }
+.ws-figure-svg .sa-green { fill: var(--sa-green); }
+.ws-figure-svg .sa-darkgreen { fill: var(--sa-darkgreen); }
+.ws-figure-svg .sa-leaf { fill: var(--sa-leaf); }
+.ws-figure-svg .sa-grass { fill: var(--sa-grass); }
+.ws-figure-svg .sa-park { fill: var(--sa-park); }
+.ws-figure-svg .sa-blue { fill: var(--sa-blue); }
+.ws-figure-svg .sa-navy { fill: var(--sa-navy); }
+.ws-figure-svg .sa-sky { fill: var(--sa-sky); }
+.ws-figure-svg .sa-water { fill: var(--sa-water); }
+.ws-figure-svg .sa-yellow { fill: var(--sa-yellow); }
+.ws-figure-svg .sa-orange { fill: var(--sa-orange); }
+.ws-figure-svg .sa-peach { fill: var(--sa-peach); }
+.ws-figure-svg .sa-pink { fill: var(--sa-pink); }
+.ws-figure-svg .sa-purple { fill: var(--sa-purple); }
+.ws-figure-svg .sa-teal { fill: var(--sa-teal); }
+.ws-figure-svg .sa-sand { fill: var(--sa-sand); }
+.ws-figure-svg .sa-cream { fill: var(--sa-cream); }
+.ws-figure-svg .sa-tan { fill: var(--sa-tan); }
+.ws-figure-svg .sa-brown { fill: var(--sa-brown); }
+.ws-figure-svg .sa-roof { fill: var(--sa-roof); }
+.ws-figure-svg .sa-dark { fill: var(--sa-dark); }
+.ws-figure-svg .sa-ink { fill: var(--sa-ink); }
+.ws-figure-svg .sa-stone { fill: var(--sa-stone); }
+.ws-figure-svg .sa-grey { fill: var(--sa-grey); }
+.ws-figure-svg .sa-slate { fill: var(--sa-slate); }
+.ws-figure-svg .sa-white { fill: var(--sa-white); }
+.ws-figure-svg .sa-road { fill: var(--sa-road); }
+.ws-figure-svg .sa-wall { fill: var(--sa-wall); }
+.ws-figure-svg .sa-walltile { fill: var(--sa-walltile); }
+.ws-figure-svg .sa-floor { fill: var(--sa-floor); }
+.ws-figure-svg .sa-floortile { fill: var(--sa-floortile); }
+.ws-figure-svg .sa-pin { fill: var(--sa-pin); }
+.ws-figure-svg .sa-n { stroke: none; }
+.ws-figure-svg .sa-shade { fill: rgba(0, 0, 0, 0.09); }
+.ws-figure-svg .sa-none { fill: none; }
+.ws-figure-svg .sa-whiteline { fill: none; stroke: #fff; stroke-width: 1.8; }
+.ws-figure-svg .sa-waterline { fill: none; stroke: #6f9fb3; stroke-width: 1.5; }
+.ws-figure-svg .sa-dash { fill: none; stroke: #fff; stroke-width: 2.4; stroke-dasharray: 9 8; stroke-linecap: butt; }
+.ws-figure-svg .sa-faint { fill: none; stroke: rgba(0, 0, 0, 0.1); stroke-width: 1; }
+.ws-figure-svg .sa-leg { fill: none; stroke-width: 4; }
+.ws-figure-svg .sa-tail { fill: none; stroke-width: 3.2; }
+.ws-figure-svg .sa-pipe { fill: none; stroke: #7d8a90; stroke-width: 4; }
+.ws-figure-svg text.sa-street { fill: #4a443b; }
+.ws-figure-svg text.sa-river { fill: #2f5f74; font-style: italic; }
+.ws-figure-svg .sa-num { fill: #111827; stroke: #fff; stroke-width: 1.5; }
+.ws-figure-svg text.sa-num-t { fill: #fff; }
+.ws-figure-svg .sa-route-line { fill: none; stroke-width: 4; stroke-linejoin: round; stroke-linecap: round; }
+.ws-figure-svg .sa-route { --route: #111827; }
+.ws-figure-svg .sa-route2 { --route: #4b5563; }
+.ws-figure-svg .sa-route2 .sa-route-line { stroke-dasharray: 9 7; }
+.ws-figure-svg .sa-route3 .sa-route-line { stroke-dasharray: 1 7; }
+.ws-color .ws-figure-svg .sa-route1 { --route: #c62828; }
+.ws-color .ws-figure-svg .sa-route2 { --route: #1d4ed8; }
+.ws-color .ws-figure-svg .sa-route3 { --route: #7e22ce; }
+.ws-figure-svg .sa-route-line { stroke: var(--route); }
+.ws-figure-svg .sa-route-head { fill: var(--route); stroke: none; }
+.ws-figure-notes { text-align: left; margin: 6px 0 2px; }
+.ws-figure-notes .ws-route { margin: 0 0 5px; }
+.ws-color .ws-route-1 { color: #c62828; }
+.ws-color .ws-route-2 { color: #1d4ed8; }
+.ws-color .ws-route-3 { color: #7e22ce; }
+.ws-route.fig-sol, .ws-route-goal { color: #15803d; }
+.ws-route-gap { border-bottom: 1px solid #111827; }
+
 /* ---------- Schaltpläne ---------- */
 .ws-figure-svg .fig-wire { stroke: #111827; stroke-width: 1.6; stroke-linecap: square; }
 .ws-figure-svg .fig-comp { fill: #fff; stroke: #111827; stroke-width: 1.8; }

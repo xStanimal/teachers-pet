@@ -52,8 +52,9 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   Koordinatensystem, Zahlenstrahl, Verbinden), Bearbeiten-Dialog. Wird vor `app.js` geladen.
 - `figures-subjects.js` – Fachgrafiken: Karte, Strukturformel, Schaltplan, Skizzenbibliothek
   (`FIG_SKETCHES`), freie KI-Skizze. Wird nach `figures.js` geladen.
+- `figures-scenes.js` – gezeichnete Szenen: Stadtplan mit berechneten Wegen (`town`), Raum mit Möbeln (`room`). Wird nach `figures-subjects.js` geladen.
 - `pictures.js` – Bilder der Lehrkraft (Karikatur, Foto, Zeichnung aus PDF/Word/Foto ausschneiden, Grafik-Typ `picture`, eigener Speicher und
-  verschlüsselter Abgleich). Wird nach `figures-subjects.js` geladen.
+  verschlüsselter Abgleich). Wird nach `figures-scenes.js` geladen.
 - `lessonplan.js` – Lehreransicht für „Komplette Stunde“/„Stundenphase“ (Verlaufsplan, Material, Druckpaket).
   Wird nach `main.js` geladen.
 - `quicktest.js` – Kurztests (HÜ, Vokabel-/Grammatiktest): Buchseiten-Foto, Kontrollliste, Prüfungslayout, Varianten.
@@ -427,6 +428,17 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - Schaubild passt immer auf die Breite: `diagramLeftRight` (Spalten nach Inhalt, sonst Schlangenlinie, dann kleinere Schrift), zu breite Ebenen bei
   `top-down` versetzt in mehreren Reihen (`via` = Knickpunkt der Pfeile). Pfeilbeschriftung ohne freien Platz wird Nummer am Pfeil + Liste darunter.
 - CSS: Regeln `.ws-color … .fig-sN` füllen; Linien (`.fig-plot`, `.fig-line`) brauchen ihr `fill: none` deshalb auch im Farbblock.
+
+## Gezeichnete Szenen (figures-scenes.js)
+
+- Zeichnungen sind fester Code (`SA_PLACES`, `SA_FURNITURE`, `SA_WALL`, `SA_THINGS`, Stift `saPen`), die KI nennt nur Typ, Name und Lage. Neuer Baustein = ein
+  Eintrag dort (der Prompt liest die Listen selbst), andere Namen in `SA_PLACE_ALIASES`/`SA_ROOM_ALIASES`. Farben nur über Klassen `sa-…` = Variablen `--sa-*`
+  in style.css, je einmal grau und einmal unter `.ws-color`.
+- Stadtplan: Häuserblöcke als Raster `rows`, dazwischen Straßen. Wege (`routes`, `show: text|line|solution`) und die Wegbeschreibung rechnet `townRoute` +
+  `townDirections` (de, en, fr, es, it); die KI darf keine eigenen Wegbeschreibungen schreiben. Text steht als HTML unter dem SVG (`figRouteNotes`), ohne `.ws-fill`.
+- Raum: Möbel in Reihenfolge, Gegenstände über `rel` + `of`. Unmögliches („unter dem Schrank“) kommt als `svg.dataset.figProblem` in `checkFigureLayout`
+  und damit in die einmalige KI-Nachbesserung.
+- Eigene Größenstufen je Typ über `FIGURE_KINDS[kind].sizes` (mm).
 
 ## Bilder der Lehrkraft (pictures.js)
 

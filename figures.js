@@ -1457,18 +1457,19 @@ function renderFigureInto(el) {
   const svg = svgEl('svg', { xmlns: FIG_NS, class: 'ws-figure-svg', role: 'img', 'font-family': 'Arial, Helvetica, sans-serif' });
   if (fig.caption) svg.setAttribute('aria-label', fig.caption);
   try {
-    const { height, aiSketch } = FIGURE_KINDS[fig.kind].render(fig.spec || {}, { svg, maxHeightUnits });
+    const { height, aiSketch, notes } = FIGURE_KINDS[fig.kind].render(fig.spec || {}, { svg, maxHeightUnits });
     const h = Math.ceil(Math.max(20, height));
     svg.setAttribute('viewBox', `0 0 ${FIG_W} ${h}`);
     // Seitenverhältnis halten und auf die Größenstufe begrenzen
     const naturalMm = h * FIG_MM;
-    const maxMm = FIGURE_SIZES[size];
+    const maxMm = (FIGURE_KINDS[fig.kind].sizes || FIGURE_SIZES)[size];
     const widthPct = naturalMm > maxMm ? Math.max(35, (maxMm / naturalMm) * 100) : 100;
     svg.style.width = widthPct.toFixed(1) + '%';
     const wrap = document.createElement('div');
     wrap.className = 'ws-figure-canvas';
     wrap.appendChild(svg);
     el.appendChild(wrap);
+    if (notes && notes.length) el.appendChild(figRouteNotes(notes));
     const problems = checkFigureLayout(svg);
     if (problems.length) {
       const warn = document.createElement('div');
@@ -1509,17 +1510,43 @@ function renderFigureInto(el) {
   }
 }
 
+/* Wegbeschreibungen unter dem Stadtplan (figures-scenes.js): Text für die Klasse oder nur in der Lösung */
+function figRouteNotes(notes) {
+  const box = document.createElement('div');
+  box.className = 'ws-figure-notes';
+  if (notes.every(n => n.textSolution)) box.classList.add('fig-sol');
+  const add = (parent, tag, cls, text) => { const e = document.createElement(tag); e.className = cls; e.textContent = text; parent.appendChild(e); return e; };
+  notes.forEach(n => {
+    const p = add(box, 'p', 'ws-route' + (n.textSolution ? ' fig-sol' : ''), '');
+    add(p, 'strong', 'ws-route-l ws-route-' + n.route, n.label + ': ');
+    add(p, 'span', '', n.from + n.text + ' ');
+    if (!n.goalBlank) return void add(p, 'span', '', `(${n.goal}: ${n.goalName})`);
+    add(p, 'span', '', n.goal + ': ');
+    add(p, 'span', 'ws-route-gap fig-stu', '\u00a0'.repeat(34));
+    add(p, 'span', 'ws-route-goal fig-sol', n.goalName);
+  });
+  return box;
+}
+
 /* Einfache Prüfung nach dem Zeichnen: Texte, die sich überlappen oder herausragen.
    Funktioniert nur, wenn das SVG im Dokument hängt; sonst wird nichts gemeldet. */
 function checkFigureLayout(svg) {
   if (!svg.isConnected || typeof svg.getBBox !== 'function') return [];
-  const problems = [];
+  const problems = svg.dataset.figProblem ? [svg.dataset.figProblem] : [];   // inhaltliche Probleme aus dem Renderer
   try {
     const vb = svg.viewBox.baseVal;
     // Texte in verschachtelten SVGs (Strukturformeln, KI-Skizzen) haben eigene Koordinaten: nicht prüfen
     const texts = Array.from(svg.querySelectorAll('text')).filter(t => !t.closest('.fig-stu') && !t.closest('.fig-sol') &&
       !t.hasAttribute('transform') && t.ownerSVGElement === svg);
-    const boxes = texts.map(t => t.getBBox()).filter(b => b.width > 0);
+    // Texte in verschobenen Gruppen (Stadtplan, Raum) auf die Koordinaten der Grafik umrechnen
+    const toFig = svg.getScreenCTM().inverse();
+    const boxes = texts.map(t => {
+      const b = t.getBBox();
+      if (!t.parentElement.closest('g[transform]')) return b;
+      const k = toFig.multiply(t.getScreenCTM());
+      const q = [[b.x, b.y], [b.x + b.width, b.y + b.height]].map(([x, y]) => new DOMPoint(x, y).matrixTransform(k));
+      return { x: Math.min(q[0].x, q[1].x), y: Math.min(q[0].y, q[1].y), width: Math.abs(q[1].x - q[0].x), height: Math.abs(q[1].y - q[0].y) };
+    }).filter(b => b.width > 0);
     if (boxes.some(b => b.x < -2 || b.x + b.width > vb.width + 2)) problems.push('Text ragt über den Rand');
     let overlaps = 0;
     for (let i = 0; i < boxes.length; i++) {
@@ -1595,10 +1622,11 @@ const FIG_FIELD_NAMES = {
   closed: 'geschlossen', variable: 'veränderbar', blankValue: 'Wert als Lücke', style: 'Darstellung', template: 'Vorlage',
   plus: 'Pluspol', direction: 'Richtung', letter: 'Buchstabe', left: 'links', right: 'rechts',
   gridNames: 'Äquator und Nullmeridian beschriften', gridNamesBlank: 'Gradnetz-Namen als Lücke',
-  leftTitle: 'Überschrift links', rightTitle: 'Überschrift rechts', distractors: 'Ablenker (ohne Partner)', example: 'erstes Paar als Beispiel verbinden'
+  leftTitle: 'Überschrift links', rightTitle: 'Überschrift rechts', distractors: 'Ablenker (ohne Partner)', example: 'erstes Paar als Beispiel verbinden',
+  river: 'Fluss', compass: 'Kompass', streetsAcross: 'Straßen waagerecht', streetsDown: 'Straßen senkrecht', street: 'Straße'
 };
-const FIG_GROUP_NAMES = { pairs: 'Paar', circuit: 'Schaltung', items: 'Element', highlight: 'Markierung', places: 'Ort', routes: 'Route', labels: 'Beschriftung', series: 'Datenreihe', events: 'Ereignis', periods: 'Zeitraum', nodes: 'Element', edges: 'Pfeil', functions: 'Funktion', points: 'Punkt', segments: 'Strecke', polygons: 'Vieleck', marks: 'Markierung' };
-const FIG_HIDDEN_KEYS = new Set(['svg', 'bbox', 'id', 'type', 'layout', 'shape', 'from', 'to', 'points', 'paper', 'center', 'arrow', 'closed', 'equalScale', 'arrows']);
+const FIG_GROUP_NAMES = { pairs: 'Paar', circuit: 'Schaltung', items: 'Element', highlight: 'Markierung', places: 'Ort', routes: 'Route', labels: 'Beschriftung', series: 'Datenreihe', events: 'Ereignis', periods: 'Zeitraum', nodes: 'Element', edges: 'Pfeil', functions: 'Funktion', points: 'Punkt', segments: 'Strecke', polygons: 'Vieleck', marks: 'Markierung', rows: 'Reihe', streetsAcross: 'Straße waagerecht', streetsDown: 'Straße senkrecht', start: 'Startpunkt', furniture: 'Möbelstück', wall: 'An der Wand', things: 'Gegenstand' };
+const FIG_HIDDEN_KEYS = new Set(['svg', 'bbox', 'id', 'type', 'layout', 'shape', 'from', 'to', 'points', 'paper', 'center', 'arrow', 'closed', 'equalScale', 'arrows', 'lang', 'side', 'show', 'room', 'rel', 'of', 'above']);
 
 const FIGURE_PART_NAMES = {
   series: 'Reihenschaltung', parallel: 'Parallelschaltung', battery: 'Batterie', source: 'Spannungsquelle', ac: 'Wechselspannung',
@@ -1632,6 +1660,7 @@ function buildFigureFields(spec) {
     return `<label class="fig-field"><span>${escapeHtml(name)}</span><input class="form-control" data-path="${p}" data-kind="${typeof value === 'number' ? 'num' : 'str'}" value="${escapeHtml(typeof value === 'number' ? figNum(value, 4) : value)}"/></label>`;
   };
   const walk = (obj, path, depth) => {
+    if (Array.isArray(obj)) return obj.forEach((v, i) => { if (v && typeof v === 'object') walk(v, [...path, i], depth); });
     const simple = [];
     Object.entries(obj).forEach(([k, v]) => {
       if (FIG_HIDDEN_KEYS.has(k) && !(k === 'from' || k === 'to') ) return;
@@ -1645,7 +1674,7 @@ function buildFigureFields(spec) {
       if (depth > 6) return;
       if (Array.isArray(v) && v.some(x => x && typeof x === 'object')) {
         v.forEach((item, i) => {
-          if (!item || typeof item !== 'object' || Array.isArray(item)) return;
+          if (!item || typeof item !== 'object') return;
           const typeName = item.type && FIGURE_PART_NAMES[item.type] ? ` (${FIGURE_PART_NAMES[item.type]})` : '';
           rows.push(`<div class="fig-field-group" style="margin-left:${Math.min(depth, 4) * 10}px">${escapeHtml(FIG_GROUP_NAMES[k] || k)} ${i + 1}${escapeHtml(typeName)}</div>`);
           walk(item, [...path, k, i], depth + 1);
@@ -1692,6 +1721,7 @@ function saveFigureEditor() {
       setByPath(spec, path, v);
     });
   }
+  if (fig.kind === 'town') townKeepLinks(fig.spec, spec);   // umbenannte Orte und Straßen auch in Wegen und Startpunkt
   fig.spec = spec;
   fig.caption = document.getElementById('figEditCaption').value.trim();
   editingFigureEl.dataset.figure = JSON.stringify(fig);

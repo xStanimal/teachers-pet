@@ -726,7 +726,16 @@ const FIGURE_TEMPLATES = {
   timeline: { start: 1900, end: 2000, events: [{ year: 1914, label: 'Ereignis A' }, { year: 1949, label: 'Ereignis B' }], periods: [] },
   diagram: { layout: 'top-down', nodes: [{ id: 'a', label: 'Oben', emphasis: true }, { id: 'b', label: 'Links' }, { id: 'c', label: 'Rechts' }], edges: [{ from: 'a', to: 'b' }, { from: 'a', to: 'c' }] },
   numberline: { min: 0, max: 10, step: 1, marks: [{ value: 3, label: 'A', blank: false }] },
-  matching: { leftTitle: '', rightTitle: '', pairs: [{ left: 'Begriff 1', right: 'Erklärung 1' }, { left: 'Begriff 2', right: 'Erklärung 2' }, { left: 'Begriff 3', right: 'Erklärung 3' }], distractors: [], example: true }
+  matching: { leftTitle: '', rightTitle: '', pairs: [{ left: 'Begriff 1', right: 'Erklärung 1' }, { left: 'Begriff 2', right: 'Erklärung 2' }, { left: 'Begriff 3', right: 'Erklärung 3' }], distractors: [], example: true },
+  town: {
+    title: 'Our town', lang: 'en',
+    rows: [[{ type: 'museum', name: 'Museum' }, { type: 'park', name: 'Park' }, { type: 'cinema', name: 'Cinema' }], [{ type: 'bank', name: 'Bank' }, { type: 'library', name: 'Library' }, { type: 'cafe', name: 'Café' }], [{ type: 'supermarket', name: 'Supermarket' }, { type: 'station', name: 'Station' }, { type: 'bookshop', name: 'Bookshop' }]],
+    streetsAcross: ['High Street', 'Station Road'], streetsDown: ['Baker Street', 'Park Road'], start: { street: 'Baker Street', side: 'bottom', label: 'You are here' }, routes: []
+  },
+  room: {
+    title: '', room: 'bedroom', furniture: [{ type: 'bed', label: 'bed', blank: true }, { type: 'desk', label: 'desk', blank: true }, { type: 'wardrobe', label: 'wardrobe', blank: true }],
+    wall: [{ type: 'window' }], things: [{ type: 'cat', rel: 'under', of: 'desk' }, { type: 'ball', rel: 'between', of: ['bed', 'desk'] }]
+  }
 };
 
 function insertFigureTemplate(kind) {
