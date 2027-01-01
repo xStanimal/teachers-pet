@@ -41,7 +41,10 @@ function draftNewSession(opts = {}) {
   // KI-Auftrag: bis zum fertigen Ergebnis wird nichts gesichert (draftAiFinished). Schlägt er fehl,
   // gilt wieder das Material von vorher – sonst landet das leere bzw. alte Blatt als „Ergebnis“ an der Stunde.
   const prev = opts.ai ? { session: draftSession, wsSavedTo } : null;
-  draftSession = { id: opts.id || uid('drf'), armed: false, baseline: '', pending: !!opts.ai, prev };
+  const id = opts.id || uid('drf');
+  // job = Auftragsnummer für das KI-Kontingent (account.js). Bleibt, wenn das Autospeichern die Entwurfs-id wechselt,
+  // sonst zählen Material 2 und Grafik-Nachbesserungen einer ganzen Stunde als eigene Aufträge.
+  draftSession = { id, job: id, armed: false, baseline: '', pending: !!opts.ai, prev };
   if (!opts.baseline) wsSavedTo = null;   // neues KI-Material: noch an keiner Stunde
   if (typeof edOnNewSession === 'function') edOnNewSession(opts);   // Editor zeigen (studio.js)
   if (opts.baseline) setTimeout(() => { draftSession.baseline = draftSignature(draftBuildPayload()); }, 0);
@@ -53,7 +56,7 @@ function draftAiFinished(ok) {
   if (!draftSession.pending) return;
   const prev = draftSession.prev;
   if (ok) {
-    draftSession = { id: draftSession.id, armed: draftSession.armed, baseline: draftSession.baseline };
+    draftSession = { id: draftSession.id, job: draftSession.job, armed: draftSession.armed, baseline: draftSession.baseline };
     if (draftSession.armed) draftSchedule();
     return;
   }
@@ -84,7 +87,7 @@ function draftOnSaved() {
     state.drafts = stateDrafts().filter(d => d.id !== id);
     commitChange();
   }
-  draftSession.id = uid('drf');   // spätere Änderungen werden ein neuer Entwurf
+  draftSession.id = uid('drf');   // spätere Änderungen werden ein neuer Entwurf (job bleibt: derselbe KI-Auftrag)
   renderDraftIndicators();
 }
 
