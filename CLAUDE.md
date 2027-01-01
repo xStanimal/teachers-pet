@@ -259,7 +259,7 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   Anmelde-Passwort ändern, Abmelden. Im Cloud-Dialog steht am festen Server nur „Anmelden oder Konto erstellen“; eigener Server bleibt (`tpPasswordMode`).
 - KI: Modell `tp-included` (`TP_AI_MODEL`, Anbieter `tp`), Standard ohne eigene Schlüssel, wenn `tpAiOffered()`; dann liegen Modellwahl und
   Schlüsselfelder eingeklappt unter „Eigenen KI-Schlüssel verwenden“ (`aiSettingsOwnKeyUI`). Gleicher Auftrag wie an Claude (`aiIsClaude`),
-  `claudeStream` schickt ihn mit Anmelde-Token an `/functions/v1/ai` als `{ job, want, body }`. `job` = `draftSession.id` (`tpAiJobId`):
+  `claudeStream` schickt ihn mit Anmelde-Token an `/functions/v1/ai` als `{ job, want, body }`. `job` = `draftSession.job` (`tpAiJobId`, bleibt beim Autospeichern gleich, anders als `draftSession.id`):
   ein Material zählt einmal, auch mit Grafik-Nachbesserung und Material zum Verlaufsplan. `want: 'sonnet'` bei anspruchsvollen Aufträgen
   (`TP_SONNET_TYPES`: Klassenarbeit, ganze Stunde, Stundenphase, dazu Oberstufentests über 20 Minuten; `tpTypeNeedsSonnet`, `tpWantSonnet`), sonst Standardmodell des Tarifs. Kontingent je Modell:
   `tpFetchUsage` (`{ action: 'status' }` → `{ plan, planLabel, model, period, admin, haiku{used,limit}, sonnet{used,limit} }`) bzw. Kopfzeilen

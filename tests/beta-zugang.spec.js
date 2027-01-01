@@ -228,7 +228,7 @@ test('KI über Teacher’s Pet: ohne Schlüssel, Modell des Tarifs, Zählung je 
   expect(JSON.stringify(call.body)).not.toContain('Quirinus');   // Namensfilter gilt auch hier
   const jobs = new Set(world.usage.map(r => r.job));
   expect(jobs.size).toBe(1);                                      // Blatt + Grafik-Nachbesserung = ein Material
-  expect([...jobs][0]).toBe(await page.evaluate(() => draftSession.id));
+  expect([...jobs][0]).toBe(await page.evaluate(() => draftSession.job));
   expect(world.usage.every(r => r.status === 'ok')).toBe(true);
   expect(world.usage.every(r => r.tier === 'haiku')).toBe(true);
   expect(await page.evaluate(() => tpUsage.haiku.used)).toBe(1);
@@ -271,6 +271,9 @@ test('Lehreransicht (ganze Stunde) läuft über Sonnet, zählt als 3 Materialien
   const errors = await openApp(page);
   await page.waitForFunction(() => currentUser && !isSyncing);
   await page.evaluate(() => {
+    // Wie im echten Betrieb: Das Autospeichern an der Stunde greift, während die Materialien entstehen (wechselt die Entwurfs-id)
+    const orig = generatePlanMaterial;
+    window.generatePlanMaterial = async (...a) => { draftOnSaved(); return orig(...a); };
     openAiForLessonId('les_1');
     document.getElementById('aiPresetType').value = 'full_lesson';
     document.getElementById('aiPresetType').dispatchEvent(new Event('change'));

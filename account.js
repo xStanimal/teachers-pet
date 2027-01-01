@@ -70,9 +70,11 @@ async function tpAiRequest() {
   };
 }
 
-/* Ein Material = eine Auftrags-ID: Nachbessern derselben Arbeit zählt nicht doppelt (drafts.js startet je KI-Auftrag eine Sitzung) */
+/* Ein Material = eine Auftrags-ID: Nachbessern derselben Arbeit zählt nicht doppelt (drafts.js startet je KI-Auftrag eine Sitzung).
+   draftSession.job statt .id: Das Autospeichern an der Stunde wechselt die Entwurfs-id mitten in einer ganzen Stunde. */
 function tpAiJobId() {
-  return (typeof draftSession !== 'undefined' && draftSession && draftSession.id) || uid('job');
+  const s = typeof draftSession !== 'undefined' && draftSession;
+  return (s && (s.job || s.id)) || uid('job');
 }
 
 function tpAiNoteUsage(resp) {
