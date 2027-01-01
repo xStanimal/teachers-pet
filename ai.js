@@ -792,6 +792,56 @@ function parseAiJson(rawText) {
   }
 }
 
+/* ---------- Mindestprüfung: zu dünne Blätter einmal neu erstellen ---------- */
+
+const AI_THIN_SHARE = 0.5;   // unter der Hälfte der gewünschten Zeit bzw. Punkte gilt ein Blatt als zu dünn
+
+function aiSheetSize(parsed) {
+  const blocks = Array.isArray(parsed && parsed.blocks) ? parsed.blocks : [];
+  const tasks = blocks.filter(b => b && b.type !== 'info' && (String(b.html || '').trim() || b.figure));
+  const sum = (key) => tasks.reduce((a, b) => a + (Number(b[key]) > 0 ? Number(b[key]) : 0), 0);
+  return { tasks, points: sum('points'), minutes: sum('minutes'), allTimed: tasks.every(b => Number(b.minutes) > 0) };
+}
+
+/* Was fehlt dem Blatt? Leerer Text = in Ordnung. goal: { kind: 'sheet'|'test'|'exam', minutes (0 = keine Vorgabe), pointsMin } */
+function aiThinProblem(parsed, goal) {
+  const s = aiSheetSize(parsed);
+  if (!s.tasks.length) return 'keine Aufgaben';
+  const graded = goal.kind !== 'sheet';
+  if (graded && !s.points) return 'keine Punkte';
+  if (graded && goal.pointsMin && s.points < goal.pointsMin * AI_THIN_SHARE) return `nur ${s.points} statt mindestens ${goal.pointsMin} Punkte`;
+  if (goal.minutes && s.allTimed && s.minutes < goal.minutes * AI_THIN_SHARE) return `nur etwa ${s.minutes} von ${goal.minutes} Minuten gefüllt`;
+  // Eine einzelne Schreibaufgabe darf ein Blatt füllen, ein einzelner Lückentext nicht
+  if (!graded && goal.minutes >= 20 && s.tasks.length === 1 && s.tasks[0].type !== 'freitext') return 'nur eine Aufgabe';
+  return '';
+}
+
+/* KI-Auftrag mit Mindestprüfung: ist das Ergebnis zu dünn, genau ein zweiter Versuch (gleicher Auftrag, zählt beim
+   eigenen Server nicht doppelt). Scheitert er oder wird er nicht besser, bleibt das erste Ergebnis mit Hinweis. */
+async function aiGenerateChecked(opts, goal) {
+  const first = await aiGenerate(opts);
+  const parsed = parseAiJson(first.text);
+  const problem = aiThinProblem(parsed, goal);
+  if (!problem) return { parsed, usedFallback: first.usedFallback, thinNote: '' };
+  if (opts.onStatus) opts.onStatus(`⏳ Der erste Entwurf war zu dünn (${problem}). Die KI erstellt ihn einmal neu…`);
+  const keep = (why) => ({ parsed, usedFallback: first.usedFallback, thinNote: `⚠️ Wenig Inhalt: ${problem}. ${why} Bitte prüfen oder mit genauerem Wunsch neu erstellen. ` });
+  let second, parsed2;
+  try {
+    // fester Text, deshalb in der Systemanweisung (Nutzertext läuft durch den Namensfilter)
+    second = await aiGenerate({ ...opts, system: `${opts.system}\n\nWICHTIG: Ein erster Entwurf war zu dünn (${problem}). Erstelle das Material vollständig neu mit genügend echten Aufgaben, die zur vorgegebenen Zeit und Punktzahl passen. Ein Infokasten zählt nicht als Aufgabe. Nur wenn die Lehrkraft ausdrücklich weniger wünscht, bleibt es bei weniger.` });
+    parsed2 = parseAiJson(second.text);
+  } catch (e) {
+    console.warn('Zweiter Versuch fehlgeschlagen:', e);
+    return keep('Ein zweiter Versuch ist fehlgeschlagen.');
+  }
+  const problem2 = aiThinProblem(parsed2, goal);
+  if (!problem2) return { parsed: parsed2, usedFallback: second.usedFallback, thinNote: '' };
+  const a = aiSheetSize(parsed), b = aiSheetSize(parsed2);
+  const better = b.tasks.length && (goal.kind === 'sheet' ? b.minutes > a.minutes || b.tasks.length > a.tasks.length : b.points > a.points);
+  if (!better) return keep('Ein zweiter Versuch war nicht besser.');
+  return { parsed: parsed2, usedFallback: second.usedFallback, thinNote: `⚠️ Wenig Inhalt, auch nach einem zweiten Versuch: ${problem2}. Bitte prüfen oder mit genauerem Wunsch neu erstellen. ` };
+}
+
 async function runAiGeneration() {
   // Komplette Stunde / Stundenphase: eigene Lehreransicht (lessonplan.js)
   if (isLessonPlanType(document.getElementById('aiPresetType').value)) return runLessonPlanGeneration();
@@ -817,11 +867,10 @@ async function runAiGeneration() {
   const { systemInstruction, contextText, course, type } = buildAiPromptPayload();
 
   try {
-    const { text, usedFallback } = await aiGenerate({
+    const { parsed, usedFallback, thinNote } = await aiGenerateChecked({
       cfg: aiCfg, model, system: systemInstruction, userText: contextText, schema: AI_WORKSHEET_SCHEMA,
       effort, timeoutMs: aiTimeoutMs(model, 'sheet'), onStatus: setStatus, onProgress: setStatus
-    });
-    const parsed = parseAiJson(text);
+    }, { kind: 'sheet', minutes: getAiDurationMinutes() });
     await ensureFigureAssets((parsed.blocks || []).map(b => b && b.figure && b.figure.kind));
     const { totalMinutes } = renderGeneratedSheetInEditor(parsed, course, type);
     draftAiFinished(true);   // erst jetzt gibt es ein Ergebnis, das gesichert wird (drafts.js)
@@ -836,7 +885,7 @@ async function runAiGeneration() {
       ? `⚠️ Notlösung: ${aiModelLabel(model)} war ausgelastet, dieses Blatt wurde mit dem einfacheren Modell ${aiModelLabel(AI_FALLBACK_MODEL)} erstellt – bitte genau prüfen oder später erneut generieren. `
       : '';
     const repairNote = repair.tried ? ` Grafiken automatisch nachgebessert: ${repair.fixed} von ${repair.tried}.` : '';
-    status.textContent = fallbackNote + info + repairNote + ' Du kannst jetzt direkt im Blatt klicken und alles anpassen.' + note;
+    status.textContent = thinNote + fallbackNote + info + repairNote + ' Du kannst jetzt direkt im Blatt klicken und alles anpassen.' + note;
   } catch (err) {
     const msg = aiErrorText(err, true);
     status.textContent = '❌ Fehler: ' + msg;

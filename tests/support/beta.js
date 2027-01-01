@@ -181,7 +181,7 @@ function serverWorld({ quotaFor, accounts = {} }) {
     // KI-Anbieter (Bedrock): Antwort wie die simulierte Claude-API der anderen Tests
     const body = JSON.parse(init.body);
     world.upstream.push({ url, headers: init.headers, body });
-    const r = await autoResponder({ provider: 'anthropic', url, headers: init.headers, body });
+    const r = await (world.respond || autoResponder)({ provider: 'anthropic', url, headers: init.headers, body });
     return new Response(eventStream([
       { type: 'message_start', message: { usage: { input_tokens: 900, output_tokens: 1 } } },
       { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
