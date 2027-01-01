@@ -2014,6 +2014,7 @@ ul.ws-ex-hidden, ol.ws-ex-hidden, table.ws-ex-hidden {
 .ws-color .ws-figure-svg .so-box { fill: var(--ws-accent-soft, #fff); stroke: var(--ws-accent, #374151); }
 .ws-color .ws-figure-svg .so-box-people { fill: #fff8e6; }
 .ws-figure-svg .so-back { fill: #fff; }
+.ws-figure-svg .so-words { fill: none; stroke: #9ca3af; stroke-width: 1.2; stroke-dasharray: 5 4; }
 .ws-figure-svg .so-num { fill: #fff; stroke: #4b5563; stroke-width: 1.5; }
 .ws-figure-svg .so-guide { stroke: #cbd5e1; stroke-width: 1; }
 .ws-figure-svg .so-half { stroke: #111827; stroke-width: 1.5; stroke-dasharray: 5 4; }

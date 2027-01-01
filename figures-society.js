@@ -449,6 +449,22 @@ function soOwnLabels(arrows, boxes, blanks) {
   });
 }
 
+/* Wortliste zu den Lücken ("words": true): genau die fehlenden Begriffe, alphabetisch; liefert die Höhe */
+function soWordList(g, words, y) {
+  const list = [...new Map(words.map(w => [soKey(w), w])).values()].sort((a, b) => a.localeCompare(b, 'de'));
+  if (!list.length) return 0;
+  const lines = [];
+  list.forEach(w => {
+    const last = lines[lines.length - 1];
+    if (last && figTextWidth(last + '  •  ' + w, 12) < FIG_W - 110) lines[lines.length - 1] = last + '  •  ' + w; else lines.push(w);
+  });
+  const h = lines.length * 17 + 12;
+  svgEl('rect', { x: 0.8, y: y + 12, width: FIG_W - 1.6, height: h, rx: 8, class: 'so-words' }, g);
+  svgText(g, 12, y + 30, 'Wortliste:', { size: 12, weight: 700 });
+  lines.forEach((l, i) => svgText(g, 84, y + 30 + i * 17, l, { size: 12 }));
+  return h + 14;
+}
+
 function renderStateFigure(spec, ctx) {
   const svg = ctx.svg;
   const key = soTemplate(SO_STATES, SO_STATE_ALIASES, spec.template);
@@ -552,6 +568,7 @@ function renderStateFigure(spec, ctx) {
     svgText(g, x + 20, y, k.text, { size: 11.5, cls: k.isBlank ? 'fig-sol-text fig-sol' : undefined });
   });
   if (later.length) H += 14 + Math.ceil(later.length / 2) * 22;
+  if (spec.words === true) H += soWordList(g, [...Object.values(T.organs).map(o => o[0]).filter(n => blank.has(soKey(n))), ...T.links.map(l => plain(l[2])).filter(t => blankLinks.has(soKey(t)))], H);
   if (warn.length) svg.dataset.figProblem = warn.slice(0, 3).join(', ');
   return { height: top + H + 3 };
 }
@@ -645,7 +662,8 @@ function renderSocietyFigure(spec, ctx) {
   side(up, 22, -1);
   side(down, 408, 1);
   if (warn.length) svg.dataset.figProblem = [...new Set(warn)].slice(0, 3).join(', ');
-  return { height: TOP + H + 3 };
+  const extra = spec.words === true ? soWordList(g, levels.flatMap(l => [l.name, l.share, l.note]).map(figStr).filter(t => t && blank.has(soKey(t))), H) : 0;
+  return { height: TOP + H + extra + 3 };
 }
 
 /* ---------- Sitzverteilung ---------- */
@@ -802,11 +820,12 @@ function soPromptText() {
   }).join('\n');
   const societies = Object.entries(SO_SOCIETIES).map(([k, T]) => `  "${k}" = ${T.label}: ${T.levels.map(l => `${l.name}${l.share ? ' ' + l.share : ''} (${l.note})`).join('; ')}.`).join('\n');
   const parliaments = Object.entries(SO_PARLIAMENTS).map(([k, T]) => `  "${k}": ${Object.entries(T.seats).map(([p, s]) => `${p} ${s}`).join(', ')}.`).join('\n');
-  return `kind "state" (Verfassungsschaubild; fertige, geprüfte Vorlagen): {"template":"weimar","title":"optional","blank":["Reichstag"],"blankLinks":["wählen direkt"]}
-  Gibt es zum Thema eine Vorlage, nutze sie. Du wählst nur Vorlage und Lücken: "blank" = Feldnamen, "blankLinks" = Pfeiltexte, jeweils wörtlich aus der Liste (Pfeiltexte leert die App überall, wo sie vorkommen). Höchstens etwa die Hälfte leeren. Aufgaben und Lösungen müssen zu diesem Inhalt passen:
+  return `kind "state" (Verfassungsschaubild; fertige, geprüfte Vorlagen): {"template":"weimar","title":"optional","blank":["Reichstag"],"blankLinks":["wählen direkt"],"words":true}
+  Gibt es zum Thema eine Vorlage, nutze sie. Du wählst nur Vorlage und Lücken: "blank" = Feldnamen, "blankLinks" = Pfeiltexte, jeweils wörtlich aus der Liste (Pfeiltexte leert die App überall, wo sie vorkommen). Höchstens etwa die Hälfte leeren. Aufgaben und Lösungen müssen zu diesem Inhalt passen, die Lösung nennt genau die geleerten Begriffe:
 ${states}
-  Nur wenn keine Vorlage passt (andere Staaten, Länder, Gemeinden, Parteien, Organisationen), baust du das Schaubild selbst, ohne "template" und NICHT als "diagram": {"title":"…","organs":[{"id":"p","name":"Parlament","note":"optional, höchstens 8 Wörter","icon":"parliament","row":2,"col":2}],"links":[{"from":"volk","to":"p","label":"wählen","both":false}],"blank":["Parlament"],"blankLinks":["wählen"]}
+  Nur wenn keine Vorlage passt (andere Staaten, Länder, Gemeinden, Parteien, Organisationen), baust du das Schaubild selbst, ohne "template" und NICHT als "diagram": {"title":"…","organs":[{"id":"p","name":"Parlament","note":"optional, höchstens 8 Wörter","icon":"parliament","row":2,"col":2}],"links":[{"from":"volk","to":"p","label":"wählen","both":false}],"blank":["Parlament"],"blankLinks":["wählen"],"words":true}
   3–${SO_OWN_MAX.organs} Felder, höchstens ${SO_OWN_MAX.links} Pfeile, row 1 (oben) bis ${SO_OWN_MAX.rows}, col 1–3, je Platz ein Feld; Wahlberechtigte unten in eigener Reihe mit "col":"all". Was verbunden ist, liegt möglichst über- oder nebeneinander. label höchstens 4 Wörter. icon: ${Object.keys(SO_ICONS).join(', ')}, none. Nenne Zahlen, Amtszeiten und Rechte nur, wenn du sicher bist, und lass sonst die note weg.
+  Für "state" und "society" gilt: "words":true druckt unter das Schaubild eine Wortliste mit genau den fehlenden Begriffen. Schreib deshalb selbst nie eine Wortliste in die Aufgabe, sonst passt sie nicht zu den Lücken. Auf anspruchsvollem Niveau "words":false.
 kind "society" (Gesellschaftspyramide mit gezeichneten Figuren): {"template":"staende1789","title":"optional","blank":["Erster Stand: Klerus","ca. 98 %"]}
   "blank" = Name, Anteil oder Zusatz wörtlich aus der Vorlage. Vorlagen:
 ${societies}

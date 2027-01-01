@@ -672,6 +672,7 @@ function renderDiagramFigure(spec, ctx) {
     edges = nodes.map((n, i) => ({ from: n.id, to: nodes[(i + 1) % nodes.length].id, label: '' }));
   }
   const svg = ctx.svg;
+  if (nodes.some(n => n.blank && !n.label.trim()) || edges.some(e => e.blank && !e.label.trim())) svg.dataset.figProblem = 'Lücke ohne Lösungswort, in der Lösung bleibt sie leer';
   let size = FIG_FONT;   // wird kleiner, wenn sonst nicht alles auf die Breite passt
   const pad = 9;
 
@@ -1357,7 +1358,7 @@ const FIGURE_KINDS = {
 const FIGURE_PROMPT_PARTS = [`GRAFIKEN (Feld "figure", optional pro Aufgabe)
 - Setze eine Grafik, wenn sie das Verstehen oder Bearbeiten wirklich unterstützt (z. B. Funktionsgraph, Diagramm zum Auswerten, Zeitstrahl, Schaubild zu einem politischen System, Kreislauf in Bio/Chemie, Klimadiagramm). Nicht als Dekoration. Typisch: 1–3 Grafiken pro Blatt, höchstens eine pro Aufgabe.
 - Die App zeichnet die Grafik selbst. Du lieferst nur Daten: figure.kind, figure.size ("small" | "medium" | "large"), figure.caption (kurze Bildunterschrift, darf leer sein) und figure.specJson (die Daten als JSON-Text).
-- Beschriftungen, die Schülerinnen und Schüler selbst ergänzen sollen, markierst du mit "blank": true (bzw. "blankYear"/"blankLabel"). Sie erscheinen im Schülerblatt als Lücke und in der Lösung ausgefüllt. Elemente, die nur in die Lösung gehören (z. B. ein zu zeichnender Graph), markierst du mit "solution": true.
+- Beschriftungen, die Schülerinnen und Schüler selbst ergänzen sollen, markierst du mit "blank": true (bzw. "blankYear"/"blankLabel"). Schreib das Lösungswort trotzdem immer in label bzw. year: Die App druckt im Schülerblatt eine Lücke und füllt sie in der Lösung aus. Elemente, die nur in die Lösung gehören (z. B. ein zu zeichnender Graph), markierst du mit "solution": true.
 - Reale Daten (Wahlergebnisse, Klimawerte, Bevölkerungszahlen, Jahreszahlen) müssen stimmen. Bist du unsicher, verwende runde, plausible Beispielwerte und schreib in caption "fiktive Beispieldaten".
 - Text in Grafiken kurz halten (Knoten/Ereignisse höchstens ca. 6 Wörter).
 
@@ -1366,8 +1367,8 @@ kind "chart" (Balken-, Säulen-, Linien-, Kreisdiagramm):
   hbar = waagerechte Balken (gut bei langen Kategorienamen). studentDraws = nur leeres Achsenkreuz drucken, Daten erscheinen in der Lösung.
 kind "climate" (Klimadiagramm): {"station":"…","elevation":Zahl,"location":"z. B. Deutschland, 52° N","temperature":[12 Monatswerte °C],"precipitation":[12 Monatswerte mm],"studentDraws":false,"hideTotals":false}
 kind "timeline" (Zeitstrahl; Jahre als Zahlen, v. Chr. negativ): {"start":Jahr,"end":Jahr,"step":Zahl optional,"events":[{"year":Zahl,"label":"…","dateLabel":"optional, z. B. 9. Nov. 1989","blank":false,"blankYear":false}],"periods":[{"from":Jahr,"to":Jahr,"label":"…","blank":false}]}
-kind "diagram" (Schaubild, Ablauf, Kreislauf, Mindmap, Verfassungsschema): {"layout":"top-down"|"left-right"|"cycle"|"mindmap","nodes":[{"id":"a","label":"…","shape":"box"|"round"|"ellipse"|"plain","emphasis":false,"blank":false,"level":Zahl optional,"group":"optional","center":true nur Mindmap-Mitte}],"edges":[{"from":"a","to":"b","label":"optional","blankLabel":false,"bidirectional":false,"dashed":false}],"centerLabel":"optional, nur cycle"}
-  top-down für Hierarchien/Verfassungsorgane (mit "level" legst du Ebenen fest, 0 = oben), left-right für Abläufe, cycle für Kreisläufe, mindmap für Begriffsnetze. Gleiche "group" = gleiche Füllung. Halte Schaubilder übersichtlich: höchstens 6 Knoten pro Ebene und 12 insgesamt, Pfeilbeschriftungen höchstens 3 Wörter.
+kind "diagram" (Schaubild, Ablauf, Kreislauf, Mindmap; NICHT für Staatsaufbau, Verfassung, Regierungssystem oder Gesellschaftsschichten, dafür gibt es in Geschichte und Politik "state" und "society", siehe unten): {"layout":"top-down"|"left-right"|"cycle"|"mindmap","nodes":[{"id":"a","label":"…","shape":"box"|"round"|"ellipse"|"plain","emphasis":false,"blank":false,"level":Zahl optional,"group":"optional","center":true nur Mindmap-Mitte}],"edges":[{"from":"a","to":"b","label":"optional","blankLabel":false,"bidirectional":false,"dashed":false}],"centerLabel":"optional, nur cycle"}
+  top-down für Hierarchien (mit "level" legst du Ebenen fest, 0 = oben), left-right für Abläufe, cycle für Kreisläufe, mindmap für Begriffsnetze. Gleiche "group" = gleiche Füllung. Halte Schaubilder übersichtlich: höchstens 6 Knoten pro Ebene und 12 insgesamt, Pfeilbeschriftungen höchstens 3 Wörter.
 kind "coordinates" (Koordinatensystem, Funktionsgraphen, Geometrie im Gitter): {"xMin":Zahl,"xMax":Zahl,"yMin":Zahl,"yMax":Zahl,"xStep":1,"yStep":1,"xLabel":"x","yLabel":"y","grid":true,"paper":"karo" optional,"functions":[{"expr":"0.5*x^2 - 2","label":"f","solution":false}],"points":[{"x":1,"y":2,"label":"A","showCoords":false,"solution":false}],"segments":[{"from":[x,y],"to":[x,y],"label":"…","dashed":false,"arrow":false,"solution":false}],"polygons":[{"points":[[x,y],…],"label":"…","solution":false}]}
   Nicht für geografische Koordinaten: Gradnetz, Längen- und Breitengrade immer mit kind "map" und "grid".
   Formeln mit x, + - * / ^, Klammern, sqrt, abs, sin, cos, tan, ln, log, exp, pi, e. Für „Zeichne den Graphen“: Achsen ohne Funktion bzw. Funktion mit "solution": true.
@@ -1639,7 +1640,7 @@ const FIG_FIELD_NAMES = {
   gridNames: 'Äquator und Nullmeridian beschriften', gridNamesBlank: 'Gradnetz-Namen als Lücke',
   leftTitle: 'Überschrift links', rightTitle: 'Überschrift rechts', distractors: 'Ablenker (ohne Partner)', example: 'erstes Paar als Beispiel verbinden',
   river: 'Fluss', compass: 'Kompass', streetsAcross: 'Straßen waagerecht', streetsDown: 'Straßen senkrecht', street: 'Straße', blankLinks: 'Pfeiltexte als Lücke', share: 'Anteil', note: 'Zusatz', people: 'Figuren', down: 'Pfeil nach unten', up: 'Pfeil nach oben',
-  seats: 'Sitze', votes: 'Stimmen', totalSeats: 'Sitze insgesamt', threshold: 'Sperrklausel (%)', majority: 'nach der Mehrheit fragen', blankSeats: 'Sitze als Lücke', row: 'Reihe', col: 'Spalte', both: 'Pfeil in beide Richtungen'
+  seats: 'Sitze', votes: 'Stimmen', totalSeats: 'Sitze insgesamt', threshold: 'Sperrklausel (%)', majority: 'nach der Mehrheit fragen', blankSeats: 'Sitze als Lücke', row: 'Reihe', col: 'Spalte', both: 'Pfeil in beide Richtungen', words: 'Wortliste unter das Schaubild drucken'
 };
 const FIG_GROUP_NAMES = { pairs: 'Paar', circuit: 'Schaltung', items: 'Element', highlight: 'Markierung', places: 'Ort', routes: 'Route', labels: 'Beschriftung', series: 'Datenreihe', events: 'Ereignis', periods: 'Zeitraum', nodes: 'Element', edges: 'Pfeil', functions: 'Funktion', points: 'Punkt', segments: 'Strecke', polygons: 'Vieleck', marks: 'Markierung', rows: 'Reihe', streetsAcross: 'Straße waagerecht', streetsDown: 'Straße senkrecht', start: 'Startpunkt', furniture: 'Möbelstück', wall: 'An der Wand', things: 'Gegenstand', levels: 'Schicht', parties: 'Partei', organs: 'Feld', links: 'Pfeil' };
 const FIG_HIDDEN_KEYS = new Set(['icon', 'svg', 'bbox', 'id', 'type', 'layout', 'shape', 'from', 'to', 'points', 'paper', 'center', 'arrow', 'closed', 'equalScale', 'arrows', 'lang', 'side', 'show', 'room', 'rel', 'of', 'above']);
