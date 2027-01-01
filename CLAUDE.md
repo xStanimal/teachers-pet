@@ -257,7 +257,7 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   Schlüsselfelder eingeklappt unter „Eigenen KI-Schlüssel verwenden“ (`aiSettingsOwnKeyUI`). Gleicher Auftrag wie an Claude (`aiIsClaude`),
   `claudeStream` schickt ihn mit Anmelde-Token an `/functions/v1/ai` als `{ job, want, body }`. `job` = `draftSession.id` (`tpAiJobId`):
   ein Material zählt einmal, auch mit Grafik-Nachbesserung und Material zum Verlaufsplan. `want: 'sonnet'` bei anspruchsvollen Aufträgen
-  (`TP_SONNET_TYPES`: Klassenarbeit, ganze Stunde, Stundenphase; `tpWantSonnet`), sonst Standardmodell des Tarifs. Kontingent je Modell:
+  (`TP_SONNET_TYPES`: Klassenarbeit, ganze Stunde, Stundenphase, dazu Oberstufentests über 20 Minuten; `tpTypeNeedsSonnet`, `tpWantSonnet`), sonst Standardmodell des Tarifs. Kontingent je Modell:
   `tpFetchUsage` (`{ action: 'status' }` → `{ plan, planLabel, model, period, admin, haiku{used,limit}, sonnet{used,limit} }`) bzw. Kopfzeilen
   `x-tp-used/-limit/-model/-fallback`, Anzeige `tpUsageText` in `#tpQuotaLine`/`#aiTpQuota`, in Schritt 2 `#crTpModel` (`tpRenderCreateModel`).
   `tpUsageStamp` verhindert, dass eine ältere Abfrage einen neueren Stand überschreibt.
@@ -268,7 +268,7 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   (`cleanBody`), reicht den SSE-Strom durch und schreibt Tokens in `tp_ai_usage`. Anbieter per Secret `AI_PROVIDER`: `bedrock` (Standard, bedrock-runtime
   `…/model/{id}/invoke-with-response-stream` in `AI_REGION` (Standard `eu-central-1` Frankfurt), EU-Profile `eu.anthropic.claude-haiku-4-5-20251001-v1:0` und
   `eu.anthropic.claude-sonnet-4-6`, Schlüssel als `Authorization: Bearer`, Auftrag ohne `model`/`stream` mit `anthropic_version: bedrock-2023-05-31`,
-  Sonnet 4.6 mit `thinking: adaptive`, Haiku 4.5 ohne `effort`; der binäre AWS-Ereignisstrom wird in `eventStreamToSse` zu SSE wie bei Claude),
+  Sonnet 4.6 mit Denk-Richtwert `THINKING_BUDGET` je Denktiefe (`budget_tokens`, sonst verbraucht das Denken die ganze Antwortlänge), Haiku 4.5 ohne `effort`; der binäre AWS-Ereignisstrom wird in `eventStreamToSse` zu SSE wie bei Claude),
   `bedrock-mantle` (`bedrock-mantle.{AI_REGION}.api.aws/anthropic/v1/messages`, EU nur `eu-west-1`/`eu-north-1`, IDs ohne Präfix; für Stans neues
   AWS-Konto gesperrt) oder `anthropic`. 5.5er-Modelle per Secret `MODEL_HAIKU`/`MODEL_SONNET`, sobald AWS sie freigibt; kein `fallbacks` bei Bedrock.
   Fehler des Anbieters nie als 401/403 weitergeben (die App hielte sonst die Anmeldung für ungültig); Überlastung als 529 (App wiederholt).

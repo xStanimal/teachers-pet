@@ -34,6 +34,9 @@ const MODELS = {
   anthropic: { haiku: 'claude-haiku-5-5', sonnet: 'claude-sonnet-5-5' }
 };
 const MAX_OUTPUT_TOKENS = 32000;
+// Sonnet 4.6 denkt mit „adaptive“ oft so lange, dass für das Blatt selbst nichts übrig bleibt (Antwort abgeschnitten).
+// Deshalb ein Richtwert fürs Denken je Denktiefe; der Rest von MAX_OUTPUT_TOKENS bleibt für das Ergebnis.
+const THINKING_BUDGET: Record<string, number> = { low: 6000, medium: 10000, high: 16000 };
 const MAX_BODY_CHARS = 8_000_000;          // reicht für 4 Buchseiten-Fotos
 const EFFORTS = ['low', 'medium', 'high'];  // „sehr hoch“ wird auf hoch begrenzt (Kosten, Laufzeit)
 // So viele Materialien zählt ein Auftrag dieser Art (gemessen: ganze Stunde ≈ 3,5 Sonnet-Blätter, Stundenphase ≈ 2)
@@ -93,7 +96,11 @@ export function cleanBody(body: any, model: string, provider: string) {
     delete out.stream;
     out.anthropic_version = 'bedrock-2023-05-31';
     // Claude 4.x denkt nur mit ausdrücklichem adaptive (Haiku 4.5 kann das nicht)
-    if (/claude-(sonnet|opus)-4-[6-9]/.test(model)) out.thinking = { type: 'adaptive' };
+    if (/claude-sonnet-4-6/.test(model)) {
+      // budget_tokens gibt es nur bis 4.6, neuere Modelle lehnen es ab. Es muss kleiner als max_tokens sein (mindestens 1024).
+      const budget = Math.min(THINKING_BUDGET[out.output_config.effort], Math.floor(out.max_tokens / 2));
+      if (budget >= 1024) out.thinking = { type: 'enabled', budget_tokens: budget };
+    } else if (/claude-(sonnet|opus)-4-[6-9]/.test(model)) out.thinking = { type: 'adaptive' };
   }
   return out;
 }

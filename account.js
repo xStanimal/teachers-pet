@@ -14,6 +14,14 @@ let tpUsageStamp = 0;          // zählt jede neue Angabe zum Verbrauch: alte Ab
    Der Server weicht auf Haiku aus, wenn das Sonnet-Kontingent aufgebraucht ist. */
 const TP_SONNET_TYPES = ['exam', 'full_lesson', 'lesson_phase'];
 
+/* Braucht diese Art Sonnet? Auch Oberstufentests über 20 Minuten, die wie eine kleine Klausur sind (qtTestProfile, quicktest.js) */
+function tpTypeNeedsSonnet(type) {
+  if (TP_SONNET_TYPES.includes(type)) return true;
+  if (type !== 'test') return false;
+  const courseId = document.getElementById('aiCourseSelect')?.value;
+  return qtTestProfile(state.courses.find(c => c.id === courseId)).klausur;
+}
+
 /* Ganze Stundenplanungen sind teurer: Sie zählen mehrfach (gleiche Werte wie JOB_UNITS im KI-Server) */
 const TP_JOB_UNITS = { full_lesson: 3, lesson_phase: 2 };
 
@@ -30,7 +38,7 @@ function tpWantSonnet() {
   if (!modal || !modal.classList.contains('open')) return false;   // z. B. Lehrplan auslesen: einfach
   const sel = document.getElementById('aiPresetType');
   const type = (sel && sel.value) || '';
-  if (TP_SONNET_TYPES.includes(type)) return true;
+  if (tpTypeNeedsSonnet(type)) return true;
   if (typeof activeQuickTest !== 'undefined' && activeQuickTest && activeQuickTest.type === 'exam') return true;
   return false;
 }
@@ -124,7 +132,7 @@ function tpRenderCreateModel(type) {
   const on = typeof aiProvider === 'function' && aiProvider(resolveAiModel(getAiConfig())) === 'tp' && u && u.account && !u.error && !tpNeedsAccessCode(u);
   if (!on) { el.hidden = true; return; }
   if (type === undefined) type = document.getElementById('aiPresetType')?.value || '';
-  const hard = TP_SONNET_TYPES.includes(type);
+  const hard = tpTypeNeedsSonnet(type);
   const left = (t) => { const q = u[t] || {}; return q.limit == null ? (u.admin ? Infinity : 0) : q.limit - (q.used || 0); };
   let tier = hard ? 'sonnet' : (u.model === 'sonnet' ? 'sonnet' : 'haiku');
   const units = TP_JOB_UNITS[type] || 1;

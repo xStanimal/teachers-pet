@@ -242,6 +242,21 @@ test('KI über Teacher’s Pet: ohne Schlüssel, Modell des Tarifs, Zählung je 
   await expect(page.locator('#crTpModel')).toContainText('Läuft mit Claude Sonnet (anspruchsvoller Auftrag) · noch 5 diese Woche');
   await page.evaluate(() => { document.getElementById('aiPresetType').value = 'worksheet'; crSyncType(); });
   await expect(page.locator('#crTpModel')).toContainText('Läuft mit Claude Haiku · noch 19 diese Woche');
+
+  // Kurztest: Sonnet nur in der Oberstufe und nur über 20 Minuten
+  const testModel = (grade, minutes) => page.evaluate(([g, m]) => {
+    const c = state.courses.find(x => x.id === document.getElementById('aiCourseSelect').value);
+    c.profile = { ...(c.profile || {}), grade: g, courseType: '' };
+    document.getElementById('aiPresetType').value = 'test';
+    crSyncType();
+    const d = document.getElementById('aiDurationInput');
+    d.value = m;
+    d.dispatchEvent(new Event('input', { bubbles: true }));
+    return [tpWantSonnet(), document.getElementById('crTpModel').textContent.includes('Sonnet')];
+  }, [grade, minutes]);
+  expect(await testModel('12', '45')).toEqual([true, true]);
+  expect(await testModel('12', '20')).toEqual([false, false]);
+  expect(await testModel('8', '45')).toEqual([false, false]);
   expect(errors).toEqual([]);
 });
 
