@@ -419,7 +419,7 @@ FORMAT UND LAYOUT
 - Punkte: Vergib Punkte pro Aufgabe nur, wenn im Kontext "PUNKTE UND NOTENFELD: ja" steht. Sonst überall 0. Die Gesamtpunktzahl berechnet die App.
 - Schreibe keine Namen von Schülerinnen und Schülern in die Materialien.
 
-${getFigurePromptGuide()}`;
+${getFigurePromptGuide(course)}`;
 
   return { systemInstruction, contextText, course, type, reflections };
 }

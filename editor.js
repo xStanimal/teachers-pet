@@ -727,6 +727,9 @@ const FIGURE_TEMPLATES = {
   diagram: { layout: 'top-down', nodes: [{ id: 'a', label: 'Oben', emphasis: true }, { id: 'b', label: 'Links' }, { id: 'c', label: 'Rechts' }], edges: [{ from: 'a', to: 'b' }, { from: 'a', to: 'c' }] },
   numberline: { min: 0, max: 10, step: 1, marks: [{ value: 3, label: 'A', blank: false }] },
   matching: { leftTitle: '', rightTitle: '', pairs: [{ left: 'Begriff 1', right: 'Erklärung 1' }, { left: 'Begriff 2', right: 'Erklärung 2' }, { left: 'Begriff 3', right: 'Erklärung 3' }], distractors: [], example: true },
+  state: { template: 'grundgesetz', title: '', blank: [], blankLinks: [] },
+  society: { title: 'Titel', levels: [{ name: 'Oberschicht', share: '', people: ['noble', 'lady'], note: '' }, { name: 'Mittelschicht', share: '', people: ['merchant', 'craftsman'], note: '' }, { name: 'Unterschicht', share: '', people: ['farmer', 'farmerwoman', 'servant'], note: '' }], down: '', up: '', blank: [] },
+  parliament: { title: 'Sitzverteilung (Beispiel)', parties: [{ name: 'Partei A', seats: 28 }, { name: 'Partei B', seats: 35 }, { name: 'Partei C', seats: 12 }, { name: 'Partei D', seats: 25 }], majority: true, coalitions: [['Partei A', 'Partei B']], blankSeats: false },
   town: {
     title: 'Our town', lang: 'en',
     rows: [[{ type: 'museum', name: 'Museum' }, { type: 'park', name: 'Park' }, { type: 'cinema', name: 'Cinema' }], [{ type: 'bank', name: 'Bank' }, { type: 'library', name: 'Library' }, { type: 'cafe', name: 'Café' }], [{ type: 'supermarket', name: 'Supermarket' }, { type: 'station', name: 'Station' }, { type: 'bookshop', name: 'Bookshop' }]],

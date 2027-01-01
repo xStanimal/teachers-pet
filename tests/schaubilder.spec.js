@@ -1,0 +1,108 @@
+// Schaubilder für Geschichte und Politik: Verfassungen, Gesellschaftspyramide, Sitzverteilung (figures-society.js).
+const { test, expect } = require('@playwright/test');
+const { serveApp, openApp } = require('./support/app');
+
+test.beforeEach(async ({ context, page }) => { await serveApp(context); await openApp(page); });
+
+const draw = (page, kind, spec, solution = false) => page.evaluate(([k, sp, sol]) => {
+  const sheet = document.createElement('div');
+  sheet.className = 'a4-sheet ws-color' + (sol ? '' : ' hide-solutions');
+  document.body.prepend(sheet);
+  const fig = createFigureElement(normalizeAiFigure({ kind: k, size: 'medium', caption: '', specJson: JSON.stringify(sp) }));
+  sheet.appendChild(fig);
+  renderFigureInto(fig);
+  const seen = (sel) => [...fig.querySelectorAll(sel)].filter(e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden').map(e => e.textContent.replace(/\s+/g, ' ').trim());
+  // Pfeiltexte dürfen nicht in Kästen ragen, Texte nicht aus ihrem Kasten
+  const box = (e) => e.getBoundingClientRect();
+  const organs = [...fig.querySelectorAll('.so-organ')];
+  const inside = [];
+  fig.querySelectorAll('.so-link text').forEach(t => organs.forEach(o => {
+    const a = box(t), b = box(o.querySelector('rect'));
+    if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2) inside.push(t.textContent);
+  }));
+  organs.forEach(o => o.querySelectorAll('text').forEach(t => { const a = box(t), b = box(o.querySelector('rect')); if (a.left < b.left - 1 || a.right > b.right + 1 || a.top < b.top - 1 || a.bottom > b.bottom + 1) inside.push(t.textContent); }));
+  const r = { texts: seen('svg text'), seats: fig.querySelectorAll('circle.so-seat').length, warn: seen('.ws-figure-warn').join(), error: seen('.ws-figure-errmsg').join(), inside };
+  sheet.remove();
+  return r;
+}, [kind, spec, solution]);
+
+test('alle Vorlagen zeichnen ohne Hinweis, Texte liegen frei, auch mit allen Lücken', async ({ page }) => {
+  const lib = await page.evaluate(() => ({
+    state: Object.entries(SO_STATES).map(([k, T]) => ({ template: k, blank: Object.values(T.organs).map(o => o[0]), blankLinks: T.links.map(l => soPlain(l[2])) })),
+    society: Object.entries(SO_SOCIETIES).map(([k, T]) => ({ template: k, blank: T.levels.flatMap(l => [l.name, l.share].filter(Boolean)) })),
+    parliament: Object.keys(SO_PARLIAMENTS).map(k => ({ template: k }))
+  }));
+  for (const [kind, list] of Object.entries(lib)) for (const spec of list) {
+    for (const s of [{ template: spec.template }, spec]) {
+      const r = await draw(page, kind, s, true);
+      expect([spec.template, r.warn, r.error, r.inside]).toEqual([spec.template, '', '', []]);
+    }
+  }
+});
+
+test('Verfassung: Lücken nur im Schülerblatt leer, falsche Lücke wird gemeldet', async ({ page }) => {
+  const spec = { template: 'weimar', blank: ['Reichstag'], blankLinks: ['kann Einspruch erheben'] };
+  const stu = await draw(page, 'state', spec);
+  expect(stu.texts).toContain('Reichspräsident');
+  expect(stu.texts).not.toContain('Reichstag');
+  expect(stu.texts.join(' ')).not.toContain('erheben');
+  const sol = await draw(page, 'state', spec, true);
+  expect(sol.texts).toContain('Reichstag');
+  expect(sol.texts.join(' ')).toContain('erheben');
+  expect((await draw(page, 'state', { template: 'weimar', blank: ['Bundestag'] })).warn).toContain('kein Feld');
+  expect((await draw(page, 'state', { template: 'ddr' })).error).toContain('Unbekanntes Verfassungsschaubild');
+});
+
+test('Pfeile verweisen nur auf vorhandene Organe', async ({ page }) => {
+  expect(await page.evaluate(() => Object.entries(SO_STATES).flatMap(([k, T]) => T.links.filter(l => !T.organs[l[0]] || !T.organs[l[1]]).map(l => k + ':' + l[2])))).toEqual([]);
+});
+
+test('Sitzverteilung: Summen, Mehrheit und Bündnisse', async ({ page }) => {
+  const totals = await page.evaluate(() => Object.fromEntries(Object.entries(SO_PARLIAMENTS).map(([k, T]) => [k, Object.values(T.seats).reduce((a, b) => a + b, 0)])));
+  expect(totals).toEqual({ bundestag2025: 630, nationalversammlung1919: 421, reichstag1928: 491, reichstag1930: 577, reichstag1932juli: 608, reichstag1932november: 584, reichstag1933: 647 });
+  const spec = { template: 'bundestag2025', majority: true, coalitions: [['CDU/CSU', 'SPD'], ['SPD', 'Grüne', 'Die Linke']] };
+  const sol = await draw(page, 'parliament', spec, true);
+  expect(sol.seats).toBe(630);
+  expect(sol.texts).toEqual(expect.arrayContaining(['ab 316 von 630 Sitzen', '328 Sitze, Mehrheit', '269 Sitze, keine Mehrheit']));
+  const stu = await draw(page, 'parliament', spec);
+  expect(stu.texts.join(' ')).not.toContain('316');
+  expect(stu.texts).toContain('CDU/CSU + SPD:');
+  // 1930 darf nicht mit 1928 verwechselt werden; DDP hieß dann Staatspartei
+  const r30 = await draw(page, 'parliament', { template: 'reichstag1930', coalitions: [['SPD', 'Zentrum', 'DDP']] }, true);
+  expect(r30.seats).toBe(577);
+  expect(r30.texts).toContain('231 Sitze, keine Mehrheit');
+});
+
+test('Sitze aus Stimmen: Sainte-Laguë mit Sperrklausel, geprüft an der Bundestagswahl 2025', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    const p = [['CDU/CSU', 28.5], ['AfD', 20.8], ['SPD', 16.4], ['Grüne', 11.6], ['Linke', 8.8], ['BSW', 4.98], ['FDP', 4.3], ['Sonstige', 4.62]].map(([name, votes]) => ({ name, votes }));
+    return [soSeatsFromVotes(p, 629, 5), soSeatsFromVotes([{ votes: 41000 }, { votes: 30000 }, { votes: 25000 }, { votes: 4000 }], 20, 5)];
+  });
+  [208, 152, 120, 85, 64, 0, 0, 0].forEach((s, i) => expect(Math.abs(r[0][i] - s)).toBeLessThanOrEqual(1));
+  expect(r[1]).toEqual([9, 6, 5, 0]);
+});
+
+test('Pyramide mit eigenen Schichten; fremde Texte bleiben Text; unbekannte Figur wird gemeldet', async ({ page }) => {
+  const r = await draw(page, 'society', { title: '<img src=x onerror=alert(1)>', levels: [{ name: 'Fabrikbesitzer', people: ['Fabrikant'] }, { name: 'Arbeiter', people: ['worker', 'Drache'], share: 'ca. 80 %' }], blank: ['ca. 80 %'] });
+  expect(r.texts).toContain('<img src=x onerror=alert(1)>');
+  expect(r.texts).not.toContain('ca. 80 %');
+  expect(r.warn).toContain('Figur „Drache“ gibt es nicht');
+});
+
+test('Bearbeiten: Vorlage lässt sich auswählen', async ({ page }) => {
+  await page.evaluate(() => {
+    const el = createFigureElement({ kind: 'state', size: 'medium', caption: '', spec: { template: 'weimar', blank: [] } });
+    el.id = 'probe'; document.body.prepend(el);
+    openFigureEditor(el.querySelector('button'));
+  });
+  await page.locator('#figEditFields select').selectOption('eu');
+  await page.evaluate(() => saveFigureEditor());
+  expect(await page.evaluate(() => [readFigureData(document.getElementById('probe')).spec.template, document.getElementById('probe').textContent.includes('Kommission')])).toEqual(['eu', true]);
+});
+
+test('Prompt nennt die Vorlagen nur in passenden Fächern', async ({ page }) => {
+  const r = await page.evaluate(() => ['Geschichte 9b', 'Mathe 9b', ''].map(name => getFigurePromptGuide(name ? { name } : null).includes('Verfassungsschaubild; fertige')));
+  expect(r).toEqual([true, false, true]);
+  const g = await page.evaluate(() => getFigurePromptGuide({ name: 'Geschichte 9b' }));
+  expect(g).toContain('Reichsrat → Reichstag: kann Einspruch erheben');
+});

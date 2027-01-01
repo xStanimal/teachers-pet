@@ -563,7 +563,7 @@ luecke = Lückentext, zuordnung = Zuordnen, auswahl = Ankreuzen, freitext = offe
 ANTWORTFORMAT
 Antworte ausschließlich als JSON-Objekt mit title, notes (Annahmen, sonst leer) und blocks. Jeder Eintrag in blocks hat label (z. B. "Aufgabe 1: Übersetze", ohne Punkte), type, points, minutes, html, lines, solutionHtml und optional figure.
 
-${getFigurePromptGuide()}`;
+${getFigurePromptGuide(course)}`;
 }
 
 function quickTestDirectionText() {
