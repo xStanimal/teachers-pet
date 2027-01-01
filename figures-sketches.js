@@ -204,7 +204,7 @@ const SK_LIBRARY = {
     label: 'Zweiseitiger Hebel', for: SK_PHY, box: [0, 50, 320, 180],
     draw: k => {
       k.p('M120 130L98 196H142Z', 'grey').l('M80 196H160', 2.5).r(24, 120, 276, 10, 'tan', 3).c(120, 125, 4.5, 'white')
-        .r(28, 78, 44, 42, 'slate', 3).f(50, 130, 50, 192, 'dark', 4).f(280, 84, 280, 119, 'pin', 4);
+        .r(28, 78, 44, 42, 'slate', 3).f(50, 130, 50, 192, 'dark', 4).f(280, 92, 280, 119, 'pin', 4);
       [[50, 120], [120, 280]].forEach(([x1, x2]) => k.f((x1 + x2) / 2, 216, x1 + 1, 216, null, 1.4).f((x1 + x2) / 2, 216, x2 - 1, 216, null, 1.4));
       k.l('M50 196V222M120 200V222M280 134V222', 1, null, '4 3');
     },
@@ -235,7 +235,7 @@ const SK_LIBRARY = {
       for (let i = 0; i < 12; i++) k.l(`M${92 + i * 12} 112Q${86 + i * 12} 96 ${98 + i * 12} 80`, 5).l(`M${92 + i * 12} 112Q${86 + i * 12} 96 ${98 + i * 12} 80`, 2.6, 'orange');
       k.l('M92 112V150H54V204H124M224 112V150H268V204H212', 2.4).r(124, 188, 58, 32, 'yellow', 3).r(118, 197, 6, 14, 'slate').r(124, 188, 20, 32, 'dark', 3).l('M182 204H190', 2.4).c(190, 204, 3, 'ink').c(212, 204, 3, 'ink').l('M190 204H212', 2.8);
       [[262, 84, 30], [270, 98, 80], [264, 114, 10], [258, 72, 100], [58, 78, 50], [50, 92, 100], [56, 116, 140]].forEach(([x, y, r]) => k.at(x, y, r, m => m.l('M-7 0A5 3 0 0 1-7-5H6A3 3 0 0 1 6 1H-4', 1.3)));
-      k.l('M76 78C96 34 224 34 244 78M84 78C110 54 210 54 236 78', 1.1, null, '5 4');
+      k.l('M76 78C96 34 224 34 244 78M84 78C110 54 210 54 236 78M76 116C96 160 224 160 244 116M84 116C110 140 210 140 236 116', 1.1, null, '5 4');
     },
     parts: { eisenkern: [76, 97, 'Eisenkern'], spule: [160, 90, 'Spule'], stromquelle: [165, 204, 'Stromquelle'], schalter: [201, 204, 'Schalter (geschlossen)'], magnetfeld: [160, 46, 'Magnetfeld'], bueroklammer: [268, 99, 'Büroklammern'] }
   },
@@ -361,7 +361,7 @@ const SK_LIBRARY = {
       [[40, 130], [56, 142], [34, 150], [70, 128], [280, 120], [292, 132], [272, 138]].forEach(([x, y]) => saTree(k.g, x, y, .6));
       k.p('M250 190h12v-10l-6-5-6 5zM266 194h12v-10l-6-5-6 5z', 'red');
     },
-    parts: { quelle: [96, 76, 'Quelle'], oberlauf: [126, 92, 'Oberlauf'], nebenfluss: [226, 90, 'Nebenfluss'], maeander: [199, 138, 'Mäander (Flussschlinge)'], altarm: [244, 160, 'Altarm'], delta: [152, 210, 'Mündung (Delta)'], meer: [60, 232, 'Meer'], gebirge: [52, 52, 'Gebirge'] }
+    parts: { quelle: [96, 76, 'Quelle'], oberlauf: [126, 92, 'Oberlauf'], mittellauf: [134, 121, 'Mittellauf'], unterlauf: [146, 172, 'Unterlauf'], nebenfluss: [226, 90, 'Nebenfluss'], maeander: [199, 138, 'Mäander (Flussschlinge)'], altarm: [244, 160, 'Altarm'], delta: [152, 210, 'Mündung (Delta)'], meer: [60, 232, 'Meer'], gebirge: [52, 52, 'Gebirge'] }
   },
   erdbeben: {
     label: 'Erdbeben: Herd und Epizentrum', for: [...SK_GEO, 'physik'], box: [0, 20, 320, 235],
