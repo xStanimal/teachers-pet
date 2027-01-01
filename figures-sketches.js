@@ -100,7 +100,7 @@ const SK_LIBRARY = {
         .t('M310 158H262Q250 156 250 136V104', 4, 'red').t('M310 168H254Q240 166 240 140V104Q244 96 250 104', 4, 'blue')
         .e(52, 100, 8, 12, 'white').l('M46 94q6 4 12 0M46 100q6 4 12 0M46 106q6 4 12 0', 1).l('M52 112C54 140 40 160 10 166', 2.4, 'yellow').l('M52 112C54 140 40 160 10 166', .8);
     },
-    parts: { oberhaut: [290, 70, 'Oberhaut'], lederhaut: [290, 130, 'Lederhaut'], unterhaut: [290, 222, 'Unterhaut (Fettgewebe)'], haar: [138, 30, 'Haar'], haarwurzel: [103, 181, 'Haarwurzel'], talgdruese: [130, 118, 'Talgdrüse'], haarmuskel: [130, 138, 'Haarmuskel'], schweissdruese: [212, 188, 'Schweißdrüse'], blutgefaesse: [270, 163, 'Blutgefäße'], tastkoerperchen: [52, 100, 'Tastkörperchen'] }
+    parts: { oberhaut: [290, 70, 'Oberhaut'], lederhaut: [290, 130, 'Lederhaut'], unterhaut: [290, 222, 'Unterhaut (Fettgewebe)'], haar: [138, 30, 'Haar'], haarwurzel: [103, 181, 'Haarwurzel'], talgdruese: [130, 118, 'Talgdrüse'], haarmuskel: [132, 124, 'Haarmuskel'], schweissdruese: [212, 188, 'Schweißdrüse'], blutgefaesse: [270, 163, 'Blutgefäße'], tastkoerperchen: [52, 100, 'Tastkörperchen'] }
   },
   zahn: {
     label: 'Zahn (Längsschnitt)', for: SK_BIO,

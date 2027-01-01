@@ -316,7 +316,7 @@ function renderFractionFigure(spec, ctx) {
   });
   const maxW = Math.max(...items.map(i => i.wholes)), cellW = Math.max(170, maxW * 96 + 20);
   const h = caGrid(ctx.svg, items, cellW, 160, (g, it) => {
-    const shade = it.show === 'shade' ? caSol(g) : g, full = it.show === 'full';
+    const full = it.show === 'full';
     for (let w = 0; w < it.wholes; w++) {
       const cx = (w - (it.wholes - 1) / 2) * 96, cy = 50, R = 42;
       const piece = (i, parent, cls) => {
@@ -326,6 +326,7 @@ function renderFractionFigure(spec, ctx) {
         return svgEl('path', { d: `M${cx} ${cy}L${p(i)}A${R} ${R} 0 ${it.d < 2 ? 1 : 0} 1 ${p(i + 1)}Z`, class: cls }, parent);
       };
       for (let i = 0; i < it.d; i++) piece(i, g, 'sa sa-white');
+      const shade = it.show === 'shade' ? caSol(g) : g;   // erst nach den weißen Teilen, sonst verdeckt
       for (let i = 0; i < it.d; i++) if (w * it.d + i < it.n) piece(i, shade, 'sa sa-orange');
     }
     if (it.show === 'shade' || full) return caFractionText(g, 0, 124, it.n, it.d);

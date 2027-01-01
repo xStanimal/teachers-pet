@@ -120,3 +120,11 @@ test('Bearbeiten-Dialog: Vorlage der Skizze als Auswahlliste', async ({ page }) 
   const html = await page.evaluate(() => skTemplateOptions('vulkan'));
   expect(html).toContain('value="vulkan" selected'); expect(html).toContain('value="tierzelle"');
 });
+
+test('Bruch färben: die Färbung der Lösung liegt über den weißen Teilen', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    const svg = svgEl('svg', {}); renderFractionFigure({ items: [{ shape: 'bar', parts: 6, shaded: 5, show: 'shade' }, { parts: 4, shaded: 6, show: 'shade' }] }, { svg });
+    return [...svg.querySelectorAll('.sa-orange')].map(o => !!o.closest('.fig-sol') && [...svg.querySelectorAll('.sa-white')].filter(w => w.getAttribute('d') === o.getAttribute('d') && w.getAttribute('x') === o.getAttribute('x')).every(w => w.compareDocumentPosition(o) & 4 || w.closest('g[transform]') !== o.closest('g[transform]')));
+  });
+  expect(r).toEqual(Array(11).fill(true));
+});
