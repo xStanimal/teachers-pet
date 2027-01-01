@@ -1116,10 +1116,17 @@ function renderCoordinatesFigure(spec, ctx) {
   svgArrowHead(svg, left + plotW + 16, Y(ax), 0, 9);
   svgEl('line', { x1: X(ay), y1: top + plotH + 6, x2: X(ay), y2: top - 8, class: 'fig-axis fig-axis-strong' }, svg);
   svgArrowHead(svg, X(ay), top - 14, -Math.PI / 2, 9);
-  svgText(svg, left + plotW + 16, Y(ax) + 18, figStr(spec.xLabel || 'x'), { anchor: 'end', size: 12, weight: 700, cls: 'fig-axis-title' });
   svgText(svg, X(ay) + 10, top - 6, figStr(spec.yLabel || 'y'), { size: 12, weight: 700, cls: 'fig-axis-title' });
 
   const xEvery = Math.max(1, Math.ceil(24 / (xStep * sx)));
+  // Lange Achsentitel („Zeit (ms)“) rutschen eine Zeile tiefer, wenn sie sonst auf der letzten Zahl stünden
+  const xTitle = figStr(spec.xLabel || 'x');
+  const xTitleLeft = left + plotW + 16 - figTextWidth(xTitle, 12) * 1.1;
+  let xLastTick = Math.floor(xMax / xStep + 1e-9);
+  while (xLastTick * xStep > xMin && (xLastTick === 0 || xLastTick % xEvery !== 0)) xLastTick--;
+  const xLastRight = X(xLastTick * xStep) + figTextWidth(figNum(xLastTick * xStep, figStepDecimals(xStep)), 11) / 2;
+  const xTitleY = Y(ax) + (xLastRight + 3 > xTitleLeft ? 31 : 18);
+  svgText(svg, left + plotW + 16, xTitleY, xTitle, { anchor: 'end', size: 12, weight: 700, cls: 'fig-axis-title' });
   const yEvery = Math.max(1, Math.ceil(16 / (yStep * sy)));
   let k = 0;
   for (let x = Math.ceil(xMin / xStep) * xStep; x <= xMax + 1e-9; x += xStep, k++) {
@@ -1206,7 +1213,7 @@ function renderCoordinatesFigure(spec, ctx) {
     }
   });
 
-  return { height: top + plotH + padB, width: FIG_W };
+  return { height: Math.max(top + plotH + padB, xTitleY + 6), width: FIG_W };
 }
 
 /* ---------- Renderer: Zahlenstrahl ---------- */

@@ -31,6 +31,27 @@ test('Koordinatensystem mit Achteln: 0,125 bleibt 0,125', async ({ page }) => {
   expect(t).toEqual(expect.arrayContaining(['0,125', '0,375', '0,75']));
 });
 
+test('Langer Achsentitel steht nicht auf der letzten Zahl', async ({ page }) => {
+  const problems = (spec) => page.evaluate((sp) => {
+    const sheet = document.createElement('div');
+    sheet.className = 'a4-sheet';
+    document.body.prepend(sheet);
+    const fig = createFigureElement({ kind: 'coordinates', size: 'medium', caption: '', spec: sp });
+    sheet.append(fig);
+    renderFigureInto(fig);
+    const t = [...fig.querySelectorAll('svg text')];
+    const box = (s) => t.find(x => x.textContent === s).getBoundingClientRect();
+    const a = box(sp.xLabel), b = box('5'), svg = fig.querySelector('svg').getBoundingClientRect();
+    const r = { hit: a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom, out: a.bottom > svg.bottom + 1 };
+    sheet.remove();
+    return r;
+  }, spec);
+  const ok = { hit: false, out: false };
+  expect(await problems({ xMin: 0, xMax: 5, yMin: -100, yMax: 60, xStep: 1, yStep: 20, xLabel: 'Zeit (ms)' })).toEqual(ok);
+  expect(await problems({ xMin: 0, xMax: 5, yMin: 0, yMax: 60, xStep: 1, yStep: 20, xLabel: 'Zeit (ms)' })).toEqual(ok);
+  expect(await problems({ xMin: -5, xMax: 5, yMin: -5, yMax: 5, xStep: 1, yStep: 1, xLabel: 'x' })).toEqual(ok);
+});
+
 test('Hilfsfunktion Nachkommastellen', async ({ page }) => {
   const r = await page.evaluate(() => [0.25, 0.5, 0.1, 0.125, 2, 1, 0.3 - 0.1, 0.0001].map(figStepDecimals));
   expect(r).toEqual([2, 1, 1, 3, 0, 0, 1, 3]);
