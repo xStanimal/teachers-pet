@@ -1403,7 +1403,8 @@ function normalizeAiFigure(raw) {
     kind,
     size: FIGURE_SIZES[raw.size] ? raw.size : 'medium',
     caption: figStr(raw.caption).slice(0, 300),
-    spec
+    spec,
+    ai: true                                              // von der KI: eigene Inhalte bekommen den Hinweis „bitte prüfen“
   };
 }
 
@@ -1482,6 +1483,12 @@ function renderFigureInto(el) {
       const note = document.createElement('div');
       note.className = 'ws-figure-note no-print';
       note.textContent = '✍️ Frei gezeichnete KI-Skizze: bitte fachlich prüfen. Bei Fehlern „🔄 KI“ mit Hinweis nutzen oder entfernen.';
+      el.appendChild(note);
+    }
+    if (fig.ai && !fig.checked && figIsOwnContent(fig)) {
+      const note = document.createElement('div');
+      note.className = 'ws-figure-note no-print';
+      note.innerHTML = '<span>🔎 Inhalt von der KI, bitte prüfen. Der Hinweis wird nicht gedruckt.</span> <button type="button" class="btn btn-xs" onclick="markFigureChecked(this)">✓ Geprüft</button>';
       el.appendChild(note);
     }
   } catch (err) {
@@ -1586,6 +1593,13 @@ function refreshFigureWarnings(root) {
   });
 }
 
+function markFigureChecked(btn) {
+  const el = btn.closest('figure.ws-figure'), fig = readFigureData(el);
+  if (!fig) return;
+  el.dataset.figure = JSON.stringify({ ...fig, checked: true });
+  btn.closest('.ws-figure-note').remove();
+}
+
 function cycleFigureSize(btn) {
   const el = btn.closest('figure.ws-figure');
   const fig = readFigureData(el);
@@ -1625,10 +1639,10 @@ const FIG_FIELD_NAMES = {
   gridNames: 'Äquator und Nullmeridian beschriften', gridNamesBlank: 'Gradnetz-Namen als Lücke',
   leftTitle: 'Überschrift links', rightTitle: 'Überschrift rechts', distractors: 'Ablenker (ohne Partner)', example: 'erstes Paar als Beispiel verbinden',
   river: 'Fluss', compass: 'Kompass', streetsAcross: 'Straßen waagerecht', streetsDown: 'Straßen senkrecht', street: 'Straße', blankLinks: 'Pfeiltexte als Lücke', share: 'Anteil', note: 'Zusatz', people: 'Figuren', down: 'Pfeil nach unten', up: 'Pfeil nach oben',
-  seats: 'Sitze', votes: 'Stimmen', totalSeats: 'Sitze insgesamt', threshold: 'Sperrklausel (%)', majority: 'nach der Mehrheit fragen', blankSeats: 'Sitze als Lücke'
+  seats: 'Sitze', votes: 'Stimmen', totalSeats: 'Sitze insgesamt', threshold: 'Sperrklausel (%)', majority: 'nach der Mehrheit fragen', blankSeats: 'Sitze als Lücke', row: 'Reihe', col: 'Spalte', both: 'Pfeil in beide Richtungen'
 };
-const FIG_GROUP_NAMES = { pairs: 'Paar', circuit: 'Schaltung', items: 'Element', highlight: 'Markierung', places: 'Ort', routes: 'Route', labels: 'Beschriftung', series: 'Datenreihe', events: 'Ereignis', periods: 'Zeitraum', nodes: 'Element', edges: 'Pfeil', functions: 'Funktion', points: 'Punkt', segments: 'Strecke', polygons: 'Vieleck', marks: 'Markierung', rows: 'Reihe', streetsAcross: 'Straße waagerecht', streetsDown: 'Straße senkrecht', start: 'Startpunkt', furniture: 'Möbelstück', wall: 'An der Wand', things: 'Gegenstand', levels: 'Schicht', parties: 'Partei' };
-const FIG_HIDDEN_KEYS = new Set(['svg', 'bbox', 'id', 'type', 'layout', 'shape', 'from', 'to', 'points', 'paper', 'center', 'arrow', 'closed', 'equalScale', 'arrows', 'lang', 'side', 'show', 'room', 'rel', 'of', 'above']);
+const FIG_GROUP_NAMES = { pairs: 'Paar', circuit: 'Schaltung', items: 'Element', highlight: 'Markierung', places: 'Ort', routes: 'Route', labels: 'Beschriftung', series: 'Datenreihe', events: 'Ereignis', periods: 'Zeitraum', nodes: 'Element', edges: 'Pfeil', functions: 'Funktion', points: 'Punkt', segments: 'Strecke', polygons: 'Vieleck', marks: 'Markierung', rows: 'Reihe', streetsAcross: 'Straße waagerecht', streetsDown: 'Straße senkrecht', start: 'Startpunkt', furniture: 'Möbelstück', wall: 'An der Wand', things: 'Gegenstand', levels: 'Schicht', parties: 'Partei', organs: 'Feld', links: 'Pfeil' };
+const FIG_HIDDEN_KEYS = new Set(['icon', 'svg', 'bbox', 'id', 'type', 'layout', 'shape', 'from', 'to', 'points', 'paper', 'center', 'arrow', 'closed', 'equalScale', 'arrows', 'lang', 'side', 'show', 'room', 'rel', 'of', 'above']);
 
 const FIGURE_PART_NAMES = {
   series: 'Reihenschaltung', parallel: 'Parallelschaltung', battery: 'Batterie', source: 'Spannungsquelle', ac: 'Wechselspannung',

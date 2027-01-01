@@ -50,7 +50,7 @@ test('Verfassung: Lücken nur im Schülerblatt leer, falsche Lücke wird gemelde
   expect(sol.texts).toContain('Reichstag');
   expect(sol.texts.join(' ')).toContain('erheben');
   expect((await draw(page, 'state', { template: 'weimar', blank: ['Bundestag'] })).warn).toContain('kein Feld');
-  expect((await draw(page, 'state', { template: 'ddr' })).error).toContain('Unbekanntes Verfassungsschaubild');
+  expect((await draw(page, 'state', { template: 'atlantis' })).error).toContain('Unbekanntes Verfassungsschaubild');
 });
 
 test('Pfeile verweisen nur auf vorhandene Organe', async ({ page }) => {
@@ -105,4 +105,79 @@ test('Prompt nennt die Vorlagen nur in passenden Fächern', async ({ page }) => 
   expect(r).toEqual([true, false, true]);
   const g = await page.evaluate(() => getFigurePromptGuide({ name: 'Geschichte 9b' }));
   expect(g).toContain('Reichsrat → Reichstag: kann Einspruch erheben');
+});
+
+const OWN = {
+  title: 'Großbritannien',
+  organs: [{ id: 'k', name: 'König/in', icon: 'crown', row: 1, col: 1 }, { id: 'pm', name: 'Premierminister/in', note: 'leitet die Regierung', icon: 'person', row: 1, col: 2 },
+    { id: 'kab', name: 'Kabinett', icon: 'government', row: 1, col: 3 }, { id: 'ul', name: 'Unterhaus', icon: 'parliament', row: 2, col: 2 }, { id: 'v', name: 'Wahlberechtigte', icon: 'ballot', row: 3, col: 'all' }],
+  links: [{ from: 'k', to: 'pm', label: 'ernennt' }, { from: 'ul', to: 'kab', label: 'kontrolliert' }, { from: 'v', to: 'ul', label: 'wählen' }]
+};
+
+test('eigenes Verfassungsschaubild der KI: Felder, Pfeile und Lücken', async ({ page }) => {
+  const spec = { ...OWN, blank: ['Unterhaus'], blankLinks: ['kontrolliert'] };
+  const stu = await draw(page, 'state', spec), sol = await draw(page, 'state', spec, true);
+  expect([stu.warn, stu.error, sol.warn, sol.inside]).toEqual(['', '', '', []]);
+  expect(stu.texts).toEqual(expect.arrayContaining(['Großbritannien', 'Kabinett', 'ernennt', 'wählen']));
+  expect(stu.texts).not.toContain('Unterhaus');
+  expect(stu.texts).not.toContain('kontrolliert');
+  expect(sol.texts).toEqual(expect.arrayContaining(['Unterhaus', 'kontrolliert']));
+  expect((await draw(page, 'state', { ...OWN, links: [{ from: 'x', to: 'pm', label: 'ernennt' }] })).warn).toContain('verweist auf kein Feld');
+});
+
+test('eigenes Verfassungsschaubild: Pfeile laufen nie durch Kästen, keiner geht verloren', async ({ page }) => {
+  const bad = await page.evaluate(() => {
+    let seed = 7;
+    const rnd = (n) => { seed = (seed * 16807) % 2147483647; return seed % n; };
+    const out = [];
+    for (let run = 0; run < 300; run++) {
+      const n = 3 + rnd(8), organs = [], links = [];
+      for (let i = 0; i < n; i++) organs.push({ id: 'o' + i, name: ['Parlament', 'Oberstes Gericht', 'Präsident/in', 'Nationalversammlung'][rnd(4)] + ' ' + i, note: rnd(2) ? 'ein kurzer Zusatz dazu' : '', icon: 'council', row: 1 + rnd(4), col: 1 + rnd(3) });
+      if (rnd(2)) organs.push({ id: 'v', name: 'Wahlberechtigte', icon: 'ballot', row: 9, col: 'all' });
+      for (let i = 0; i < 2 + rnd(11); i++) links.push({ from: organs[rnd(organs.length)].id, to: organs[rnd(organs.length)].id, label: ['wählen', 'ernennt Mitglieder', 'kann auflösen', 'kontrolliert'][rnd(4)] });
+      const warn = [], T = soOwnState({ organs, links }, warn), boxes = Object.values(T.organs).map(o => o.slice(3));
+      boxes.forEach(([x, y, w, h], i) => {
+        if (x < -0.5 || x + w > 700.5) out.push(run + ' Kasten außerhalb');
+        boxes.slice(i + 1).forEach(([X, Y, W, H]) => { if (x < X + W && X < x + w && y < Y + H && Y < y + h) out.push(run + ' Kästen übereinander'); });
+      });
+      if (T.links.length !== links.filter(l => l.from !== l.to).length) out.push(run + ' Pfeil fehlt');
+      T.links.forEach(([, , text, o]) => {
+        if (!o.lab) out.push(run + ' ohne Text ' + text);
+        o.pts.slice(1).forEach((q, i) => {
+          const p = o.pts[i], a = [Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[0], q[0]), Math.max(p[1], q[1])];
+          if (p[0] !== q[0] && p[1] !== q[1]) out.push(run + ' schräg');
+          if (!a.every(Number.isFinite) || a[0] < 0 || a[2] > 700 || a[1] < 0) out.push(run + ' Pfeil außerhalb');
+          boxes.forEach(([x, y, w, h]) => { if (a[0] < x + w - 1 && a[2] > x + 1 && a[1] < y + h - 1 && a[3] > y + 1) out.push(run + ' Pfeil durch Kasten'); });
+        });
+      });
+    }
+    return [...new Set(out)].slice(0, 10);
+  });
+  expect(bad).toEqual([]);
+});
+
+test('Hinweis „bitte prüfen“ nur bei eigenem Inhalt der KI, abhakbar und nie im Druck', async ({ page }) => {
+  const r = await page.evaluate((own) => {
+    const sheet = document.createElement('div');
+    sheet.className = 'a4-sheet';
+    document.body.prepend(sheet);
+    const make = (kind, spec, ai = true) => {
+      const fig = ai ? normalizeAiFigure({ kind, size: 'medium', specJson: JSON.stringify(spec) }) : { kind, size: 'medium', caption: '', spec };
+      const el = createFigureElement(fig); sheet.append(el); return el;
+    };
+    const note = (el) => !!el.querySelector('.ws-figure-note');
+    const el = make('state', own);
+    const res = {
+      own: note(el), print: el.querySelector('.ws-figure-note').classList.contains('no-print'),
+      template: note(make('state', { template: 'weimar' })), teacher: note(make('state', own, false)),
+      pyramid: note(make('society', { levels: [{ name: 'A' }, { name: 'B' }] })), diagram: note(make('diagram', { layout: 'cycle', nodes: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }], edges: [] })),
+      seats: note(make('parliament', { template: 'reichstag1930' }))
+    };
+    el.querySelector('.ws-figure-note button').click();
+    res.after = note(el);
+    renderFigureInto(el);
+    res.redrawn = note(el);
+    return res;
+  }, OWN);
+  expect(r).toEqual({ own: true, print: true, template: false, teacher: false, pyramid: true, diagram: true, seats: false, after: false, redrawn: false });
 });

@@ -38,6 +38,12 @@ const SO_PEOPLE = {
   pharaoh: a => { a.p('M-7-18V0M7-18V0', 'tail').p('M-10-24H10L12-6H-12Z', 'white').p('M-9-38Q0-42 9-38L9-22H-9Z', 'peach').p('M-10-39Q0-28 10-39Z', 'teal'); a.p('M-9-52Q0-66 9-52L14-34H-14Z', 'yellow').p('M-10-50l-3 12M10-50l3 12'); a.c(0, -47, 7, 'peach').c(-3, -47, 0.9, 'ink').c(3, -47, 0.9, 'ink').p('M-2.5-43.5q2.5 2 5 0').p('M0-40v6', 'leg').p('M14-16L20-40q3-6 6-1', 'tail'); },
   vizier: a => { soBody('white')(a); a.p('M-9-37Q0-28 9-37Z', 'yellow'); soHead(a, 'ink'); a.p('M16 0V-46', 'tail'); },
   egyptianpriest: a => { soBody('white')(a); a.p('M-10-36L8-6', 'tail').p('M-10-38L12-10 7-4-12-30Z', 'yellow'); soHead(a, ''); },
+  brahmin: a => { a.p('M-7-18V0M7-18V0', 'tail').p('M-9-24H9L11-4H-11Z', 'white').p('M-9-38Q0-42 9-38L9-22H-9Z', 'brown').p('M-9-37L-14-20M9-37L14-20', 'tail').p('M-9-38L9-22 9-29-3-39Z', 'orange'); soHead(a, 'grey'); },
+  indianwarrior: a => { soMan('red', 'cream')(a); a.p('M-9-23H9', 'tail'); soHead(a, ''); a.p('M-10-52Q-10-64 0-64T10-52Q0-57-10-52Z', 'orange').p('M17-6V-36M13-14h8', 'tail'); },
+  indianmerchant: a => { soBody('yellow')(a); soHead(a, ''); a.p('M-10-52Q-10-64 0-64T10-52Q0-57-10-52Z', 'green').p('M13-19q7 0 7 8 0 6-7 6t-7-6q0-8 7-8z', 'tan'); },
+  indianworker: a => { soMan('teal', 'cream')(a); soHead(a, 'ink'); a.p('M16 0V-40', 'tail').p('M11-44h10v6h-10z', 'grey'); },
+  indianman: a => { soMan('stone', 'cream')(a); soHead(a, 'ink'); },
+  indianwoman: a => { soBody('purple')(a); a.p('M-9-38L9-10 11-18-2-40Z', 'pink'); soHead(a, 'ink'); },
   senator: a => { soBody('white')(a); a.p('M9-38Q-8-26-13-4L-7 0Q-2-20 13-26Z', 'red'); soHead(a, 'stone'); }
 };
 const SO_PEOPLE_ALIASES = {
@@ -77,7 +83,8 @@ const SO_ICONS = {
    links:  [von, nach, Text, { s: Seite von+nach 'tb'|'rl'…, x|y: Lage der Linie, two: Pfeil in beide Richtungen, over: Höhe des Umwegs oben }]
    Inhalte geprüft an: Grundgesetz, WRV und RV 1871 (Artikel in den Texten), Klett-/bpb-Material zu 1791.
    Bund: bundestag.de, bundesrat.de, bpb.de. EU: european-union.europa.eu, curia.europa.eu, bpb.de. USA: usa.gov, archives.gov, trumanlibrary.gov.
-   Athen: bpb.de (Informationen zur politischen Bildung 332). Rom: Uni Trier, Übersicht zur römischen Republik. */
+   Athen: bpb.de (Informationen zur politischen Bildung 332). Rom: Uni Trier, Übersicht zur römischen Republik.
+   DDR: Art. 50 der Verfassung von 1974, bundestag.de, bpb.de (DDR kompakt), wahlrecht.de. 1849: Verfassungstext (e-archiv.li), §§ 73, 79, 86–94, 101. NS-Staat: Klett-Arbeitsblatt „Der Führerstaat“, bpb.de. */
 const SO_STATES = {
   grundgesetz: {
     label: 'Bundesrepublik Deutschland (Grundgesetz)', title: 'Die Verfassungsorgane der Bundesrepublik Deutschland',
@@ -204,6 +211,48 @@ const SO_STATES = {
     links: [['senat', 'mag', 'berät', { y: 156 }], ['mag', 'senat', 'danach oft Mitglied', { y: 196 }], ['mag', 'diktator', 'Konsul ernennt', {}], ['tribune', 'mag', 'Veto', {}],
       ['vv', 'mag', 'wählen', {}], ['plebs', 'tribune', 'wählt', {}], ['volk', 'vv', 'nehmen teil', {}], ['volk', 'plebs', 'Plebejer nehmen teil', {}]]
   },
+  ddr: {
+    label: 'DDR (Verfassung von 1968/74)', title: 'Der Staatsaufbau der DDR (Verfassung von 1968/74)',
+    organs: {
+      sed: ['SED', 'Politbüro mit dem Generalsekretär an der Spitze; führende Rolle seit 1968 in der Verfassung', 'people', 0, 0, 150, 350],
+      sr: ['Staatsrat', 'Staatsoberhaupt', 'council', 236, 0, 142, 74],
+      mr: ['Ministerrat', 'Regierung', 'government', 397, 0, 142, 74],
+      og: ['Oberstes Gericht', '', 'court', 558, 0, 142, 74],
+      vk: ['Volkskammer', '500 Abgeordnete, 5 Jahre; stimmt Gesetzen zu, die Partei und Regierung vorgeben', 'parliament', 236, 142, 464, 60],
+      nf: ['Nationale Front', 'SED, Blockparteien und Massenorganisationen; Sitze stehen vorher fest', 'people', 236, 276, 464, 60],
+      volk: ['Wahlberechtigte', 'Bürgerinnen und Bürger ab 18 Jahren; keine Auswahl zwischen Parteien', 'ballot', 0, 410, 700, 48]
+    },
+    links: [['sed', 'sr', 'lenkt', { y: 42 }], ['sed', 'vk', 'lenkt', { y: 176 }], ['sed', 'nf', 'kontrolliert', { y: 310 }], ['vk', 'sr', 'wählt', {}], ['vk', 'mr', 'wählt', {}], ['vk', 'og', 'wählt', {}],
+      ['nf', 'vk', 'Einheitsliste', {}], ['volk', 'nf', 'stimmen über die Liste ab', {}]]
+  },
+  paulskirche1849: {
+    label: 'Paulskirchenverfassung von 1849', title: 'Die Reichsverfassung von 1849 (nicht verwirklicht)',
+    organs: {
+      kaiser: ['Kaiser der Deutschen', 'erblich; Oberbefehl über das Heer; kann Gesetze durch Veto aufschieben', 'crown', 0, 0, 180, 216],
+      min: ['Reichsminister', 'führen die Regierung', 'government', 272, 0, 180, 74],
+      rg: ['Reichsgericht', 'auch bei Klagen wegen Verletzung der Grundrechte', 'court', 520, 0, 180, 74],
+      vh: ['Volkshaus', 'Kammer des Reichstags; 3 Jahre, erstmals 4', 'parliament', 272, 142, 180, 74],
+      sh: ['Staatenhaus', 'Kammer des Reichstags; 192 Mitglieder, 6 Jahre', 'council', 520, 142, 180, 74],
+      ohne: ['Ohne Wahlrecht', 'Frauen', '', 0, 290, 140, 54],
+      volk: ['Wahlberechtigte', 'Männer ab 25 Jahren', 'ballot', 180, 290, 272, 54],
+      staaten: ['Einzelstaaten', 'Regierungen und Volksvertretungen', 'crown', 500, 290, 200, 54]
+    },
+    links: [['kaiser', 'min', 'ernennt', { y: 37 }], ['kaiser', 'vh', 'kann auflösen', { y: 179 }], ['volk', 'vh', 'wählen', {}], ['staaten', 'sh', 'ernennen je die Hälfte', {}]]
+  },
+  ns_staat: {
+    label: 'NS-Staat (Führerstaat)', title: 'Der Führerstaat: Staat und Partei',
+    organs: {
+      hitler: ['Adolf Hitler', 'Führer und Reichskanzler (ab 1934)', 'person', 200, 0, 300, 56],
+      reg: ['Reichsregierung', 'Staat: Reichsminister', 'government', 0, 118, 250, 54],
+      st: ['Reichsstatthalter', 'Staat: in den Ländern', 'government', 0, 228, 250, 54],
+      kom: ['Landräte und Bürgermeister', 'Staat: in Kreisen und Gemeinden', 'government', 0, 338, 250, 54],
+      rl: ['Reichsleiter', 'NSDAP: Parteiführung', 'people', 450, 118, 250, 54],
+      gl: ['Gauleiter', 'NSDAP: in den Gauen', 'people', 450, 228, 250, 54],
+      kl: ['Kreis- und Ortsgruppenleiter', 'NSDAP: in Kreisen und Orten', 'people', 450, 338, 250, 54]
+    },
+    links: [['hitler', 'reg', 'Befehle', {}], ['hitler', 'rl', 'Befehle', {}], ['reg', 'st', 'Anweisungen', {}], ['st', 'kom', 'Anweisungen', {}], ['rl', 'gl', 'Anweisungen', {}], ['gl', 'kl', 'Anweisungen', {}],
+      ['st', 'gl', 'überschneidende Aufgaben, Konkurrenz', { two: true }]]
+  },
   gesetzgebung: {
     label: 'Gesetzgebung im Bund', title: 'Wie ein Bundesgesetz entsteht',
     organs: {
@@ -220,7 +269,7 @@ const SO_STATES = {
       ['br', 'va', 'ruft an', { elbow: [610, 287] }], ['va', 'bt', 'schlägt vor', { y: 150 }], ['br', 'bp', 'Gesetz kommt zustande', {}], ['bp', 'bgbl', 'Auftrag', {}]]
   }
 };
-const SO_STATE_ALIASES = { brd: 'grundgesetz', deutschland: 'grundgesetz', bundesrepublik: 'grundgesetz', weimarerrepublik: 'weimar', weimar1919: 'weimar', reich1871: 'kaiserreich', deutscheskaiserreich: 'kaiserreich', frankreich: 'frankreich1791', usaen: 'usa_en', europaeischeunion: 'eu', attischedemokratie: 'athen', roemischerepublik: 'rom' };
+const SO_STATE_ALIASES = { ddr1949: 'ddr', ddr1968: 'ddr', ddr1974: 'ddr', paulskirche: 'paulskirche1849', paulskirchenverfassung: 'paulskirche1849', reichsverfassung1849: 'paulskirche1849', nsstaat: 'ns_staat', fuehrerstaat: 'ns_staat', nationalsozialismus: 'ns_staat', brd: 'grundgesetz', deutschland: 'grundgesetz', bundesrepublik: 'grundgesetz', weimarerrepublik: 'weimar', weimar1919: 'weimar', reich1871: 'kaiserreich', deutscheskaiserreich: 'kaiserreich', frankreich: 'frankreich1791', usaen: 'usa_en', europaeischeunion: 'eu', attischedemokratie: 'athen', roemischerepublik: 'rom' };
 
 /* Vergleichsschlüssel wie saKey, aber mit Ziffern: „reichstag1930“ und „reichstag1928“ sind verschieden */
 function soKey(v) {
@@ -238,15 +287,178 @@ function soWrap(text, max, size) {
   return figWrap(text.replace(/([a-zäöü])-([a-zäöü])/g, '$1- $2'), max, size).join('\n').replace(/- /g, '').split('\n');
 }
 
+/* ---------- Eigenes Verfassungsschaubild der KI ----------
+   Angaben: organs [{ id, name, note, icon, row, col }], links [{ from, to, label, both }]. Die KI nennt nur Reihe und Spalte,
+   Größen, Wege der Pfeile (nie durch Kästen) und Plätze der Pfeiltexte rechnet die App. Text ohne freien Platz wird Nummer + Liste. */
+const SO_OWN_MAX = { organs: 11, links: 14, rows: 5 };
+
+function soOwnState(spec, warn) {
+  const list = figArr(spec.organs).filter(o => o && typeof o === 'object' && figStr(o.name).trim());
+  if (list.length < 2) throw new Error('Das Verfassungsschaubild braucht mindestens zwei Felder');
+  if (list.length > SO_OWN_MAX.organs) warn.push(`höchstens ${SO_OWN_MAX.organs} Felder möglich`);
+  // Reihe und Spalte: leere Reihen und Spalten fallen weg, doppelt belegte Plätze rücken weiter
+  const boxes = list.slice(0, SO_OWN_MAX.organs).map((o, i) => {
+    const icon = soKey(o.icon);
+    return { id: figStr(o.id) || figStr(o.name), name: figStr(o.name).trim(), sub: figStr(o.note).trim(),
+      icon: Object.hasOwn(SO_ICONS, icon) ? icon : (icon === 'none' || icon === 'ohne' ? '' : 'council'),
+      row: Math.max(1, Math.round(figToNumber(o.row, i + 1))), all: soKey(o.col) === 'all', col: Math.min(3, Math.max(1, Math.round(figToNumber(o.col, 2)))) };
+  });
+  const maxRow = Math.max(...boxes.map(b => b.row)), minRow = Math.min(...boxes.map(b => b.row));
+  boxes.forEach(b => {                                       // volle Breite nur ganz oben oder unten und allein in der Reihe
+    if (b.all && ((b.row !== maxRow && b.row !== minRow) || boxes.some(c => c !== b && c.row === b.row))) { b.all = false; b.col = 2; }
+  });
+  const taken = new Set();
+  boxes.forEach(b => {
+    if (b.all) return;
+    const cols = [b.col, 2, 1, 3];
+    for (let r = b.row; ; r++) {
+      if (boxes.some(c => c.all && c.row === r)) continue;
+      const c = cols.find(k => !taken.has(r + '/' + k));
+      if (c) { b.row = r; b.col = c; taken.add(r + '/' + c); return; }
+    }
+  });
+  const rows = [...new Set(boxes.map(b => b.row))].sort((a, b) => a - b), cols = [...new Set(boxes.filter(b => !b.all).map(b => b.col))].sort();
+  if (rows.length > SO_OWN_MAX.rows) warn.push(`höchstens ${SO_OWN_MAX.rows} Reihen, sonst wird das Schaubild zu hoch`);
+  const nc = Math.max(1, cols.length), W = [300, 220, 176][nc - 1], GAP = [200, 120, 86][nc - 1], X0 = (FIG_W - nc * W - (nc - 1) * GAP) / 2, X = (c) => X0 + c * (W + GAP);
+  boxes.forEach(b => {
+    b.r = rows.indexOf(b.row); b.c = b.all ? -1 : cols.indexOf(b.col);
+    b.w = b.all ? FIG_W : W; b.x = b.all ? 0 : X(b.c);
+    const tw = b.w - (b.icon ? 53 : 20), longest = Math.max(...b.name.split(' ').map(t => figTextWidth(t, 13) * 1.1));
+    if (longest > tw * 1.37) warn.push(`Name „${b.name}“ ist zu lang`);
+    b.need = Math.max(25, figWrap(b.name, tw, 13.8).length * 15 + 10) + (b.sub ? figWrap(b.sub, tw, 10.5).length * 12.4 + 2 : 0) + 14;
+    if (b.need > 118) warn.push(`Text bei „${b.name}“ ist zu lang`);
+  });
+  const at = (r, c) => boxes.find(b => b.r === r && (b.c === c || b.all));
+  const byRef = (v) => boxes.find(b => soKey(b.id) === soKey(v)) || boxes.find(b => soKey(b.name) === soKey(v));
+
+  // Art des Weges: h = Nachbarn in einer Reihe, v = senkrecht ohne Kasten dazwischen, g = über die Zwischenräume
+  const arrows = [];
+  figArr(spec.links).forEach(l => {
+    const a = l && byRef(l.from), b = l && byRef(l.to);
+    if (!a || !b || a === b) { if (l) warn.push(`Pfeil „${figStr(l.label) || figStr(l.from)}“ verweist auf kein Feld`); return; }
+    if (arrows.length >= SO_OWN_MAX.links) { if (!warn.some(w => w.startsWith('höchstens ' + SO_OWN_MAX.links))) warn.push(`höchstens ${SO_OWN_MAX.links} Pfeile möglich`); return; }
+    const k = { a, b, text: figStr(l.label).trim(), two: l.both === true, t: 'g' };
+    const c = a.all ? b.c : a.c, lo = Math.min(a.r, b.r), hi = Math.max(a.r, b.r);
+    if (a.r === b.r) { if (Math.abs(a.c - b.c) === 1) k.t = 'h'; }
+    else if (a.all || b.all || a.c === b.c) {
+      let free = true;
+      for (let r = lo + 1; r < hi; r++) if (at(r, c)) free = false;
+      if (free) k.t = 'v';
+    }
+    arrows.push(k);
+  });
+  // Mehrere Pfeile zwischen denselben Feldern nebeneinander
+  const pair = (k) => [k.a.r + '/' + k.a.c, k.b.r + '/' + k.b.c].sort().join('-') + k.t;
+  arrows.forEach(k => { const same = arrows.filter(m => pair(m) === pair(k)); k.i = same.indexOf(k); k.n = same.length; });
+
+  // Waagerechte Spuren in den Zwischenräumen (Zwischenraum r liegt über Reihe r)
+  const tracks = Array(rows.length + 1).fill(0), gutters = {}, ports = {};
+  const port = (b, side, dir) => { const key = b.r + '/' + b.c + side + dir, n = ports[key] = (ports[key] || 0) + 1; return b.x + b.w / 2 + dir * Math.min(b.w / 2 - 8, 46 + 14 * (n - 1)); };
+  arrows.filter(k => k.t === 'g').forEach(k => {
+    const up = k.b.r <= k.a.r, same = k.a.r === k.b.r;
+    k.ga = up ? k.a.r : k.a.r + 1; k.gb = same ? k.a.r : up ? k.b.r + 1 : k.b.r;
+    k.sa = up ? 't' : 'b'; k.sb = same || !up ? 't' : 'b';
+    const ca = k.a.all ? k.b.c : k.a.c, cb = k.b.all ? k.a.c : k.b.c;
+    if (k.ga !== k.gb) {                                     // Gasse neben dem Ziel, auf der Seite des Starts
+      const g = nc === 1 ? 1 : ca > cb ? cb + 1 : ca < cb ? cb : cb < nc - 1 ? cb + 1 : cb;
+      const n = gutters[g] = (gutters[g] || 0) + 1, mid = X(g) - GAP / 2;
+      k.gx = mid + [0, 12, -12, 24, -24][(n - 1) % 5];
+    }
+    const ref = (b, x) => Math.sign(x - (b.x + b.w / 2)) || 1;
+    k.xa = k.a.all ? (k.gx ?? 20) : port(k.a, k.sa, ref(k.a, k.gx ?? k.b.x + k.b.w / 2));
+    k.xb = k.b.all ? (k.gx ?? 20) : port(k.b, k.sb, ref(k.b, k.gx ?? k.a.x + k.a.w / 2));
+    if (k.ga === k.gb) k.ya = k.yb = tracks[k.ga]++;
+    else { if (!k.a.all) k.ya = tracks[k.ga]++; if (!k.b.all) k.yb = tracks[k.gb]++; }
+  });
+
+  // Höhen
+  const tops = [], gapTop = [];
+  let y = 0;
+  rows.forEach((_, r) => {
+    gapTop[r] = y;
+    y += r ? 52 + 24 * tracks[r] : tracks[0] ? 10 + 24 * tracks[0] : 0;
+    const across = Math.max(0, ...arrows.filter(k => k.t === 'h' && k.a.r === r).map(k => k.n));
+    const h = Math.max(54, across * 34 + 8, ...boxes.filter(b => b.r === r).map(b => b.need));
+    boxes.filter(b => b.r === r).forEach(b => { b.y = y; b.h = b.all ? Math.max(46, b.need) : h; });
+    tops[r] = y; y += boxes.some(b => b.r === r && b.all) ? Math.max(...boxes.filter(b => b.r === r).map(b => b.h)) : h;
+  });
+  gapTop[rows.length] = y;
+  const ty = (g, i) => gapTop[g] + (g ? 26 : 16) + 24 * i;
+
+  arrows.forEach(k => {
+    const { a, b } = k;
+    if (k.t === 'h') {
+      const right = a.x < b.x, yy = a.y + a.h * (k.i + 1) / (k.n + 1) + (k.n === 1 ? 6 : 8);
+      k.pts = [[right ? a.x + a.w : a.x, yy], [right ? b.x : b.x + b.w, yy]];
+    } else if (k.t === 'v') {
+      const m = a.all ? b : a, x = m.x + m.w / 2 + (k.i - (k.n - 1) / 2) * 44, up = a.r > b.r;
+      k.pts = [[x, up ? a.y : a.y + a.h], [x, up ? b.y + b.h : b.y]];
+    } else {
+      const ya = k.sa === 't' ? a.y : a.y + a.h, yb = k.sb === 't' ? b.y : b.y + b.h, p = [[k.xa, ya]];
+      if (k.ga === k.gb) { const t = ty(k.ga, k.ya); p.push([k.xa, t], [k.xb, t]); }
+      else {
+        if (!a.all) { const t = ty(k.ga, k.ya); p.push([k.xa, t], [k.gx, t]); }
+        if (!b.all) { const t = ty(k.gb, k.yb); p.push([k.gx, t], [k.xb, t]); }
+      }
+      p.push([k.xb, yb]);
+      k.pts = p.filter((q, i) => !i || Math.abs(q[0] - p[i - 1][0]) + Math.abs(q[1] - p[i - 1][1]) > 0.5);
+    }
+  });
+  soOwnLabels(arrows, boxes, new Set(figArr(spec.blankLinks).map(soKey)));
+  return {
+    own: true, title: figStr(spec.title) || 'Verfassungsschaubild', height: y,
+    organs: Object.fromEntries(boxes.map((b, i) => [i, [b.name, b.sub, b.icon, b.x, b.y, b.w, b.h]])),
+    links: arrows.map(k => [boxes.indexOf(k.a), boxes.indexOf(k.b), k.text, { pts: k.pts, lab: k.lab, num: k.num, two: k.two }])
+  };
+}
+
+/* Platz für jeden Pfeiltext suchen: frei von Kästen, anderen Texten und Linien */
+function soOwnLabels(arrows, boxes, blanks) {
+  const size = 11.5, lh = size * 1.15, hit = (p, q) => p[0] < q[2] && q[0] < p[2] && p[1] < q[3] && q[1] < p[3];
+  const segs = arrows.flatMap(k => k.pts.slice(1).map((q, i) => {
+    const p = k.pts[i];
+    return { k, p, q, box: [Math.min(p[0], q[0]) - 2, Math.min(p[1], q[1]) - 2, Math.max(p[0], q[0]) + 2, Math.max(p[1], q[1]) + 2], len: Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) };
+  }));
+  const solid = boxes.map(b => [b.x, b.y, b.x + b.w, b.y + b.h]), used = [];
+  const free = (r) => r[0] >= 0 && r[2] <= FIG_W && r[1] >= 0 && !solid.some(s => hit(r, s)) && !used.some(s => hit(r, s)) && !segs.some(s => hit(r, s.box));
+  let num = 0;
+  const order = [...arrows].sort((a, b) => 'hvg'.indexOf(a.t) - 'hvg'.indexOf(b.t));
+  order.forEach(k => {
+    if (!k.text) return;
+    const gap = blanks.has(soKey(k.text));
+    const mine = segs.filter(s => s.k === k).sort((a, b) => b.len - a.len);
+    for (const s of mine) for (const f of [0.5, 0.35, 0.65, 0.2, 0.8]) {
+      const x = s.p[0] + (s.q[0] - s.p[0]) * f, y = s.p[1] + (s.q[1] - s.p[1]) * f, flat = s.p[1] === s.q[1];
+      for (const side of flat ? [0] : [1, -1]) for (const max of flat ? [s.len - 8] : [120, 84, 62]) {
+        if (max < 40) continue;
+        const lines = figWrap(k.text, max, size);
+        const w = Math.max(gap ? Math.min(max, 80) : 0, ...lines.map(t => figTextWidth(t, size) * 1.04)), h = Math.max(gap ? 24 : 0, lines.length * lh + 2);
+        if (w > max + 2) continue;
+        const r = flat ? [x - w / 2, y - 5 - h, x + w / 2, y - 3] : side > 0 ? [x + 6, y - h / 2, x + 8 + w, y + h / 2] : [x - 8 - w, y - h / 2, x - 6, y + h / 2];
+        if (!free(r)) continue;
+        used.push(r);
+        k.lab = flat ? { x, y, w: max, anchor: 'middle', above: true } : { x: x + side * 7, y, w: max, anchor: side > 0 ? 'start' : 'end' };
+        return;
+      }
+    }
+    k.num = ++num;                                           // kein Platz: Nummer am Pfeil, Text in der Liste
+    const s = mine[0];
+    const f = [0.5, 0.35, 0.65, 0.2, 0.8].find(t => { const x = s.p[0] + (s.q[0] - s.p[0]) * t, y = s.p[1] + (s.q[1] - s.p[1]) * t, r = [x - 9, y - 9, x + 9, y + 9]; return !used.some(u => hit(r, u)) && !solid.some(u => hit(r, u)); }) || 0.5;
+    k.lab = { x: s.p[0] + (s.q[0] - s.p[0]) * f, y: s.p[1] + (s.q[1] - s.p[1]) * f };
+    used.push([k.lab.x - 9, k.lab.y - 9, k.lab.x + 9, k.lab.y + 9]);
+  });
+}
+
 function renderStateFigure(spec, ctx) {
   const svg = ctx.svg;
   const key = soTemplate(SO_STATES, SO_STATE_ALIASES, spec.template);
-  if (!key) throw new Error(`Unbekanntes Verfassungsschaubild „${figStr(spec.template)}“. Verfügbar: ${Object.keys(SO_STATES).join(', ')}`);
-  const T = SO_STATES[key];
+  if (!key && !figArr(spec.organs).length) throw new Error(`Unbekanntes Verfassungsschaubild „${figStr(spec.template)}“. Verfügbar: ${Object.keys(SO_STATES).join(', ')}, sonst eigene "organs" und "links"`);
   const warn = [];
+  const T = key ? SO_STATES[key] : soOwnState(spec, warn);
+  const plain = T.own ? (t) => t : soPlain;
   const wanted = (list) => new Set((Array.isArray(list) ? list : []).map(soKey).filter(Boolean));
   const blank = wanted(spec.blank), blankLinks = wanted(spec.blankLinks);
-  const names = new Set(Object.values(T.organs).map(o => soKey(o[0]))), texts = new Set(T.links.map(l => soKey(soPlain(l[2]))));
+  const names = new Set(Object.values(T.organs).map(o => soKey(o[0]))), texts = new Set(T.links.map(l => soKey(plain(l[2]))));
   blank.forEach(b => { if (!names.has(b)) warn.push(`Lücke „${b}“ ist kein Feld im Schaubild`); });
   blankLinks.forEach(b => { if (!texts.has(b)) warn.push(`Lücke „${b}“ ist kein Pfeiltext im Schaubild`); });
 
@@ -257,11 +469,14 @@ function renderStateFigure(spec, ctx) {
   Object.entries(T.organs).forEach(([k, [name, sub, icon, x, y, w, h]]) => { O[k] = { name, sub, icon, x, y, w, h }; });
 
   // Pfeile zuerst, Kästen darüber
+  const later = [];
   T.links.forEach(([from, to, text, o]) => {
     const a = O[from], b = O[to], lg = svgEl('g', { class: 'so-link' }, g);
-    const isBlank = blankLinks.has(soKey(soPlain(text)));
+    const isBlank = blankLinks.has(soKey(plain(text)));
     let pts, lab;
-    if (o.over !== undefined) {
+    if (o.pts) {
+      ({ pts, lab } = o);
+    } else if (o.over !== undefined) {
       const x1 = a.x + a.w / 2, x2 = b.x + b.w / 2, y = o.over;
       pts = [[x1, a.y], [x1, y], [x2, y], [x2, b.y]];
       lab = { x: (x1 + x2) / 2, y: y - 9, w: 260, anchor: 'middle' };
@@ -288,12 +503,14 @@ function renderStateFigure(spec, ctx) {
     const head = (p, q) => svgArrowHead(lg, p[0], p[1], Math.atan2(p[1] - q[1], p[0] - q[0]), 11, 'so-head');
     head(pts[pts.length - 1], pts[pts.length - 2]);
     if (o.two) head(pts[0], pts[1]);
+    if (!lab) return;
+    if (o.num) { later.push({ n: o.num, text, isBlank, x: lab.x, y: lab.y }); return; }
     const size = 11.5, lh = size * 1.15;
-    const lines = soWrap(text, lab.w, size);
+    const lines = T.own ? figWrap(text, lab.w, size) : soWrap(text, lab.w, size);
     const y0 = lab.above ? lab.y - 7 - (lines.length - 1) * lh : lab.y - (lines.length - 1) * lh / 2 + size * 0.35;
     if (lab.box) svgEl('rect', { x: lab.x - lab.w / 2, y: y0 - size, width: lab.w, height: lines.length * lh + 5, class: 'so-back' }, lg);
     if (isBlank) {
-      const w = Math.min(lab.w, 80), x = lab.anchor === 'middle' ? lab.x - w / 2 : lab.x, y = lab.above ? lab.y - 7 : lab.y + 6;
+      const w = Math.min(lab.w, 80), x = lab.anchor === 'middle' ? lab.x - w / 2 : lab.anchor === 'end' ? lab.x - w : lab.x, y = lab.above ? lab.y - 7 : lab.y + 6;
       svgEl('line', { x1: x, x2: x + w, y1: y, y2: y, class: 'fig-blank-line fig-stu' }, lg);
     }
     lines.forEach((line, i) => svgText(lg, lab.x, y0 + i * lh, line, { anchor: lab.anchor, size, cls: 'so-link-t' + (isBlank ? ' fig-sol-text fig-sol' : '') }));
@@ -325,13 +542,24 @@ function renderStateFigure(spec, ctx) {
     nl.forEach((l, i) => svgText(bg, tx, y + nh - nl.length * 15 + (isBlank ? 10 : 12) + i * 15, l, { anchor, size: nameSize, weight: 700, cls: isBlank ? 'fig-sol-text fig-sol' : undefined }));
     sl.forEach((l, i) => svgText(bg, tx, y + nh + 11.5 + i * 12.4, l, { anchor, size: subSize }));
   });
+  // Pfeiltexte ohne Platz: Nummer am Pfeil, Liste in zwei Spalten darunter
+  later.sort((a, b) => a.n - b.n).forEach((k, i) => {
+    svgEl('circle', { cx: k.x, cy: k.y, r: 9, class: 'so-num' }, g);
+    svgText(g, k.x, k.y + 4, String(k.n), { anchor: 'middle', size: 11, weight: 700 });
+    const x = (i % 2) * 350 + 4, y = H + 24 + Math.floor(i / 2) * 22;
+    svgText(g, x, y, k.n + ':', { size: 11.5, weight: 700 });
+    if (k.isBlank) svgEl('line', { x1: x + 20, x2: x + 200, y1: y + 2, y2: y + 2, class: 'fig-blank-line fig-stu' }, g);
+    svgText(g, x + 20, y, k.text, { size: 11.5, cls: k.isBlank ? 'fig-sol-text fig-sol' : undefined });
+  });
+  if (later.length) H += 14 + Math.ceil(later.length / 2) * 22;
   if (warn.length) svg.dataset.figProblem = warn.slice(0, 3).join(', ');
   return { height: top + H + 3 };
 }
 
 /* ---------- Gesellschaftspyramide ----------
    Lehnspyramide bewusst ohne Bauern: Sie gehören zur Grundherrschaft, nicht zum Lehnswesen (public-history-weekly.org 2-2014-23).
-   Ägypten: giza.fas.harvard.edu („Social Status“), planet-wissen.de; ob man von Sklaverei sprechen kann, ist umstritten, daher „Unfreie“. */
+   Ägypten: giza.fas.harvard.edu („Social Status“), planet-wissen.de; ob man von Sklaverei sprechen kann, ist umstritten, daher „Unfreie“.
+   Kasten: bpb.de (Kaste und Kastensystem in Indien); im Alltag zählen die vielen Jatis, die Varnas sind ein Idealbild. */
 
 const SO_SOCIETIES = {
   lehnswesen: {
@@ -350,9 +578,15 @@ const SO_SOCIETIES = {
     levels: [{ name: 'Pharao', people: ['pharaoh'], note: 'König, gilt als göttlich' }, { name: 'Wesir, hohe Beamte, Priester', people: ['vizier', 'egyptianpriest'], note: 'verwalten das Land und die Tempel' },
       { name: 'Schreiber', people: ['scribe'], note: 'halten Ernten, Abgaben und Gesetze fest' }, { name: 'Handwerker, Händler, Soldaten', people: ['craftsman', 'merchant', 'soldier'], note: 'arbeiten für Hof, Tempel und Markt' },
       { name: 'Bauern', people: ['farmer', 'farmerwoman'], note: 'die große Mehrheit; geben einen Teil der Ernte ab' }, { name: 'Unfreie und Kriegsgefangene', people: ['servant'], note: 'dienen Hof, Tempeln und Haushalten, haben nur wenige Rechte' }]
+  },
+  kasten: {
+    label: 'Kastensystem in Indien (Varnas)', title: 'Das Kastensystem in Indien: die vier Varnas', down: '', up: '',
+    levels: [{ name: 'Brahmanen', people: ['brahmin'], note: 'Priester' }, { name: 'Kshatriyas', people: ['indianwarrior'], note: 'Krieger' },
+      { name: 'Vaishyas', people: ['indianmerchant'], note: 'Händler' }, { name: 'Shudras', people: ['indianworker'], note: 'Bedienstete' },
+      { name: 'Dalits („Kastenlose“)', people: ['indianman', 'indianwoman'], note: 'stehen außerhalb der vier Varnas; Benachteiligung ist heute verboten' }]
   }
 };
-const SO_SOCIETY_ALIASES = { lehnspyramide: 'lehnswesen', lehen: 'lehnswesen', staende: 'staende1789', staendegesellschaft: 'staende1789', frankreich1789: 'staende1789', altesaegypten: 'aegypten', egypt: 'aegypten' };
+const SO_SOCIETY_ALIASES = { kastensystem: 'kasten', varna: 'kasten', varnas: 'kasten', indien: 'kasten', lehnspyramide: 'lehnswesen', lehen: 'lehnswesen', staende: 'staende1789', staendegesellschaft: 'staende1789', frankreich1789: 'staende1789', altesaegypten: 'aegypten', egypt: 'aegypten' };
 
 function renderSocietyFigure(spec, ctx) {
   const svg = ctx.svg;
@@ -569,8 +803,10 @@ function soPromptText() {
   const societies = Object.entries(SO_SOCIETIES).map(([k, T]) => `  "${k}" = ${T.label}: ${T.levels.map(l => `${l.name}${l.share ? ' ' + l.share : ''} (${l.note})`).join('; ')}.`).join('\n');
   const parliaments = Object.entries(SO_PARLIAMENTS).map(([k, T]) => `  "${k}": ${Object.entries(T.seats).map(([p, s]) => `${p} ${s}`).join(', ')}.`).join('\n');
   return `kind "state" (Verfassungsschaubild; fertige, geprüfte Vorlagen): {"template":"weimar","title":"optional","blank":["Reichstag"],"blankLinks":["wählen direkt"]}
-  Gibt es zum Thema eine Vorlage, nutze sie und NICHT "diagram". Du wählst nur Vorlage und Lücken: "blank" = Feldnamen, "blankLinks" = Pfeiltexte, jeweils wörtlich aus der Liste (Pfeiltexte leert die App überall, wo sie vorkommen). Höchstens etwa die Hälfte leeren. Aufgaben und Lösungen müssen zu diesem Inhalt passen:
+  Gibt es zum Thema eine Vorlage, nutze sie. Du wählst nur Vorlage und Lücken: "blank" = Feldnamen, "blankLinks" = Pfeiltexte, jeweils wörtlich aus der Liste (Pfeiltexte leert die App überall, wo sie vorkommen). Höchstens etwa die Hälfte leeren. Aufgaben und Lösungen müssen zu diesem Inhalt passen:
 ${states}
+  Nur wenn keine Vorlage passt (andere Staaten, Länder, Gemeinden, Parteien, Organisationen), baust du das Schaubild selbst, ohne "template" und NICHT als "diagram": {"title":"…","organs":[{"id":"p","name":"Parlament","note":"optional, höchstens 8 Wörter","icon":"parliament","row":2,"col":2}],"links":[{"from":"volk","to":"p","label":"wählen","both":false}],"blank":["Parlament"],"blankLinks":["wählen"]}
+  3–${SO_OWN_MAX.organs} Felder, höchstens ${SO_OWN_MAX.links} Pfeile, row 1 (oben) bis ${SO_OWN_MAX.rows}, col 1–3, je Platz ein Feld; Wahlberechtigte unten in eigener Reihe mit "col":"all". Was verbunden ist, liegt möglichst über- oder nebeneinander. label höchstens 4 Wörter. icon: ${Object.keys(SO_ICONS).join(', ')}, none. Nenne Zahlen, Amtszeiten und Rechte nur, wenn du sicher bist, und lass sonst die note weg.
 kind "society" (Gesellschaftspyramide mit gezeichneten Figuren): {"template":"staende1789","title":"optional","blank":["Erster Stand: Klerus","ca. 98 %"]}
   "blank" = Name, Anteil oder Zusatz wörtlich aus der Vorlage. Vorlagen:
 ${societies}
@@ -580,6 +816,12 @@ kind "parliament" (Sitzverteilung im Halbrund): {"template":"reichstag1930","coa
 ${parliaments}
   Erfundene Beispiele ohne "template": {"title":"…","parties":[{"name":"Partei A","seats":42}]} oder aus Stimmen {"parties":[{"name":"Partei A","votes":34500}],"totalSeats":100,"threshold":5}; die Sitze rechnet dann die App (Sainte-Laguë; kleine Parteien als „Sonstige“ mitzählen, sie bekommen keine Sitze), caption "fiktive Beispieldaten".
   "majority":true fragt nach der nötigen Mehrheit, "coalitions" (höchstens 4) nach Bündnissen: Die App druckt dazu Lücken und rechnet die Lösung selbst. Parteien von links nach rechts ordnen.`;
+}
+
+/* Hat die KI den Inhalt selbst gebaut, statt eine geprüfte Vorlage zu nehmen? */
+function figIsOwnContent(fig) {
+  const lib = { state: [SO_STATES, SO_STATE_ALIASES], society: [SO_SOCIETIES, SO_SOCIETY_ALIASES], parliament: [SO_PARLIAMENTS, SO_PARLIAMENT_ALIASES] }[fig.kind];
+  return fig.kind === 'diagram' || (!!lib && !soTemplate(lib[0], lib[1], fig.spec && fig.spec.template));
 }
 
 /* Bearbeiten-Dialog: Vorlagen zum Auswählen statt Eintippen; null = keine Vorlage aus dieser Datei */

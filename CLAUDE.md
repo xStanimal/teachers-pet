@@ -444,8 +444,12 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 
 ## Schaubilder Geschichte/Politik (figures-society.js)
 
-- Inhalte sind geprüfte Vorlagen im Code, die KI nennt nur `template` und die Lücken (`blank`, `blankLinks`, wörtlich): `SO_STATES` (Organe mit Lage + Pfeile),
+- Inhalte sind möglichst geprüfte Vorlagen im Code, die KI nennt dann nur `template` und die Lücken (`blank`, `blankLinks`, wörtlich): `SO_STATES` (Organe mit Lage + Pfeile),
   `SO_SOCIETIES`, `SO_PARLIAMENTS` (echte Sitzzahlen, Quellen im Kommentar). Neue Vorlage = Eintrag dort, der Prompt liest die Listen selbst. Fakten vorher nachschlagen.
+- Ohne passende Vorlage baut die KI ein Verfassungsschaubild selbst (`organs` mit `row`/`col`, `links`): `soOwnState` rechnet Größen und Wege der Pfeile
+  (nie durch Kästen), `soOwnLabels` sucht Platz für die Pfeiltexte, sonst Nummer am Pfeil + Liste darunter.
+- Hinweis „Inhalt von der KI, bitte prüfen“ (nicht im Druck): `normalizeAiFigure` setzt `ai: true`, `figIsOwnContent` = `diagram` oder state/society/parliament ohne
+  Vorlage; „✓ Geprüft“ setzt `checked` an den Grafikdaten.
 - Zeitabhängig und bei Änderungen nachzutragen: neue Bundestagswahl, Abgeordnetenzahlen (EU-Parlament, Bundestag), Zahl der EU-Staaten.
 - Sitzverteilung: Mehrheit, Bündnisse und Sitze aus Stimmen (Sainte-Laguë, `soSeatsFromVotes`) rechnet die App, die Ergebnisse stehen nur im Lösungsblatt.
 - Eigene Schichten (`levels`) und erfundene Parteien sind erlaubt, Figuren kommen aus `SO_PEOPLE`. Vergleiche über `soKey` (mit Ziffern), nicht `saKey`.
