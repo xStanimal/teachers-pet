@@ -258,3 +258,46 @@ drop policy if exists "Eigene Bilder" on public.tp_pictures;
 create policy "Eigene Bilder" on public.tp_pictures for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 revoke all on public.tp_pictures from anon;
 grant select, insert, update, delete on public.tp_pictures to authenticated;
+
+-- „Problem melden“ (feedback.js): Meldungen der Lehrkräfte an Stan. Bewusst lesbar (nicht verschlüsselt), die Lehrkraft sieht vor dem
+-- Senden genau, was mitgeht. Schreiben geht nur über tp_send_report, lesen nur im Dashboard. Konto gelöscht = Meldungen gelöscht.
+create table if not exists public.tp_reports (
+  id bigserial primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  kind text not null check (kind in ('bug', 'material', 'idea')),
+  message text not null check (length(message) between 1 and 4000),
+  info jsonb not null default '{}'::jsonb check (octet_length(info::text) <= 8000),
+  material text check (length(material) <= 12000),
+  status text not null default 'neu' check (status in ('neu', 'in Arbeit', 'erledigt')),
+  note text,                      -- Stans Notiz
+  created_at timestamptz not null default now()
+);
+create index if not exists tp_reports_user_time on public.tp_reports (user_id, created_at);
+alter table public.tp_reports enable row level security;   -- keine Policy: über die App kann niemand lesen oder ändern
+revoke all on public.tp_reports from anon, authenticated;
+revoke all on sequence public.tp_reports_id_seq from anon, authenticated;
+
+create or replace function public.tp_send_report(p_kind text, p_text text, p_info jsonb default '{}'::jsonb, p_material text default null)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'Nicht angemeldet'; end if;
+  -- nacheinander je Konto, sonst umgehen gleichzeitige Aufrufe das Tageslimit
+  perform pg_advisory_xact_lock(hashtextextended('tp_send_report' || auth.uid()::text, 0));
+  if (select count(*) from public.tp_reports where user_id = auth.uid() and created_at > now() - interval '1 day') >= 30 then
+    raise exception 'Zu viele Meldungen an einem Tag';
+  end if;
+  insert into public.tp_reports (user_id, kind, message, info, material)
+  values (auth.uid(), p_kind, trim(p_text), coalesce(p_info, '{}'::jsonb), nullif(p_material, ''));
+end $$;
+revoke all on function public.tp_send_report(text, text, jsonb, text) from public, anon;
+grant execute on function public.tp_send_report(text, text, jsonb, text) to authenticated;
+
+-- Übersicht für Stan: select * from tp_reports_overview; erledigt: update tp_reports set status = 'erledigt' where id = 1;
+drop view if exists public.tp_reports_overview;
+create view public.tp_reports_overview with (security_invoker = true) as
+select r.id, r.created_at at time zone 'Europe/Berlin' as zeit, r.status, r.kind, a.email, a.plan, r.message, r.info, r.material,
+       (select string_agg(distinct u.model, ', ') from public.tp_ai_usage u where u.user_id = r.user_id and u.job = r.info ->> 'Auftrag') as ki_modell,
+       r.note
+from public.tp_reports r left join public.tp_accounts a on a.user_id = r.user_id
+order by r.created_at desc;
+revoke all on public.tp_reports_overview from anon, authenticated;
