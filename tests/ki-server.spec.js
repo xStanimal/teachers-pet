@@ -147,9 +147,12 @@ test('Anbieter Anthropic direkt umschaltbar, Fallback nur dort', () => {
   expect(cleanBody(AUFTRAG.body, mantle.model, mantle.provider)).toMatchObject({ model: 'anthropic.claude-sonnet-5', stream: true });
 });
 
-test('bedrock-runtime: Sonnet 4.6 denkt adaptiv, Ereignisstrom wird zu SSE, Fehler im Strom kommen an', async () => {
+test('bedrock-runtime: Sonnet 4.6 denkt mit Richtwert, Ereignisstrom wird zu SSE, Fehler im Strom kommen an', async () => {
   const b = cleanBody({ ...AUFTRAG.body, output_config: { effort: 'max' } }, 'eu.anthropic.claude-sonnet-4-6', 'bedrock');
-  expect(b.thinking).toEqual({ type: 'adaptive' });
+  expect(b.thinking).toEqual({ type: 'enabled', budget_tokens: 16000 });   // höchstens die Hälfte der Antwortlänge (32000)
+  const mid = cleanBody({ ...AUFTRAG.body, max_tokens: 64000, output_config: { effort: 'medium' } }, 'eu.anthropic.claude-sonnet-4-6', 'bedrock');
+  expect(mid.max_tokens - mid.thinking.budget_tokens).toBe(22000);        // Platz für das Blatt selbst
+  expect(cleanBody(AUFTRAG.body, 'eu.anthropic.claude-sonnet-4-7', 'bedrock').thinking).toEqual({ type: 'adaptive' });
   expect(b.output_config.effort).toBe('high');
   const w = fakeWorld({ quota: BETA_HAIKU, upstream: () => new Response(Buffer.concat([eventStream(OK_EVENTS.slice(0, 3)), exceptionMessage('throttlingException', 'Too many requests')]), { status: 200 }) });
   try {
@@ -180,7 +183,7 @@ test('Anspruchsvoller Auftrag läuft über Sonnet, zählt im Sonnet-Kontingent',
     expect(resp.headers.get('x-tp-limit')).toBe('5');
     await resp.text();
     expect(w.upstreamCalls[0].url).toContain('/model/eu.anthropic.claude-sonnet-4-6/');
-    expect(w.upstreamCalls[0].body.thinking).toEqual({ type: 'adaptive' });
+    expect(w.upstreamCalls[0].body.thinking.type).toBe('enabled');
     expect(w.usage[0]).toMatchObject({ tier: 'sonnet', status: 'ok' });
   } finally { w.restore(); }
 });

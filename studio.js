@@ -235,7 +235,7 @@ function crUpdateMoreSummary() {
   el.textContent = `· ${dur ? dur + ' Min.' : planMin ? planMin + ' Min. laut Stundenplan' : 'Dauer automatisch'}${thName && !th.disabled ? ' · Denktiefe ' + thName.toLowerCase() : ''} · ${n} ${n === 1 ? 'Stunde' : 'Stunden'} im Gedächtnis`;
 }
 document.addEventListener('change', (e) => { if (e.target && e.target.closest && e.target.closest('#crMore')) crUpdateMoreSummary(); });
-document.addEventListener('input', (e) => { if (e.target && e.target.id === 'aiDurationInput') crUpdateMoreSummary(); });
+document.addEventListener('input', (e) => { if (e.target && e.target.id === 'aiDurationInput') { crUpdateMoreSummary(); tpRenderCreateModel(); } });
 
 /* drafts.js ruft das am Anfang jedes KI-Auftrags (und beim Öffnen gespeicherten Materials) */
 function edOnNewSession(opts = {}) {
