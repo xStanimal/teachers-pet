@@ -392,6 +392,9 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - Schlüssel (`apiKey`, `anthropicKey`) nur lokal in `localStorage` (`AI_CONFIG_KEY`), nie in den Cloud-Sync.
 - Denktiefe pro Auftrag im Assistenten; Hinweis „hoch empfohlen“ über `aiHighThinkingReasons`
   (`AI_HIGH_THINKING_TYPES`, `AI_HIGH_THINKING_SUBJECTS`).
+- Mindestprüfung (ai.js): Arbeitsblatt, Kurztest und Klassenarbeit laufen über `aiGenerateChecked(opts, goal)`. `aiThinProblem` = zu dünn (keine Aufgaben,
+  Test ohne Punkte, unter der Hälfte von Zeit bzw. Mindestpunkten, Arbeitsblatt ab 20 Minuten mit nur einer Aufgabe außer Schreibaufgabe) → genau ein zweiter
+  Versuch mit derselben Auftrags-ID (zählt im Kontingent nicht doppelt); sonst bleibt das bessere Ergebnis mit Hinweis `thinNote`.
 - Arbeitsblätter kommen als JSON (`AI_WORKSHEET_SCHEMA`); KI-HTML immer via `sanitizeAiHtml`.
 
 ## Grafiken (figures.js)

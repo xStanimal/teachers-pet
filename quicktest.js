@@ -636,11 +636,14 @@ async function runQuickTestGeneration() {
 
   const { systemInstruction, contextText, course } = buildAiPromptPayload({ type: mode });
   try {
-    const { text, usedFallback } = await aiGenerate({
+    const profile = qtTestProfile(course);
+    const goal = mode === EX_TYPE
+      ? { kind: 'exam', minutes: getAiDurationMinutes() || examDefaultMinutes() }
+      : { kind: 'test', minutes: profile.minutes, pointsMin: profile.klausur ? profile.pointsMin : 0 };
+    const { parsed, usedFallback, thinNote } = await aiGenerateChecked({
       cfg: aiCfg, model, system: systemInstruction, userText: contextText, schema: qtSchema(mode),
       effort, timeoutMs: aiTimeoutMs(model, 'sheet'), onStatus: setStatus, onProgress: setStatus
-    });
-    const parsed = parseAiJson(text);
+    }, goal);
     await ensureFigureAssets((parsed.blocks || []).map(b => b && b.figure && b.figure.kind));
     const { totalPoints, totalMinutes } = renderGeneratedSheetInEditor(parsed, course, mode);
     const repair = await repairProblemFigures(aiCfg, model, effort, systemInstruction, setStatus);
@@ -654,7 +657,7 @@ async function runQuickTestGeneration() {
       : '. Mit „👥 + Gruppe B“ entsteht eine Parallelversion, die Lösungen mit Notenschlüssel siehst du über „👁️ Lösungen“.';
     info += createSupportVersions({ auto: true }).note;
     const repairNote = repair.tried ? ` Grafiken nachgebessert: ${repair.fixed} von ${repair.tried}.` : '';
-    setStatus(aiFallbackNote(usedFallback) + info + raisedNote + repairNote + (parsed.notes ? ` Hinweis der KI: ${parsed.notes}` : ''));
+    setStatus(thinNote + aiFallbackNote(usedFallback) + info + raisedNote + repairNote + (parsed.notes ? ` Hinweis der KI: ${parsed.notes}` : ''));
   } catch (err) {
     setStatus('❌ Fehler: ' + aiErrorText(err));
     draftAiFinished(false);   // drafts.js
