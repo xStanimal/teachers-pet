@@ -450,7 +450,8 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   (nie durch Kästen), `soOwnLabels` sucht Platz für die Pfeiltexte, sonst Nummer am Pfeil + Liste darunter.
 - Hinweis „Inhalt von der KI, bitte prüfen“ (nicht im Druck): `normalizeAiFigure` setzt `ai: true`, `figIsOwnContent` = `diagram` oder state/society/parliament ohne
   Vorlage; „✓ Geprüft“ setzt `checked` an den Grafikdaten.
-- `words: true` druckt unter state/society die Wortliste (`soWordList`, genau die geleerten Begriffe); die KI darf keine eigene in die Aufgabe schreiben. Leere Lücken in
+- `words: true` druckt unter state/society die Wortliste (`soWordList`, genau die geleerten Begriffe); die KI darf keine eigene in die Aufgabe schreiben,
+  sonst entfernt `soTidyTask` sie. Leere Lücken in
   `diagram` (blank ohne label) melden `figProblem` und gehen damit in die einmalige Nachbesserung.
 - Zeitabhängig und bei Änderungen nachzutragen: neue Bundestagswahl, Abgeordnetenzahlen (EU-Parlament, Bundestag), Zahl der EU-Staaten.
 - Sitzverteilung: Mehrheit, Bündnisse und Sitze aus Stimmen (Sainte-Laguë, `soSeatsFromVotes`) rechnet die App, die Ergebnisse stehen nur im Lösungsblatt.

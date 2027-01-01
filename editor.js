@@ -103,9 +103,10 @@ function renderGeneratedSheetInEditor(parsed, course, presetType) {
     const lines = AI_LINE_TYPES.includes(type)
       ? Math.min(Math.max(parseInt(b.lines, 10) || 0, 0), 14)
       : 0;
+    const figure = normalizeAiFigure(b.figure) || brokenAiFigure(b.figure);
     addWorksheetBlock(
       b.label || 'Aufgabe',
-      underscoresToBlanks(sanitizeAiHtml(b.html)) || '<p>Aufgabentext...</p>',
+      underscoresToBlanks(soTidyTask(sanitizeAiHtml(b.html), figure)) || '<p>Aufgabentext...</p>',
       lines,
       sanitizeAiHtml(b.solutionHtml),
       {
@@ -113,7 +114,7 @@ function renderGeneratedSheetInEditor(parsed, course, presetType) {
         level: type === 'info' || isTest ? 0 : Math.min(Math.max(parseInt(b.level, 10) || 0, 0), 3),
         tip: typeof b.tip === 'string' && !isTest ? b.tip.trim().slice(0, 240) : '',
         checkExample: !isTest,
-        figure: normalizeAiFigure(b.figure) || brokenAiFigure(b.figure)
+        figure
       }
     );
   });

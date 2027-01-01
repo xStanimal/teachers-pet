@@ -825,7 +825,7 @@ function soPromptText() {
 ${states}
   Nur wenn keine Vorlage passt (andere Staaten, Länder, Gemeinden, Parteien, Organisationen), baust du das Schaubild selbst, ohne "template" und NICHT als "diagram": {"title":"…","organs":[{"id":"p","name":"Parlament","note":"optional, höchstens 8 Wörter","icon":"parliament","row":2,"col":2}],"links":[{"from":"volk","to":"p","label":"wählen","both":false}],"blank":["Parlament"],"blankLinks":["wählen"],"words":true}
   3–${SO_OWN_MAX.organs} Felder, höchstens ${SO_OWN_MAX.links} Pfeile, row 1 (oben) bis ${SO_OWN_MAX.rows}, col 1–3, je Platz ein Feld; Wahlberechtigte unten in eigener Reihe mit "col":"all". Was verbunden ist, liegt möglichst über- oder nebeneinander. label höchstens 4 Wörter. icon: ${Object.keys(SO_ICONS).join(', ')}, none. Nenne Zahlen, Amtszeiten und Rechte nur, wenn du sicher bist, und lass sonst die note weg.
-  Für "state" und "society" gilt: "words":true druckt unter das Schaubild eine Wortliste mit genau den fehlenden Begriffen. Schreib deshalb selbst nie eine Wortliste in die Aufgabe, sonst passt sie nicht zu den Lücken. Auf anspruchsvollem Niveau "words":false.
+  Für "state" und "society" gilt: "words":true druckt unter das Schaubild eine Wortliste mit genau den fehlenden Begriffen. Schreib deshalb selbst nie eine Wortliste in die Aufgabe, sonst passt sie nicht zu den Lücken. Auch im selbst gebauten Schaubild höchstens die Hälfte der Felder leeren. Ein Schaubild mit Lücken steht direkt in der Aufgabe, die das Ergänzen verlangt (nie im Info-Kasten davor). Diese Aufgabe hat type "sonstige" (nicht "zuordnung") und fragt nur nach dem Ergänzen; ihr solutionHtml bleibt leer, weil die App die Lücken im Schaubild selbst löst. Fragen zum Schaubild kommen in die nächste Aufgabe. Nenne in caption und Aufgabe keine Farben. Auf anspruchsvollem Niveau "words":false.
 kind "society" (Gesellschaftspyramide mit gezeichneten Figuren): {"template":"staende1789","title":"optional","blank":["Erster Stand: Klerus","ca. 98 %"]}
   "blank" = Name, Anteil oder Zusatz wörtlich aus der Vorlage. Vorlagen:
 ${societies}
@@ -835,6 +835,27 @@ kind "parliament" (Sitzverteilung im Halbrund): {"template":"reichstag1930","coa
 ${parliaments}
   Erfundene Beispiele ohne "template": {"title":"…","parties":[{"name":"Partei A","seats":42}]} oder aus Stimmen {"parties":[{"name":"Partei A","votes":34500}],"totalSeats":100,"threshold":5}; die Sitze rechnet dann die App (Sainte-Laguë; kleine Parteien als „Sonstige“ mitzählen, sie bekommen keine Sitze), caption "fiktive Beispieldaten".
   "majority":true fragt nach der nötigen Mehrheit, "coalitions" (höchstens 4) nach Bündnissen: Die App druckt dazu Lücken und rechnet die Lösung selbst. Parteien von links nach rechts ordnen.`;
+}
+
+/* Schreibt die KI trotzdem eine eigene Wortliste in die Aufgabe, fällt sie weg und die App druckt die passende (ändert fig.spec) */
+function soTidyTask(html, fig) {
+  if (!fig || !['state', 'society'].includes(fig.kind) || ![...figArr(fig.spec.blank), ...figArr(fig.spec.blankLinks)].length) return html;
+  const box = document.createElement('template');
+  box.innerHTML = html;
+  const isList = (el) => !!el && (/^(UL|OL)$/.test(el.tagName) || (el.textContent.match(/[,;•·|]/g) || []).length >= 2);
+  let found = false;
+  [...box.content.children].forEach(el => {
+    const m = el.parentNode && el.textContent.trim().match(/^(?:(?:folgende|fehlende|diese) )?(?:begriffe|wörter|wortliste|wortspeicher|wortkasten)[^:.]{0,30}:\s*([\s\S]*)$/i);
+    if (!m) return;
+    const next = el.nextElementSibling;
+    if (m[1] ? !isList(el) : !isList(next)) return;
+    if (!m[1]) next.remove();
+    el.remove();
+    found = true;
+  });
+  if (!found) return html;
+  fig.spec.words = true;
+  return box.innerHTML;
 }
 
 /* Hat die KI den Inhalt selbst gebaut, statt eine geprüfte Vorlage zu nehmen? */
