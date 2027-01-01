@@ -110,9 +110,12 @@ function renderMapFigure(spec, ctx) {
   const legendH = legendRows ? legendRows * 20 + 8 : 0;
 
   const maxH = Math.max(120, ctx.maxHeightUnits - top - legendH - 8);
-  const s = Math.min(FIG_W / (xMax - xMin), maxH / (yMax - yMin));
+  // Gradnetz: Platz für die Gradzahlen links und unten freihalten
+  const gridOn = !!spec.grid;
+  const gridL = gridOn ? 38 : 0, gridB = gridOn ? 17 : 0;
+  const s = Math.min((FIG_W - gridL) / (xMax - xMin), (maxH - gridB) / (yMax - yMin));
   const mapW = s * (xMax - xMin), mapH = s * (yMax - yMin);
-  const ox = (FIG_W - mapW) / 2;
+  const ox = gridL + (FIG_W - gridL - mapW) / 2;
   const P = (lon, lat) => [(lon * kx - xMin) * s, (yMax - projY(lat)) * s];
   const inView = (lon, lat) => lon >= bbox[0] && lon <= bbox[2] && lat >= bbox[1] && lat <= bbox[3];
 
@@ -171,6 +174,32 @@ function renderMapFigure(spec, ctx) {
       });
       if (best && spec.riverNames !== false && riverSel) riverLabels.push({ name: rv.n, pt: best[Math.floor(best.length / 2)] });
     });
+  }
+
+  // Gradnetz über Land und Wasser: Breitenkreise und Längenkreise mit Gradzahlen am Rand
+  if (gridOn) {
+    const span = Math.max(bbox[2] - bbox[0], bbox[3] - bbox[1]);
+    const wish = figToNumber(spec.grid);
+    const step = typeof spec.grid !== 'boolean' && wish > 0 && span / wish <= 40 ? wish
+      : ([1, 2, 5, 10, 15, 20, 30].find(st => span / st <= 12) || 30);
+    const deg = (v, pos, neg) => Math.abs(v) < 1e-9 ? '0°' : `${figNum(Math.abs(v), figStepDecimals(step))}° ${v > 0 ? pos : neg}`;
+    const line = (a, b, main) => svgEl('line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], class: 'fig-map-grid' + (main ? ' fig-map-grid-main' : '') }, frame);
+    let lastY = Infinity, lastX = -Infinity;
+    for (let i = Math.ceil(bbox[1] / step - 1e-9); i * step <= bbox[3] + 1e-9; i++) {
+      const lat = i * step, y = P(bbox[0], lat)[1];
+      line([0, y], [mapW, y], i === 0);
+      if (lastY - y < 12) continue;
+      svgText(svg, ox - 4, top + y + 3.5, deg(lat, 'N', 'S'), { anchor: 'end', size: 10 });
+      lastY = y;
+    }
+    for (let i = Math.ceil(bbox[0] / step - 1e-9); i * step <= bbox[2] + 1e-9; i++) {
+      const lon = i * step, x = P(lon, bbox[1])[0];
+      line([x, 0], [x, mapH], i === 0);
+      const w = figTextWidth(deg(lon, 'O', 'W'), 10);
+      if (x - w / 2 < lastX + 4 || ox + x + w / 2 > FIG_W) continue;
+      svgText(svg, ox + x, top + mapH + 13, deg(lon, 'O', 'W'), { anchor: 'middle', size: 10 });
+      lastX = x + w / 2;
+    }
   }
 
   // Schwerpunkt der größten Fläche eines Gebiets (in Kartenkoordinaten)
@@ -287,6 +316,11 @@ function renderMapFigure(spec, ctx) {
       .sort((a, b) => b.c.area - a.c.area)
       .forEach(({ f, c }) => addCentered(f.n, c.x + ox, c.y + top, { size: c.area > minArea * 6 ? 11 : 9.5 }));
   }
+  if (gridOn && spec.gridNames) {
+    const blank = !!spec.gridNamesBlank;
+    if (inView(bbox[0], 0)) addCentered('Äquator', ox + 50, top + P(0, 0)[1] - (blank ? 16 : 9), { size: 11, weight: 700, force: true, blank });
+    if (inView(0, bbox[1])) addCentered('Nullmeridian', ox + P(0, 0)[0], top + mapH - (blank ? 20 : 14), { size: 11, weight: 700, force: true, blank });
+  }
   riverLabels.forEach(rl => {
     const [x, y] = P(rl.pt[0], rl.pt[1]);
     addCentered(rl.name, x + ox + 4, y + top - 8, { size: 10, force: false });
@@ -306,7 +340,7 @@ function renderMapFigure(spec, ctx) {
     svgText(svg, sx + len + 5, sy + 3, `${figNum(nice, 0)} km`, { size: 10 });
     svgText(svg, sx, sy - 6, '0', { size: 9 });
   }
-  let ly = top + mapH + 10;
+  let ly = top + mapH + gridB + 10;
   const legend = [...legendItems.map(h => ({ cls: `fig-map-h${h.group}`, label: h.label, route: false })),
     ...routeLegend.map((r, i) => ({ cls: `fig-r${Math.max(1, Math.min(5, Math.round(figToNumber(r.group, routes.indexOf(r) + 1))))}`, label: figStr(r.legend), route: true }))];
   legend.forEach((item, i) => {
@@ -316,7 +350,7 @@ function renderMapFigure(spec, ctx) {
     else svgEl('rect', { x, y, width: 22, height: 14, class: `fig-map-land ${item.cls}` }, svg);
     svgText(svg, x + 28, y + 11, item.label, { size: 11.5, maxWidth: mapW / 2 - 40 });
   });
-  return { height: top + mapH + legendH + 4 };
+  return { height: top + mapH + gridB + legendH + 4 };
 }
 
 /* ---------- Molekül- und Strukturformeln (SmilesDrawer, lokal eingebunden) ---------- */
@@ -916,7 +950,8 @@ Object.assign(FIGURE_KINDS, {
   freesketch: { label: 'KI-Skizze', render: renderFreeSketchFigure }
 });
 
-FIGURE_PROMPT_PARTS.push(`kind "map" (Karte; Erdkunde, Geschichte, Politik): {"region":"world"|"europe"|"central-europe"|"germany"|"mediterranean"|"africa"|"asia"|"middle-east"|"north-america"|"south-america"|"oceania","bbox":[lonMin,latMin,lonMax,latMax] optional statt region,"title":"optional","highlight":[{"ids":["DE","FR"] (ISO-Ländercodes oder deutsche Namen; Bundesländer als "DE-BY" oder "Bayern"),"label":"Legendentext","group":1-5,"names":true|false,"mark":"optional Nummer, z. B. 1","blank":false}],"places":[{"name":"Berlin","lat":52.52,"lon":13.40,"type":"capital"|"city"|"point"|"battle"|"mountain","mark":"optional Nummer statt Name","blank":false}],"routes":[{"points":[{"lat":…,"lon":…},…],"label":"…","legend":"Legendentext","group":1-5,"dashed":false,"solution":false}],"rivers":true oder ["Rhein","Elbe"],"countryNames":false,"scale":true}
+FIGURE_PROMPT_PARTS.push(`kind "map" (Karte; Erdkunde, Geschichte, Politik): {"region":"world"|"europe"|"central-europe"|"germany"|"mediterranean"|"africa"|"asia"|"middle-east"|"north-america"|"south-america"|"oceania","bbox":[lonMin,latMin,lonMax,latMax] optional statt region,"title":"optional","highlight":[{"ids":["DE","FR"] (ISO-Ländercodes oder deutsche Namen; Bundesländer als "DE-BY" oder "Bayern"),"label":"Legendentext","group":1-5,"names":true|false,"mark":"optional Nummer, z. B. 1","blank":false}],"places":[{"name":"Berlin","lat":52.52,"lon":13.40,"type":"capital"|"city"|"point"|"battle"|"mountain","mark":"optional Nummer statt Name","blank":false}],"routes":[{"points":[{"lat":…,"lon":…},…],"label":"…","legend":"Legendentext","group":1-5,"dashed":false,"solution":false}],"rivers":true oder ["Rhein","Elbe"],"countryNames":false,"scale":true,"grid":false|true|Gradabstand als Zahl,"gridNames":false,"gridNamesBlank":false}
+  "grid" zeichnet das Gradnetz (Breiten- und Längenkreise mit Gradzahlen am Kartenrand) auf jede Karte. Pflicht bei allen Aufgaben zu Gradnetz, Koordinaten, Längen- und Breitengraden; nimm dafür nie "coordinates". Lass "countryNames" dabei weg, gib gefragte Orte als "places" mit "mark" an (Nummern genau wie in der Aufgabe) und wähle Abstände, die sich gut ablesen lassen (Welt 30 oder 15, Europa 10 oder 5). "gridNames" beschriftet Äquator und Nullmeridian, mit "gridNamesBlank":true als Lücke.
   Grenzen sind heutige Grenzen. Für historische Themen: heutige Gebiete markieren und mit Orten/Routen/Beschriftungen arbeiten; erwähne das in caption, wenn es für das Verständnis wichtig ist. Für „Benenne die markierten Länder/Orte" nutze "mark" (Nummern) und schreibe die Lösung in solutionHtml.
 kind "molecule" (Chemie: Struktur-/Skelettformeln, auch als Reaktionsgleichung): {"style":"full"|"skeletal","items":[{"smiles":"CCO","label":"Ethanol","formula":"C₂H₅OH","blank":false},{"operator":"+"},{"smiles":"O=O","label":"Sauerstoff"},{"operator":"→"},…]}
   style "full" = Valenzstrichformel mit allen Atomen; dann Wasserstoff explizit im SMILES angeben, z. B. "[H]C([H])([H])O[H]" für Methanol. Freie Elektronenpaare werden nicht gezeichnet.

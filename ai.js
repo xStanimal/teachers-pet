@@ -362,7 +362,7 @@ function buildAiPromptPayload(opts = {}) {
   if (isMat) return { systemInstruction: materialSystemInstruction(type), contextText: contextText + materialContextLines(type), course, type, reflections };
   // Kurztest (quicktest.js): Prüfungsstil, bestätigte Inhalte aus dem Buchseiten-Foto
   if (type === EX_TYPE) return { systemInstruction: examSystemInstruction(course), contextText: contextText + examContextLines(course), course, type, reflections };
-  if (isQuickTestType(type)) return { systemInstruction: quickTestSystemInstruction(), contextText: contextText + quickTestContextLines(), course, type, reflections };
+  if (isQuickTestType(type)) return { systemInstruction: quickTestSystemInstruction(course), contextText: contextText + quickTestContextLines(course), course, type, reflections };
 
   const systemInstruction = `Du bist ein erfahrener Fachdidaktiker und Schulbuchautor für deutsche Schulen (Schwerpunkt Sekundarstufe I). Du erstellst sofort einsetzbare, fachlich korrekte und altersgerechte Unterrichtsmaterialien.
 

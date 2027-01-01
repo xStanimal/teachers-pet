@@ -415,6 +415,11 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   setzt die `--ws-*`-Variablen inline am `#printArea` (hellere Töne per `wsMixColor`). Modus `subject` | `petrol` | `bw`
   (`WS_COLOR_MODE_KEY`, lokal gemerkt, Standard Fachfarbe); `.ws-color` am `#printArea` = farbig.
 - Formeln nur über `compileMathExpr` (eigener Parser, kein eval).
+- Karte mit Gradnetz: `grid: true|Gradabstand` (Gradzahlen am Rand, Äquator/Nullmeridian fett), `gridNames`, `gridNamesBlank`. Geografische
+  Koordinaten laut Prompt immer über `map`, nie über `coordinates`.
+- Schaubild passt immer auf die Breite: `diagramLeftRight` (Spalten nach Inhalt, sonst Schlangenlinie, dann kleinere Schrift), zu breite Ebenen bei
+  `top-down` versetzt in mehreren Reihen (`via` = Knickpunkt der Pfeile). Pfeilbeschriftung ohne freien Platz wird Nummer am Pfeil + Liste darunter.
+- CSS: Regeln `.ws-color … .fig-sN` füllen; Linien (`.fig-plot`, `.fig-line`) brauchen ihr `fill: none` deshalb auch im Farbblock.
 
 ## Druck: Arbeitsblätter auf A4
 
@@ -460,6 +465,8 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - Buchseiten-Foto: bis 4 Bilder (`qtPhotos`, nur im Speicher, nie gespeichert), `aiGenerate({ images })` liest sie mit
   `QT_SOURCE_SCHEMA` aus. Die Lehrkraft prüft die Kontrollliste (`qtList`: Paare Vokabel/Begriff + Regeln/Merksätze/Formeln),
   nur angehakte Einträge gehen als „BESTÄTIGTE INHALTE“ in den Prompt. Liste wird an der Stunde gespeichert (`lesson.testLists`).
+- Umfang über `qtTestProfile(course)`/`qtScopeRules`: Oberstufe (`erDefaults().upper`) über `QT_UPPER_SHORT_MAX` (20) Minuten wie eine kleine Klausur
+  (Material, offene Aufgaben, AFB 30/40/30, Punkte nach Zeit), sonst kurz und schnell korrigierbar.
 - Formeln oder Format „Rechnen“ → Denktiefe automatisch mindestens hoch (`qtNeedsHighThinking`).
 - Kopf: zweite Zeile `.ws-test-meta` (Thema, Zeit, Gruppe). Punkte je Aufgabe als Kästchen, Summe über `recalcWorksheetPoints`.
 - Notenschlüssel `.ws-gradekey` (nur Lösungsblatt), Schema in `data-scheme`/`data-custom`, Grenzen in Prozent (`QT_SCHEMES`,

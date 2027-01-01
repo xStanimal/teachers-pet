@@ -93,7 +93,7 @@ function svgText(parent, x, y, text, opts = {}) {
 function svgLabel(parent, x, y, text, opts = {}) {
   if (!opts.blank) return svgText(parent, x, y, text, opts);
   const size = opts.size || FIG_FONT;
-  const w = Math.max(70, Math.min(opts.maxWidth || 160, figTextWidth(text, size) + 16));
+  const w = Math.max(opts.minWidth || 70, Math.min(opts.maxWidth || 160, figTextWidth(text, size) + 16));
   const lines = opts.maxWidth ? figWrap(text, opts.maxWidth, size) : [String(text)];
   const h = lines.length * size * 1.2;
   let top = y - size;
@@ -672,7 +672,7 @@ function renderDiagramFigure(spec, ctx) {
     edges = nodes.map((n, i) => ({ from: n.id, to: nodes[(i + 1) % nodes.length].id, label: '' }));
   }
   const svg = ctx.svg;
-  const size = FIG_FONT;
+  let size = FIG_FONT;   // wird kleiner, wenn sonst nicht alles auf die Breite passt
   const pad = 9;
 
   const measure = (n, maxW) => {
@@ -683,7 +683,15 @@ function renderDiagramFigure(spec, ctx) {
     return { w, h: Math.max(32, h) };
   };
 
+  // Platzbedarf einer Pfeilbeschriftung (muss zu svgLabel passen)
+  const edgeLabelBox = (e) => {
+    const lines = figWrap(e.label, 130, 11);
+    const textW = Math.max(...lines.map(l => figTextWidth(l, 11)));
+    return { w: (e.blank ? Math.max(70, Math.min(130, figTextWidth(e.label, 11) + 16)) : textW) + 8, h: lines.length * 13.2 + (e.blank ? 10 : 4) };
+  };
+
   let pos = new Map();
+  const via = new Map();   // versetzte Kästen: Knickpunkt, damit Pfeile durch die Lücken darüber laufen
   let height = 0;
 
   if (layout === 'top-down' || layout === 'left-right') {
@@ -729,51 +737,78 @@ function renderDiagramFigure(spec, ctx) {
         rows[r] = rows[r].map((n, i) => ({ n, k: bc(n), i })).sort((a, b) => (a.k - b.k) || (a.i - b.i)).map(o => o.n);
       }
     }
-    if (layout === 'top-down') {
-      const maxPerRow = Math.max(...rows.map(r => r.length));
-      const maxW = Math.min(230, (FIG_W - 10) / maxPerRow - 18);
+    let placed = false;
+    if (layout === 'left-right') {
+      const r = diagramLeftRight(rows, edges, measure, edgeLabelBox, (s) => { size = s; });
+      if (r) { pos = r.pos; height = r.height; placed = true; }
+      else size = FIG_FONT;
+    }
+    if (!placed) {
       const gapY = edges.some(e => e.label) ? 50 : 34;
       let y = 4;
-      rows.forEach(row => {
-        const ms = row.map(n => measure(n, maxW));
-        const ids = new Set(row.map(n => n.id));
-        const inRowLabelW = Math.max(0, ...edges.filter(e => e.label && ids.has(e.from) && ids.has(e.to))
-          .map(e => Math.min(130, figTextWidth(e.label, 11)) + 24 + (e.blank ? 20 : 0)));
-        // Bei Platzmangel die Kästen schmaler machen
-        let totalW = ms.reduce((a, m) => a + m.w, 0);
-        const needGap = Math.max(24, inRowLabelW);
-        const avail = FIG_W - 8 - needGap * (row.length - 1);
-        if (totalW > avail && row.length > 1) {
-          const f = avail / totalW;
-          row.forEach((n, i) => { const m2 = measure(n, Math.max(70, ms[i].w * f)); ms[i] = m2; });
-          totalW = ms.reduce((a, m) => a + m.w, 0);
-        }
+      const placeRow = (row, ms, gap, totalW) => {
         const rowH = Math.max(...ms.map(m => m.h));
-        const gap = Math.max(needGap, Math.min(60, (FIG_W - totalW) / (row.length + 1)));
         let x = (FIG_W - totalW - gap * (row.length - 1)) / 2;
         row.forEach((n, i) => {
           pos.set(n.id, { cx: x + ms[i].w / 2, cy: y + rowH / 2, w: ms[i].w, h: ms[i].h });
           x += ms[i].w + gap;
         });
-        y += rowH + gapY;
+        return rowH;
+      };
+      const sum = (ms) => ms.reduce((a, m) => a + m.w, 0);
+      const maxPerRow = Math.max(...rows.map(r => r.length));
+      const maxW = Math.max(60, Math.min(230, (FIG_W - 10) / maxPerRow - 18));
+      rows.filter(r => r.length).forEach(row => {
+        let ms = row.map(n => measure(n, maxW));
+        const ids = new Set(row.map(n => n.id));
+        const inRowLabelW = Math.max(0, ...edges.filter(e => e.label && ids.has(e.from) && ids.has(e.to)).map(e => edgeLabelBox(e).w + 20));
+        // Bei Platzmangel die Kästen schmaler machen
+        const needGap = Math.max(24, inRowLabelW);
+        const avail = FIG_W - 8 - needGap * (row.length - 1);
+        if (sum(ms) > avail && row.length > 1) {
+          const f = avail / sum(ms);
+          ms = row.map((n, i) => measure(n, Math.max(70, ms[i].w * f)));
+        }
+        const fitsWith = (list, gap) => sum(list) + gap * (list.length - 1) <= FIG_W - 4;
+        const gap0 = fitsWith(ms, needGap) ? needGap : 12;
+        if (row.length === 1 || fitsWith(ms, gap0)) {
+          const gap = Math.max(gap0, Math.min(60, (FIG_W - sum(ms)) / (row.length + 1)));
+          y += placeRow(row, ms, gap, sum(ms)) + gapY;
+          return;
+        }
+        // Passt nicht nebeneinander: versetzt auf mehrere Reihen verteilen (1. oben, 2. unten, 3. oben …)
+        for (let k = 2; k <= row.length; k++) {
+          const w = Math.min(170, FIG_W / Math.ceil(row.length / k) - 26);
+          const subs = Array.from({ length: k }, (_, s) => row.filter((n, i) => i % k === s));
+          const subMs = subs.map(sub => sub.map(n => measure(n, w)));
+          if (k < row.length && !subMs.every(list => fitsWith(list, 24))) continue;
+          const slot = FIG_W / row.length;
+          const blockTop = y;
+          const above = [];
+          subs.forEach((sub, s) => {
+            const list = subMs[s];
+            const rowH = Math.max(...list.map(m => m.h));
+            // Wunschplatz = Platz in der ganzen Reihe, dann nach rechts und zurück schieben, bis nichts überlappt
+            const cx = sub.map((n, i) => slot * (s + i * k + 0.5));
+            let right = 2;
+            cx.forEach((c, i) => { cx[i] = Math.max(c, right + list[i].w / 2); right = cx[i] + list[i].w / 2 + 24; });
+            let left = FIG_W - 2;
+            for (let i = cx.length - 1; i >= 0; i--) { cx[i] = Math.min(cx[i], left - list[i].w / 2); left = cx[i] - list[i].w / 2 - 24; }
+            sub.forEach((n, i) => pos.set(n.id, { cx: cx[i], cy: y + rowH / 2, w: list[i].w, h: list[i].h }));
+            if (s) sub.forEach((n, i) => {
+              const reach = list[i].w / 2 - 8;
+              for (let d = 0; d <= reach; d += 3) {
+                const x = [cx[i] + d, cx[i] - d].find(v => !above.some(b => Math.abs(v - b.cx) < b.w / 2 + 5));
+                if (x !== undefined) { via.set(n.id, { x, y: blockTop - 4 }); break; }
+              }
+            });
+            sub.forEach(n => above.push(pos.get(n.id)));
+            y += rowH + (s < k - 1 ? 24 : gapY);
+          });
+          break;
+        }
       });
       height = y - gapY + 6;
-    } else {
-      const cols = rows.length;
-      const colW = (FIG_W - 10) / cols;
-      const maxW = Math.min(200, colW - (edges.some(e => e.label) ? 50 : 30));
-      const allMs = rows.map(row => row.map(n => measure(n, maxW)));
-      const colH = allMs.map(ms => ms.reduce((a, m) => a + m.h, 0) + (ms.length - 1) * 18);
-      const totalH = Math.max(...colH);
-      rows.forEach((row, c) => {
-        let y = 4 + (totalH - colH[c]) / 2;
-        row.forEach((n, i) => {
-          const m = allMs[c][i];
-          pos.set(n.id, { cx: 5 + colW * (c + 0.5), cy: y + m.h / 2, w: m.w, h: m.h });
-          y += m.h + 18;
-        });
-      });
-      height = totalH + 10;
     }
   } else if (layout === 'cycle') {
     const n = nodes.length;
@@ -859,11 +894,25 @@ function renderDiagramFigure(spec, ctx) {
   const labelLayer = svgEl('g', {}, svg);
   const arrows = layout !== 'mindmap' && spec.arrows !== false;
 
+  const labelled = [];
   edges.forEach(e => {
     const a = pos.get(e.from), b = pos.get(e.to);
     const na = byId.get(e.from), nb = byId.get(e.to);
     let [x1, y1] = boundary(a, b.cx - a.cx, b.cy - a.cy, na.shape);
     let [x2, y2] = boundary(b, a.cx - b.cx, a.cy - b.cy, nb.shape);
+    const bend = via.get(e.to);
+    if (bend && a.cy + a.h / 2 < bend.y) {
+      [x1, y1] = boundary(a, bend.x - a.cx, bend.y - a.cy, na.shape);
+      const dx = (bend.x - b.cx) / (b.w / 2);
+      const yEnd = b.cy - (b.h / 2) * (nb.shape === 'ellipse' ? Math.sqrt(Math.max(0, 1 - dx * dx)) : 1) - (arrows ? 3 : 0);
+      svgEl('polyline', { points: `${x1},${y1} ${bend.x},${bend.y} ${bend.x},${yEnd}`, class: 'fig-edge' + (e.dashed ? ' fig-dashed' : '') }, edgeLayer);
+      if (arrows) {
+        svgArrowHead(edgeLayer, bend.x, yEnd, Math.PI / 2, 9);
+        if (e.both) svgArrowHead(edgeLayer, x1, y1, Math.atan2(y1 - bend.y, x1 - bend.x), 9);
+      }
+      if (e.label) labelled.push({ e, x1, y1, x2: bend.x, y2: bend.y });
+      return;
+    }
     // gerade Linien in Ebenen-Layouts, wenn sie fast senkrecht/waagrecht wären
     const ang = Math.atan2(y2 - y1, x2 - x1);
     const gap = arrows ? 3 : 0;
@@ -874,15 +923,56 @@ function renderDiagramFigure(spec, ctx) {
       svgArrowHead(edgeLayer, x2, y2, ang, 9);
       if (e.both) svgArrowHead(edgeLayer, x1, y1, ang + Math.PI, 9);
     }
-    if (e.label) {
-      const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
-      const lines = figWrap(e.label, 130, 11);
-      const w = Math.max(...lines.map(l => figTextWidth(l, 11))) + 8 + (e.blank ? 20 : 0);
-      const h = lines.length * 13.2 + 4;
-      svgEl('rect', { x: mx - w / 2, y: my - h / 2, width: w, height: h, rx: 3, class: 'fig-edge-label-bg' }, labelLayer);
-      svgLabel(labelLayer, mx, my, e.label, { anchor: 'middle', valign: 'middle', size: 11, maxWidth: 130, cls: 'fig-muted', blank: e.blank });
-    }
+    if (e.label) labelled.push({ e, x1, y1, x2, y2 });
   });
+
+  // Pfeilbeschriftungen: nie über Kästen oder andere Beschriftungen. Was nicht passt, wird eine Nummer am Pfeil, der Text steht darunter.
+  const taken = [...pos.values()].map(p => ({ x: p.cx - p.w / 2, y: p.cy - p.h / 2, w: p.w, h: p.h }));
+  const nodeCount = taken.length;
+  const spotFor = (l, w, h) => [0.5, 0.38, 0.62, 0.28, 0.72].map(f => ({ x: l.x1 + (l.x2 - l.x1) * f, y: l.y1 + (l.y2 - l.y1) * f }))
+    .find(c => c.x - w / 2 >= 0 && c.x + w / 2 <= FIG_W && !taken.some(b => c.x - w / 2 < b.x + b.w - 1 && c.x + w / 2 > b.x + 1 && c.y - h / 2 < b.y + b.h - 1 && c.y + h / 2 > b.y + 1));
+  const take = (c, w, h) => taken.push({ x: c.x - w / 2, y: c.y - h / 2, w, h });
+  const findInline = (list) => list.map(l => {
+    const b = edgeLabelBox(l.e);
+    const c = spotFor(l, b.w, b.h);
+    if (c) take(c, b.w, b.h);
+    return c ? { ...l, c, b } : null;
+  });
+  let inline = findInline(labelled);
+  // Passt eine Lücke nicht, werden alle Lücken nummeriert (einheitlich für die Schüler)
+  if (labelled.some((l, i) => l.e.blank && !inline[i])) {
+    taken.length = nodeCount;
+    const open = findInline(labelled.filter(l => !l.e.blank));
+    inline = labelled.map(l => l.e.blank ? null : open.shift());
+  }
+  inline.filter(Boolean).forEach(({ e, c, b }) => {
+    svgEl('rect', { x: c.x - b.w / 2, y: c.y - b.h / 2, width: b.w, height: b.h, rx: 3, class: 'fig-edge-label-bg' }, labelLayer);
+    svgLabel(labelLayer, c.x, c.y - (e.blank ? 3 : 0), e.label, { anchor: 'middle', valign: 'middle', size: 11, maxWidth: 130, cls: 'fig-muted', blank: e.blank });
+  });
+  const numbered = labelled.filter((l, i) => !inline[i]);
+  const numberTag = (x, y, n) => {
+    svgEl('circle', { cx: x, cy: y, r: 8.5, class: 'fig-edge-num' }, labelLayer);
+    svgText(labelLayer, x, y, String(n), { anchor: 'middle', valign: 'middle', size: 11, weight: 700 });
+  };
+  const legendTop = height + 8;
+  let legendY = legendTop;
+  const legendW = FIG_W / 2 - 50;
+  numbered.forEach((l, i) => {
+    const c = spotFor(l, 18, 18) || { x: (l.x1 + l.x2) / 2, y: (l.y1 + l.y2) / 2 };
+    take(c, 18, 18);
+    numberTag(c.x, c.y, i + 1);
+  });
+  for (let i = 0; i < numbered.length; i += 2) {
+    const pair = numbered.slice(i, i + 2);
+    const rowH = Math.max(...pair.map(l => figWrap(l.e.label, legendW, 12).length * 14.4)) + 14;
+    pair.forEach((l, j) => {
+      const x = 14 + j * (FIG_W / 2);
+      numberTag(x, legendY + rowH / 2, i + j + 1);
+      svgLabel(labelLayer, x + 18, legendY + rowH / 2, l.e.label, { valign: 'middle', size: 12, maxWidth: legendW, minWidth: legendW, blank: l.e.blank });
+    });
+    legendY += rowH;
+  }
+  if (numbered.length) height = legendY + 4;
 
   nodes.forEach(n => {
     const p = pos.get(n.id);
@@ -897,6 +987,64 @@ function renderDiagramFigure(spec, ctx) {
   });
 
   return { height: Math.max(40, height) };
+}
+
+/* Ablauf von links nach rechts: Spaltenbreite nach Inhalt, Platz für Pfeilbeschriftungen zwischen den Spalten.
+   Reicht die Breite nicht: kleinere Abstände (Beschriftung wird Nummer), dann Schlangenlinie, dann kleinere Schrift.
+   Liefert { pos, height } oder null (dann zeichnet renderDiagramFigure von oben nach unten). */
+function diagramLeftRight(allRows, edges, measure, edgeLabelBox, setSize) {
+  const cols = allRows.filter(r => r.length);
+  const colOf = new Map();
+  cols.forEach((col, c) => col.forEach(n => colOf.set(n.id, c)));
+  const width = FIG_W - 10;
+  const labelsBetween = (c) => edges.filter(e => e.label && Math.min(colOf.get(e.from), colOf.get(e.to)) === c && Math.abs(colOf.get(e.from) - colOf.get(e.to)) === 1);
+  const gapsFor = (from, to, inlineLabels) => Array.from({ length: Math.max(0, to - from - 1) }, (_, i) => {
+    const ls = labelsBetween(from + i);
+    return !ls.length ? 30 : inlineLabels ? Math.max(...ls.map(e => edgeLabelBox(e).w)) + 36 : 48;
+  });
+  const sum = (a) => a.reduce((x, y) => x + y, 0);
+  /* Spalten from…to nebeneinander; null, wenn es nicht passt */
+  const tryRow = (from, to, inlineLabels) => {
+    const gaps = gapsFor(from, to, inlineLabels);
+    const maxW = Math.min(200, (width - sum(gaps)) / (to - from));
+    if (maxW < 50) return null;
+    const ms = cols.slice(from, to).map(col => col.map(n => measure(n, maxW)));
+    const ws = ms.map(list => Math.max(...list.map(m => m.w)));
+    const rest = width - sum(ws) - sum(gaps);
+    if (rest < -0.5) return null;
+    const extra = gaps.length ? Math.min(70, Math.max(0, rest) / gaps.length) : 0;
+    return { ms, ws, gaps: gaps.map(g => g + extra), h: Math.max(...ms.map(list => sum(list.map(m => m.h)) + (list.length - 1) * 18)) };
+  };
+  const pos = new Map();
+  const put = (from, r, y, reverse) => {
+    const total = sum(r.ws) + sum(r.gaps);
+    let x = (FIG_W - total) / 2;
+    r.ms.forEach((list, i) => {
+      const cx = reverse ? FIG_W - (x + r.ws[i] / 2) : x + r.ws[i] / 2;
+      let cy = y + (r.h - sum(list.map(m => m.h)) - (list.length - 1) * 18) / 2;
+      cols[from + i].forEach((n, j) => { pos.set(n.id, { cx, cy: cy + list[j].h / 2, w: list[j].w, h: list[j].h }); cy += list[j].h + 18; });
+      x += r.ws[i] + (r.gaps[i] || 0);
+    });
+  };
+  const chain = cols.every(c => c.length === 1);
+  for (const s of [FIG_FONT, 12, 11, 10]) {
+    setSize(s);
+    const one = tryRow(0, cols.length, true) || tryRow(0, cols.length, false);
+    if (one) { put(0, one, 4, false); return { pos, height: one.h + 10 }; }
+    if (!chain) continue;
+    for (let k = 2; k <= 4; k++) {
+      const per = Math.ceil(cols.length / k);
+      if (per < 2) break;
+      const parts = [];
+      for (let c = 0; c < cols.length; c += per) parts.push([c, Math.min(cols.length, c + per)]);
+      const rs = parts.map(([a, b]) => tryRow(a, b, true) || tryRow(a, b, false));
+      if (rs.some(r => !r)) continue;
+      let y = 4;
+      rs.forEach((r, i) => { put(parts[i][0], r, y, i % 2 === 1); y += r.h + 44; });
+      return { pos, height: y - 44 + 6 };
+    }
+  }
+  return null;
 }
 
 /* Schiebt sich überlappende Kästen auseinander (fixed bleibt stehen) */
@@ -1212,8 +1360,9 @@ kind "chart" (Balken-, Säulen-, Linien-, Kreisdiagramm):
 kind "climate" (Klimadiagramm): {"station":"…","elevation":Zahl,"location":"z. B. Deutschland, 52° N","temperature":[12 Monatswerte °C],"precipitation":[12 Monatswerte mm],"studentDraws":false,"hideTotals":false}
 kind "timeline" (Zeitstrahl; Jahre als Zahlen, v. Chr. negativ): {"start":Jahr,"end":Jahr,"step":Zahl optional,"events":[{"year":Zahl,"label":"…","dateLabel":"optional, z. B. 9. Nov. 1989","blank":false,"blankYear":false}],"periods":[{"from":Jahr,"to":Jahr,"label":"…","blank":false}]}
 kind "diagram" (Schaubild, Ablauf, Kreislauf, Mindmap, Verfassungsschema): {"layout":"top-down"|"left-right"|"cycle"|"mindmap","nodes":[{"id":"a","label":"…","shape":"box"|"round"|"ellipse"|"plain","emphasis":false,"blank":false,"level":Zahl optional,"group":"optional","center":true nur Mindmap-Mitte}],"edges":[{"from":"a","to":"b","label":"optional","blankLabel":false,"bidirectional":false,"dashed":false}],"centerLabel":"optional, nur cycle"}
-  top-down für Hierarchien/Verfassungsorgane (mit "level" legst du Ebenen fest, 0 = oben), left-right für Abläufe, cycle für Kreisläufe, mindmap für Begriffsnetze. Gleiche "group" = gleiche Füllung.
+  top-down für Hierarchien/Verfassungsorgane (mit "level" legst du Ebenen fest, 0 = oben), left-right für Abläufe, cycle für Kreisläufe, mindmap für Begriffsnetze. Gleiche "group" = gleiche Füllung. Halte Schaubilder übersichtlich: höchstens 6 Knoten pro Ebene und 12 insgesamt, Pfeilbeschriftungen höchstens 3 Wörter.
 kind "coordinates" (Koordinatensystem, Funktionsgraphen, Geometrie im Gitter): {"xMin":Zahl,"xMax":Zahl,"yMin":Zahl,"yMax":Zahl,"xStep":1,"yStep":1,"xLabel":"x","yLabel":"y","grid":true,"paper":"karo" optional,"functions":[{"expr":"0.5*x^2 - 2","label":"f","solution":false}],"points":[{"x":1,"y":2,"label":"A","showCoords":false,"solution":false}],"segments":[{"from":[x,y],"to":[x,y],"label":"…","dashed":false,"arrow":false,"solution":false}],"polygons":[{"points":[[x,y],…],"label":"…","solution":false}]}
+  Nicht für geografische Koordinaten: Gradnetz, Längen- und Breitengrade immer mit kind "map" und "grid".
   Formeln mit x, + - * / ^, Klammern, sqrt, abs, sin, cos, tan, ln, log, exp, pi, e. Für „Zeichne den Graphen“: Achsen ohne Funktion bzw. Funktion mit "solution": true.
 kind "numberline" (Zahlenstrahl): {"min":Zahl,"max":Zahl,"step":Zahl,"subStep":Zahl optional,"hideNumbers":false,"marks":[{"value":Zahl,"label":"A","blank":false,"solution":false}]}
 kind "matching" (Verbinden/Zuordnen, Pflicht bei type "zuordnung"): {"leftTitle":"optional","rightTitle":"optional","pairs":[{"left":"…","right":"…"}] (3–10 richtige Paare in beliebiger Reihenfolge, das ERSTE Paar ist das vorgelöste Beispiel),"distractors":["optional 0–2 Ablenker rechts ohne Partner"],"example":true}
@@ -1437,6 +1586,7 @@ const FIG_FIELD_NAMES = {
   names: 'Namen anzeigen', countryNames: 'Ländernamen', riverNames: 'Flussnamen', rivers: 'Flüsse', scale: 'Maßstab',
   closed: 'geschlossen', variable: 'veränderbar', blankValue: 'Wert als Lücke', style: 'Darstellung', template: 'Vorlage',
   plus: 'Pluspol', direction: 'Richtung', letter: 'Buchstabe', left: 'links', right: 'rechts',
+  gridNames: 'Äquator und Nullmeridian beschriften', gridNamesBlank: 'Gradnetz-Namen als Lücke',
   leftTitle: 'Überschrift links', rightTitle: 'Überschrift rechts', distractors: 'Ablenker (ohne Partner)', example: 'erstes Paar als Beispiel verbinden'
 };
 const FIG_GROUP_NAMES = { pairs: 'Paar', circuit: 'Schaltung', items: 'Element', highlight: 'Markierung', places: 'Ort', routes: 'Route', labels: 'Beschriftung', series: 'Datenreihe', events: 'Ereignis', periods: 'Zeitraum', nodes: 'Element', edges: 'Pfeil', functions: 'Funktion', points: 'Punkt', segments: 'Strecke', polygons: 'Vieleck', marks: 'Markierung' };

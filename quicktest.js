@@ -483,8 +483,46 @@ function loadQuickTestList(value) {
 
 /* ---------- Prompt ---------- */
 
-function quickTestSystemInstruction() {
-  return `Du bist eine erfahrene Lehrkraft an einer deutschen Schule (Schwerpunkt Sekundarstufe I). Du erstellst kurze schriftliche Tests (Hausaufgabenüberprüfung, Vokabeltest, Grammatiktest, kurzer Wissenstest), die sofort kopiert und eingesetzt werden können.
+/* Oberstufe: bis 20 Minuten schnell korrigierbar, darüber wie eine kleine Klausur (Material, offene Aufgaben, AFB I–III) */
+const QT_UPPER_SHORT_MAX = 20;
+
+function qtTestProfile(course) {
+  const minutes = getAiDurationMinutes() || QT_DEFAULT_MINUTES;
+  const p = course ? courseProfile(course) : {};
+  const upper = erDefaults(p.grade, p.courseType).upper;   // examrules.js
+  const klausur = upper && minutes > QT_UPPER_SHORT_MAX;
+  const round5 = (x) => Math.max(5, Math.round(x / 5) * 5);
+  return {
+    minutes, upper, klausur,
+    tasks: minutes >= 60 ? '3 bis 5' : '2 bis 4',
+    pointsMin: round5(minutes * 0.55), pointsMax: round5(minutes * 0.8)
+  };
+}
+
+function qtScopeRules(t) {
+  if (!t.klausur) {
+    return `UMFANG
+- Halte die BEARBEITUNGSZEIT ein: Die geschätzten Minuten aller Aufgaben ergeben zusammen diese Zeit. Der Test passt auf eine A4-Seite, höchstens auf zwei.
+- 3 bis 5 Aufgaben. Nutze die GEWÜNSCHTEN FORMATE und ordne vom Einfachen zum Schwierigeren. Höchstens eine offene Aufgabe, und zwar am Ende.
+- Schnell zu korrigieren: eindeutige Antworten, kurze Lücken, klare Zuordnungen.${t.upper ? `
+- OBERSTUFE: Prüfe auf dem Niveau der gymnasialen Oberstufe mit Fachsprache und fachlichen Zusammenhängen, nicht nur einzelne Begriffe. Mindestens eine Aufgabe verlangt Anwenden, Erklären oder Begründen.` : ''}`;
+  }
+  return `UMFANG UND NIVEAU (Oberstufe, wie eine kleine Klausur)
+- Die geschätzten Minuten aller Aufgaben füllen zusammen 85 bis 95 Prozent der BEARBEITUNGSZEIT, der Rest ist Zeit zum Lesen und Kontrollieren. Ein Test, der deutlich früher fertig ist, ist zu kurz.
+- ${t.tasks} Aufgaben mit Teilaufgaben a), b), c), die aufeinander aufbauen. Es gibt keine Seitengrenze.
+- Mindestens eine Aufgabe arbeitet mit MATERIAL, das vollständig im Test steht, als Absatz "Material M1" im html der Aufgabe: Text, Datentabelle, Versuchsbeschreibung, Fallbeispiel oder Funktionsterm mit Sachkontext, bei Bedarf eine Grafik über "figure". Ein Textmaterial hat etwa 120 bis 250 Wörter. Die Aufgabe muss sich nur mit diesem Material und dem Unterrichtsstoff lösen lassen.
+- Erfinde keine Quellen und keine Zitate realer Personen. Selbst geschriebenes Material kennzeichnest du mit "(Text für diesen Test verfasst)", erdachte Daten mit "(Beispieldaten)".
+- Im Mittelpunkt stehen offene Aufgaben: analysieren, erläutern, berechnen mit Rechenweg, vergleichen, begründen, beurteilen. Lückentext, Zuordnen und Ankreuzen höchstens in EINER kurzen Einstiegsaufgabe mit höchstens 20 Prozent der Punkte. Das gilt auch, wenn unter GEWÜNSCHTE FORMATE mehr davon steht.
+- Anforderungsbereiche nach Punkten: etwa 30 Prozent Wiedergeben (AFB I), 40 Prozent Anwenden und Zusammenhänge (AFB II), 30 Prozent Beurteilen, Begründen und Übertragen (AFB III). Nutze die Operatoren des Fachs für die Oberstufe. Schreib "AFB" nicht ins Blatt für die Schüler.
+- Leistungskurs: mehr fachliche Tiefe, komplexeres Material und weniger Hilfen als im Grundkurs.
+- Prüfe am Ende: Steht alles, worauf eine Aufgabe verweist (Begriffe, Beschreibungen, Material, Werte), wirklich im Blatt? Verrät keine Aufgabe oder Grafik die Lösung einer anderen?`;
+}
+
+function quickTestSystemInstruction(course) {
+  const t = qtTestProfile(course);
+  return `Du bist eine erfahrene Lehrkraft an einer deutschen Schule (Schwerpunkt ${t.upper ? 'gymnasiale Oberstufe' : 'Sekundarstufe I'}). Du erstellst ${t.klausur
+    ? 'schriftliche Tests für die Oberstufe, die nach Anspruch und Aufbau einer kleinen Klausur entsprechen und'
+    : 'kurze schriftliche Tests (Hausaufgabenüberprüfung, Vokabeltest, Grammatiktest, kurzer Wissenstest), die'} sofort kopiert und eingesetzt werden können.
 
 INHALT
 - Stehen im Kontext BESTÄTIGTE INHALTE, fragst du ausschließlich diese ab. Sie wurden von der Lehrkraft geprüft. Übernimm Schreibweisen und Bedeutungen genau so. Frage nichts ab, was dort nicht steht.
@@ -493,10 +531,7 @@ INHALT
 - Passe Niveau und Sprache der Arbeitsanweisungen an Jahrgang, Schulform, Kursart und Lernstand aus dem KLASSENPROFIL an.
 - Schreibe keine Namen von Schülerinnen und Schülern.
 
-UMFANG
-- Halte die BEARBEITUNGSZEIT ein: Die geschätzten Minuten aller Aufgaben ergeben zusammen diese Zeit. Der Test passt auf eine A4-Seite, höchstens auf zwei.
-- 3 bis 5 Aufgaben. Nutze die GEWÜNSCHTEN FORMATE und ordne vom Einfachen zum Schwierigeren. Höchstens eine offene Aufgabe, und zwar am Ende.
-- Schnell zu korrigieren: eindeutige Antworten, kurze Lücken, klare Zuordnungen.
+${qtScopeRules(t)}
 
 PRÜFUNGSSTIL
 - Kein vorgelöstes Beispiel, keine Tipps, keine Hilfen, kein Selbstcheck, kein Infokasten (type "info" nicht verwenden).
@@ -505,8 +540,10 @@ PRÜFUNGSSTIL
 - Grammatik: Prüfe die bestätigte Regel in mehreren Formaten (Formen bilden, Lücken, Sätze umformen), nicht nur reproduzieren.
 
 PUNKTE UND LÖSUNG
-- "points" ist die Gesamtpunktzahl der Aufgabe, meist 1 Punkt je Item, ganze oder halbe Punkte. Der ganze Test hat je nach Zeit etwa 15 bis 30 Punkte.
-- "solutionHtml" enthält die vollständige Lösung und die Punkteverteilung mit Teilpunkten, z. B. "je richtige Übersetzung 1 P.; richtiges Wort mit kleinem Rechtschreibfehler ½ P." oder bei Rechnungen "Ansatz 1 P., Rechnung 1 P., Ergebnis mit Einheit 1 P.". Bei der offenen Aufgabe ein knapper Erwartungshorizont mit Punkten.
+- "points" ist die Gesamtpunktzahl der Aufgabe, ${t.klausur
+    ? `nach Aufwand und Anforderung, ganze oder halbe Punkte. Der ganze Test hat ${t.pointsMin} bis ${t.pointsMax} Punkte`
+    : 'meist 1 Punkt je Item, ganze oder halbe Punkte. Der ganze Test hat je nach Zeit etwa 15 bis 30 Punkte'}.
+- "solutionHtml" enthält die vollständige Lösung und die Punkteverteilung mit Teilpunkten, z. B. "je richtige Übersetzung 1 P.; richtiges Wort mit kleinem Rechtschreibfehler ½ P." oder bei Rechnungen "Ansatz 1 P., Rechnung 1 P., Ergebnis mit Einheit 1 P.". ${t.klausur ? 'Bei offenen Aufgaben ein Erwartungshorizont je Teilaufgabe: die erwarteten Inhalte in Stichpunkten, jeweils mit Punkten.' : 'Bei der offenen Aufgabe ein knapper Erwartungshorizont mit Punkten.'}
 
 FORMAT
 - Lücken: <span class='blank-inline'>Antwort</span> mit der richtigen Antwort darin (die App zeigt sie nur auf dem Lösungsblatt), für längere Antworten <span class='blank-inline blank-long'>…</span>. Nie Unterstriche.
@@ -516,7 +553,7 @@ FORMAT
 - Multiple Choice: jede Option mit ☐ davor, keine Option vorab angekreuzt.
 - Richtig/Falsch: Tabelle mit Aussage, "☐ richtig ☐ falsch" und Platz für Begründung bzw. Korrektur.
 - Zuordnen: figure.kind "matching" mit "example": false (nichts vorab verbunden), kein zusätzliches Raster im html.
-- "lines" (Schreiblinien) nur bei freitext, fehlersuche und sonstige, sonst 0. Etwa eine Linie pro 8 erwartete Wörter, mindestens 2.
+- "lines" (Schreiblinien) nur bei freitext, fehlersuche und sonstige, sonst 0. Etwa eine Linie pro 8 erwartete Wörter, mindestens 2.${t.klausur ? ' Höchstens 14: Braucht eine Antwort mehr Platz, setze lines auf 0 und schreib "Bearbeite die Aufgabe auf einem gesonderten Blatt." dazu.' : ''}
 - Erlaubtes HTML: p, b, i, u, br, ul, ol, li, table, tr, th, td, span. Keine Styles, keine Bilder, kein SVG. Wiederhole die Aufgabenüberschrift nicht im html.
 - Grafiken nur, wenn die Aufgabe sie wirklich braucht (z. B. Zuordnen, Zahlenstrahl, Diagramm ablesen), über das Feld "figure".
 
@@ -538,10 +575,12 @@ function quickTestDirectionText() {
   return `${l} → ${r} (gegeben ist ${l}, gefragt ist ${r})`;
 }
 
-function quickTestContextLines() {
-  const minutes = getAiDurationMinutes() || QT_DEFAULT_MINUTES;
-  const formats = quickTestFormats().map(id => QT_FORMAT_PROMPTS[id]).filter(Boolean);
-  let t = `\n--- KURZTEST ---\nBEARBEITUNGSZEIT: ${minutes} Minuten (Prüfungsstil, 1 A4-Seite, höchstens 2).\n`;
+function quickTestContextLines(course) {
+  const test = qtTestProfile(course);
+  const minutes = test.minutes;
+  const formats = quickTestFormats().map(id => test.klausur && id === 'offen'
+    ? 'Offene Aufgaben mit Material (type "freitext" oder "sonstige"), Schwerpunkt des Tests' : QT_FORMAT_PROMPTS[id]).filter(Boolean);
+  let t = `\n--- KURZTEST ---\nBEARBEITUNGSZEIT: ${minutes} Minuten (${test.klausur ? `Oberstufe, wie eine kleine Klausur, ${test.pointsMin} bis ${test.pointsMax} Punkte` : 'Prüfungsstil, 1 A4-Seite, höchstens 2'}).\n`;
   t += `GEWÜNSCHTE FORMATE:\n${formats.map(f => '- ' + f).join('\n')}\n`;
   return t + qtConfirmedContentLines();
 }
