@@ -710,6 +710,7 @@ function aiTimeoutMs(model, kind) {
 }
 
 function aiErrorText(err, long = false) {
+  fbLogError('KI', (err && err.message) || err);   // für „Problem melden“ (feedback.js), ohne Inhalte
   if (err && err.name === 'AbortError') {
     return long ? 'Zeitüberschreitung, die KI hat zu lange nicht geantwortet. Bitte erneut versuchen oder die Denktiefe senken.'
       : 'Zeitüberschreitung, bitte erneut versuchen.';

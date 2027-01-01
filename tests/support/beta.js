@@ -89,7 +89,7 @@ const PLANS = {
 function serverWorld({ quotaFor, accounts = {} }) {
   const world = { usage: [], upstream: [], nextId: 1, accounts: { 'kollegin@schule.de': 'beta_haiku', ...accounts },
     codes: { 'TP-HAIK-2026': { plan: 'beta_haiku', uses: 0, max: 1 } },
-    auth: {}, verified: [], backups: {} };
+    auth: {}, verified: [], backups: {}, reports: [] };
   world.quota = (uid) => {
     if (quotaFor) return quotaFor(uid);
     const email = uid.replace(/^user-/, '');
@@ -145,6 +145,11 @@ function serverWorld({ quotaFor, accounts = {} }) {
     if (op === 'rpc' && args.fn === 'tp_check_code') {
       const c = world.codes[String(args.args.p_code).toUpperCase()];
       return { data: c && c.uses < c.max ? PLANS[c.plan].label : null };
+    }
+    if (op === 'rpc' && args.fn === 'tp_send_report') {
+      if (world.reportError) return { error: world.reportError };
+      world.reports.push({ email: args.email, ...args.args });
+      return { data: null };
     }
     if (op === 'rpc' && args.fn === 'tp_redeem_code') {
       const c = world.codes[String(args.args.p_code).toUpperCase()];

@@ -26,6 +26,7 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   Sync-Basis in IndexedDB). Wird vor `privacy.js` geladen.
 - `config.js` – fester Cloud-Server für alle Lehrkräfte (`TP_CLOUD { url, key }`, Publishable-Schlüssel ist öffentlich). Leer = wie früher
   URL/Schlüssel im Cloud-Dialog. Wird als erstes Skript nach supabase-js geladen.
+- `feedback.js` – „Problem melden“ (Dialog mit Vorschau, letzte Fehler, App-Stand). Wird im Kopf nach `config.js` geladen, damit auch Startfehler auffallen.
 - `account.js` – Konto & KI von Teacher’s Pet (Beta): Anmeldemaske (E-Mail + Passwort), Zugangscode als Gutschein, „Konto & Abo“,
   Daten-Passwort mit Wiederherstellungs-Code, KI über den eigenen Server mit Kontingent je Modell (Haiku/Sonnet). Wird vor `app.js` geladen.
 - `supabase/` – `beta.sql` (Tabellen `tp_plans`, `tp_accounts`, `tp_codes`, `tp_schools`, `tp_ai_usage`, Funktionen `tp_quota`, `tp_my_quota`,
@@ -294,6 +295,15 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   Anfragen nacheinander (erst Kontingent-Abfrage, dann KI-Auftrag): `streamLimitMs` zieht die schon verbrauchte Zeit ab (`WORKER_WALL_SECONDS`, Free 150, Pro 400); die App meldet einen Strom ohne `stop_reason` als Abbruch statt
   „kein gültiges JSON“. Material zum Verlaufsplan läuft deshalb mit höchstens mittlerer Denktiefe (`lpMaterialEffort`).
 - Tests: `tests/ki-server.spec.js` (Funktion allein), `tests/beta-zugang.spec.js` (App + echte Funktion, Datenbank/Bedrock simuliert, `tests/support/beta.js`).
+
+## Problem melden (feedback.js)
+
+- `openFeedback(kind)` (`bug|material|idea`): Kachel in Mehr → Hilfe, ⋯ im Editor, unter `#crError`, Anmeldemaske. Gesendet wird per `tp_send_report` in
+  `tp_reports` (beta.sql), NICHT verschlüsselt. Vorschau und Versand kommen beide aus `fbPayload()`: nie etwas senden, das dort nicht steht.
+- Nie mitschicken: Noten, Schülerlisten, Kursnamen, Notizen. Materialtext nur mit Haken (bei jedem Öffnen wieder aus). Namen aus den Kurslisten → `[Name]`.
+- Fehler sammeln `window.onerror`/`unhandledrejection` und `aiErrorText` über `fbLogError` (nur `sessionStorage`); `fbCleanError` entfernt alles in
+  Anführungszeichen, weil Fehlermeldungen Inhalte zitieren können. App-Stand = `document.lastModified` (Zeit der Veröffentlichung), keine Pflege von Hand.
+- Ohne Anmeldung am festen Server oder bei Fehlern: „Text kopieren“. Tests: `tests/problem-melden.spec.js`.
 
 ## Datenschutz (privacy.js, nie brechen!)
 

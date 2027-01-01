@@ -15,6 +15,7 @@
   <!-- Fremdbibliotheken liegen fest im Repo (vendor/), keine Anfrage an fremde Server; PDF- und Word-Leser werden erst bei Bedarf geladen -->
   <script src="vendor/supabase-2.120.1.min.js"></script>
   <script src="config.js"></script>
+  <script src="feedback.js"></script>
 </head>
 <body>
 
@@ -119,6 +120,12 @@
     <h2 class="tp-h">Du</h2>
     <label class="tp-tile tp-tile-form"><span class="tp-tile-ic"><svg class="tp-ic"><use href="#i-user"/></svg></span><span><b>Name für die Begrüßung</b><small>Bleibt nur auf diesem Gerät</small></span>
       <input id="moreName" type="text" class="form-control" placeholder="z. B. Stan" maxlength="40" oninput="saveMoreName(this.value)" /></label>
+  </section>
+  <section class="tp-more-group">
+    <h2 class="tp-h">Hilfe</h2>
+    <div class="tp-tiles">
+      <button class="tp-tile" onclick="openFeedback()"><span class="tp-tile-ic"><svg class="tp-ic"><use href="#i-pen"/></svg></span><span><b>Problem melden</b><small>Fehler, schlechtes Material, Wünsche</small></span></button>
+    </div>
   </section>
 </main>
 
@@ -673,6 +680,7 @@
         </details>
 
         <div id="crError" class="cr-error" role="alert" hidden></div>
+        <button type="button" class="fb-link fb-after-error" onclick="openFeedback('bug')">Problem melden</button>
         <div id="crTpModel" class="hint cr-tp-model" hidden></div>
         <div class="cr-go">
           <button id="aiGenerateBtn" class="tp-btn tp-btn-fox tp-btn-xl" onclick="runAiGeneration()">✨ Erstellen</button>
@@ -713,6 +721,7 @@
           <button class="btn btn-sm" onclick="saveWorksheetToLesson(); edSyncChrome()">💾 An Stunde speichern</button>
           <button class="btn btn-sm mat-hide" onclick="createAssessmentFromWorksheet()">📊 Als Notenspalte übernehmen</button>
           <button class="btn btn-sm" onclick="openDraftsModal()" title="Ungespeicherte Entwürfe der letzten 14 Tage">🕓 Entwürfe<span class="draft-count"></span></button>
+          <button class="btn btn-sm" onclick="openFeedback('material')">✍️ Problem mit diesem Material melden</button>
         </div>
       </div>
       <div class="ed-more-sec">
@@ -1070,7 +1079,7 @@ grant select, insert, update, delete on table public.notenmanager_data to authen
 
     <div id="tpAuthError" class="sync-error-msg" role="alert"></div>
     <div id="tpAuthInfo" class="tp-auth-info" hidden></div>
-    <div class="tp-auth-foot"><a href="#" id="tpAuthSkip" onclick="tpCloseAuth(true); return false;">Erst einmal ohne Konto ausprobieren</a></div>
+    <div class="tp-auth-foot"><a href="#" id="tpAuthSkip" onclick="tpCloseAuth(true); return false;">Erst einmal ohne Konto ausprobieren</a> <a href="#" onclick="openFeedback(); return false;">Problem melden</a></div>
   </div>
 </div>
 
@@ -1103,6 +1112,33 @@ grant select, insert, update, delete on table public.notenmanager_data to authen
       </section>
       <div id="tpAccError" class="sync-error-msg"></div>
       <div class="modal-footer"><button class="btn btn-sm" onclick="closeModal('tpAccountModal'); openSyncModal()">Cloud &amp; Sicherungen</button><button class="btn btn-danger btn-sm" onclick="tpAccLogout()">Abmelden</button></div>
+    </div>
+  </div>
+</div>
+
+<!-- Problem melden (feedback.js) -->
+<div class="modal-backdrop" id="feedbackModal">
+  <div class="modal" role="dialog" aria-labelledby="fbTitle" style="max-width:560px;">
+    <div class="modal-header"><h2 id="fbTitle">Problem melden</h2><button class="icon-btn" onclick="closeModal('feedbackModal')" aria-label="Schließen">✕</button></div>
+    <div class="fb-kinds" role="radiogroup" aria-label="Worum geht es?" onchange="fbRender()">
+      <label><input type="radio" name="fbKind" value="bug" checked /><span>Fehler</span></label>
+      <label><input type="radio" name="fbKind" value="material" /><span>KI-Material</span></label>
+      <label><input type="radio" name="fbKind" value="idea" /><span>Wunsch</span></label>
+    </div>
+    <div class="form-group">
+      <label for="fbText">Was ist passiert, oder was wünschst du dir?</label>
+      <textarea id="fbText" class="form-control" rows="3" maxlength="4000" oninput="fbRender()"></textarea>
+      <div class="hint">Bitte keine Namen von Schülerinnen und Schülern. Namen aus deinen Kurslisten ersetzt die App durch [Name].</div>
+    </div>
+    <label class="fb-check"><input type="checkbox" id="fbTech" checked onchange="fbRender()" /><span>Technische Angaben mitschicken<small>Gerät, Bereich der App und die letzten Fehlermeldungen</small></span></label>
+    <label class="fb-check" id="fbMaterialRow" hidden><input type="checkbox" id="fbMaterial" onchange="fbRender()" /><span>Text des geöffneten Materials mitschicken<small>Hilft sehr, wenn Aufgaben falsch oder unpassend sind. Ohne Blattkopf und Bilder.</small></span></label>
+    <details id="fbPreviewBox" class="fb-preview" open><summary>Genau das wird gesendet</summary><pre id="fbPreview" tabindex="0"></pre></details>
+    <p class="hint">Noten, Klassenlisten und Kursnamen sendet die App nicht mit. Die Meldung ist anders als deine Daten nicht Ende-zu-Ende-verschlüsselt, damit wir sie lesen können.</p>
+    <p id="fbNoAccount" class="fb-note" hidden>Direkt senden geht nur mit angemeldetem Konto von Teacher’s Pet. Du kannst die Meldung kopieren und per E-Mail schicken.</p>
+    <div id="fbStatus" class="cr-error" role="alert" hidden></div>
+    <div class="modal-footer">
+      <button id="fbCopyBtn" class="btn" onclick="fbCopy()">Text kopieren</button>
+      <button id="fbSendBtn" class="btn btn-primary" onclick="fbSend()">Senden</button>
     </div>
   </div>
 </div>

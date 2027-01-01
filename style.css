@@ -5371,3 +5371,27 @@ label.ls-tile-add { border-style: dashed; border-color: rgba(120, 80, 50, 0.2); 
 button.pc-add { border-style: dashed; border-color: rgba(120, 80, 50, 0.2); }
 .cr-att button.pc-chip { font: inherit; color: inherit; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0; }
 @media (max-width: 720px) { .pc-info { grid-template-columns: 1fr; } .pc-mark-stage img { max-height: 38vh; } }
+
+/* Problem melden (feedback.js) */
+#feedbackModal { z-index: 75; }        /* auch aus Editor und Anmeldemaske heraus oben */
+#feedbackModal .btn[hidden] { display: none; }
+#feedbackModal .modal { padding-bottom: 0; }
+#feedbackModal .modal-footer { position: sticky; bottom: 0; margin: 12px -20px 0; padding: 12px 20px; background: var(--surface); }   /* Senden immer sichtbar */
+.fb-kinds { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.fb-kinds label { position: relative; cursor: pointer; }
+.fb-kinds input { position: absolute; opacity: 0; }
+.fb-kinds span { display: flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 14px; border: 1.5px solid var(--slate-300); font-size: 14px; font-weight: 600; }
+.fb-kinds input:checked + span { background: var(--petrol-600); border-color: var(--petrol-600); color: #fff; }
+.fb-kinds input:focus-visible + span { outline: 3px solid var(--petrol-600); outline-offset: 2px; }
+#fbText { font: inherit; font-size: 16px; resize: vertical; }   /* ab 16px zoomt das iPhone beim Tippen nicht */
+.fb-check { display: flex; gap: 10px; align-items: flex-start; padding: 7px 0; font-size: 14px; font-weight: 600; cursor: pointer; }
+.fb-check[hidden] { display: none; }
+.fb-check input { width: 18px; height: 18px; margin: 1px 0 0; flex: 0 0 auto; }
+.fb-check small { display: block; font-weight: 400; font-size: 12.5px; color: var(--muted); }
+.fb-preview { margin: 8px 0; }
+.fb-preview summary { cursor: pointer; font-size: 13px; font-weight: 600; padding: 4px 0; }
+.fb-preview pre { margin: 4px 0 0; padding: 10px 12px; max-height: 190px; overflow: auto; border-radius: 10px; background: var(--slate-100); font: 12.5px/1.5 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.fb-note { font-size: 13.5px; margin: 10px 0; padding: 10px 12px; border-radius: 10px; background: var(--petrol-50); }
+.fb-link { background: none; border: 0; padding: 6px; font: inherit; font-size: 14px; color: var(--petrol-700); text-decoration: underline; cursor: pointer; }
+.fb-after-error { display: none; margin: 0 auto 8px; }
+.cr-error:not([hidden]) + .fb-after-error { display: block; }
