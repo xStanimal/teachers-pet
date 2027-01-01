@@ -1397,6 +1397,7 @@ function normalizeAiFigure(raw) {
     }
   }
   if (!spec || typeof spec !== 'object') return null;
+  if (kind === 'picture' && !(spec = pcSpecFromAi(spec))) return null;   // nur vorhandene Bilder (pictures.js)
   return {
     kind,
     size: FIGURE_SIZES[raw.size] ? raw.size : 'medium',
@@ -1447,7 +1448,7 @@ function renderFigureInto(el) {
   tools.innerHTML = `
     <span class="ws-figure-kind">🖼️ ${escapeHtml(FIGURE_KINDS[fig.kind].label)}</span>
     <button type="button" class="btn btn-xs" onclick="openFigureEditor(this)" title="Beschriftungen und Werte bearbeiten">✏️ Bearbeiten</button>
-    <button type="button" class="btn btn-xs" onclick="regenerateFigureWithAi(this)" title="Grafik von der KI neu erstellen oder ändern lassen">🔄 KI</button>
+    ${fig.kind === 'picture' ? '' : '<button type="button" class="btn btn-xs" onclick="regenerateFigureWithAi(this)" title="Grafik von der KI neu erstellen oder ändern lassen">🔄 KI</button>'}
     <button type="button" class="btn btn-xs" onclick="cycleFigureSize(this)" title="Größe ändern">↕ ${escapeHtml(FIGURE_SIZE_LABELS[size])}</button>
     <button type="button" class="btn btn-xs btn-danger" onclick="removeFigure(this)" title="Grafik entfernen">✕</button>`;
   el.appendChild(tools);

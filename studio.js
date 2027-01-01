@@ -836,6 +836,7 @@ function crRenderLessonBox() {
           ${atts.map(a => `<span class="cr-att" title="${escapeHtml(a.kind || '')}">📎 ${escapeHtml(a.name)}<button type="button" onclick="crRemoveAttachment('${a.id}')" aria-label="${escapeHtml(a.name)} entfernen">✕</button></span>`).join('')}
           <label class="tp-btn tp-btn-white tp-btn-small cr-file">📷 Buchseite<input type="file" accept="image/*" capture="environment" onchange="crAttachFiles(this)" /></label>
           <label class="tp-btn tp-btn-white tp-btn-small cr-file">📎 Datei<input type="file" accept=".pdf,.docx,.txt,image/*" multiple onchange="crAttachFiles(this)" /></label>
+          ${pcChipsHtml(les)}
           <span id="crAttBusy" class="tp-meta" hidden>⏳ wird ausgelesen …</span>
         </div>
       </div>

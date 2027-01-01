@@ -645,6 +645,7 @@ async function runQuickTestGeneration() {
       effort, timeoutMs: aiTimeoutMs(model, 'sheet'), onStatus: setStatus, onProgress: setStatus
     }, goal);
     await ensureFigureAssets((parsed.blocks || []).map(b => b && b.figure && b.figure.kind));
+    const picNote = pcEnsureUsed(parsed);
     const { totalPoints, totalMinutes } = renderGeneratedSheetInEditor(parsed, course, mode);
     const repair = await repairProblemFigures(aiCfg, model, effort, systemInstruction, setStatus);
     startQuickTestSession(mode);
@@ -657,7 +658,7 @@ async function runQuickTestGeneration() {
       : '. Mit „👥 + Gruppe B“ entsteht eine Parallelversion, die Lösungen mit Notenschlüssel siehst du über „👁️ Lösungen“.';
     info += createSupportVersions({ auto: true }).note;
     const repairNote = repair.tried ? ` Grafiken nachgebessert: ${repair.fixed} von ${repair.tried}.` : '';
-    setStatus(thinNote + aiFallbackNote(usedFallback) + info + raisedNote + repairNote + (parsed.notes ? ` Hinweis der KI: ${parsed.notes}` : ''));
+    setStatus(thinNote + aiFallbackNote(usedFallback) + info + picNote + raisedNote + repairNote + (parsed.notes ? ` Hinweis der KI: ${parsed.notes}` : ''));
   } catch (err) {
     setStatus('❌ Fehler: ' + aiErrorText(err));
     draftAiFinished(false);   // drafts.js

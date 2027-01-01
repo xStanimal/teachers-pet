@@ -243,3 +243,18 @@ alter table public.tp_key_backup enable row level security;
 drop policy if exists "Eigene Sicherung" on public.tp_key_backup;
 create policy "Eigene Sicherung" on public.tp_key_backup for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 grant select, insert, update, delete on public.tp_key_backup to authenticated;
+
+-- Bilder der Lehrkraft (pictures.js): je Bild eine Zeile, verschlüsselt wie die Daten (AES-256-GCM, nur die Lehrkraft hat das
+-- Daten-Passwort). Höchstens 2 MB je Bild.
+create table if not exists public.tp_pictures (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  id text not null check (length(id) <= 80),
+  data jsonb not null check (octet_length(data::text) <= 2000000),
+  updated_at timestamptz not null default now(),
+  primary key (user_id, id)
+);
+alter table public.tp_pictures enable row level security;
+drop policy if exists "Eigene Bilder" on public.tp_pictures;
+create policy "Eigene Bilder" on public.tp_pictures for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+revoke all on public.tp_pictures from anon;
+grant select, insert, update, delete on public.tp_pictures to authenticated;

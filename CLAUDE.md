@@ -52,6 +52,8 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   Koordinatensystem, Zahlenstrahl, Verbinden), Bearbeiten-Dialog. Wird vor `app.js` geladen.
 - `figures-subjects.js` – Fachgrafiken: Karte, Strukturformel, Schaltplan, Skizzenbibliothek
   (`FIG_SKETCHES`), freie KI-Skizze. Wird nach `figures.js` geladen.
+- `pictures.js` – Bilder der Lehrkraft (Karikatur, Foto, Zeichnung aus PDF/Word/Foto ausschneiden, Grafik-Typ `picture`, eigener Speicher und
+  verschlüsselter Abgleich). Wird nach `figures-subjects.js` geladen.
 - `lessonplan.js` – Lehreransicht für „Komplette Stunde“/„Stundenphase“ (Verlaufsplan, Material, Druckpaket).
   Wird nach `main.js` geladen.
 - `quicktest.js` – Kurztests (HÜ, Vokabel-/Grammatiktest): Buchseiten-Foto, Kontrollliste, Prüfungslayout, Varianten.
@@ -423,6 +425,17 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - Schaubild passt immer auf die Breite: `diagramLeftRight` (Spalten nach Inhalt, sonst Schlangenlinie, dann kleinere Schrift), zu breite Ebenen bei
   `top-down` versetzt in mehreren Reihen (`via` = Knickpunkt der Pfeile). Pfeilbeschriftung ohne freien Platz wird Nummer am Pfeil + Liste darunter.
 - CSS: Regeln `.ws-color … .fig-sN` füllen; Linien (`.fig-plot`, `.fig-line`) brauchen ihr `fill: none` deshalb auch im Farbblock.
+
+## Bilder der Lehrkraft (pictures.js)
+
+- Das Bild geht NIE an die KI, nur Titel, Quelle, Beschreibung und Nummern als Text (`pcPromptText`, Kürzel B1, B2 … → `pcAliases`). Die KI antwortet mit
+  `figure.kind: 'picture'`, `specJson {"bild":"B1","beschriften":bool}`; `pcSpecFromAi` (aus `normalizeAiFigure`) baut die Daten immer aus `state.pictures`,
+  unbekannte Bilder fallen weg. Nicht verwendete Bilder der Stunde setzt `pcEnsureUsed` als Materialkasten nach oben. Keine KI-Nachbesserung, kein „🔄 KI“.
+- Angaben `state.pictures [{ id, title, source, desc, dim, marks[{ label, pos[x %, y %] }], createdAt }]`, an der Stunde `lesson.pictures [{ id }]`.
+  Bilddaten (JPEG, höchstens `PC_MAX_CHARS`) nur in IndexedDB `notenmanager_pictures_v1` (`pcMem`), nie im `state` und nie im gespeicherten HTML.
+- Cloud: Tabelle `tp_pictures` (beta.sql), je Bild ein Umschlag wie beim Stand. `pcSync` läuft nur nach gelungenem Abgleich (`setSyncPill('synced')`), `up` merkt
+  Konto + Daten-Passwort (neues Passwort = alle neu hochladen). Fehlt die Tabelle (eigener Server): `pcCloudMissing`, Bilder bleiben auf dem Gerät. JSON-Backup: `picturesLocal`.
+- Dialog `#pictureModal` (`pcOpen('create'|'lesson'|'editor', id)`): Datei → Rahmen ziehen → Angaben und Nummern. PDF-Ausschnitte werden in hoher Auflösung neu gezeichnet.
 
 ## Druck: Arbeitsblätter auf A4
 
