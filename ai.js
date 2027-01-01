@@ -350,8 +350,10 @@ function buildAiPromptPayload(opts = {}) {
     });
   }
 
+  contextText += crLoosePromptText(selectedLessons);   // Buchseiten und Dateien ohne Stunde (studio.js)
+
   // Bilder der Lehrkraft (pictures.js): nur Titel, Beschreibung und Nummern, nie das Bild
-  contextText += pcPromptText(selectedLessons, type);
+  contextText += pcPromptText([...selectedLessons, crLoose], type);
 
   // Notizen „Was lief gut, was ändern?“ aus früheren Stunden zum selben Thema
   const reflections = relatedReflections(courseId, selectedLessons, [custom, topic].filter(Boolean).join(' '));

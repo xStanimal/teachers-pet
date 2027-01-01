@@ -108,6 +108,28 @@ test('ungenutztes Bild steht als Material oben, Lösung nur im Lösungsblatt, er
   expect(page.__errors).toEqual([]);
 });
 
+test('Bild ohne Stunde: Aufgaben dazu, kein Eintrag an einer Stunde', async ({ context, page }) => {
+  const sheet = sampleWorksheet();
+  sheet.blocks[2].figure = { kind: 'picture', size: 'large', caption: '', specJson: '{"bild":"B1"}' };
+  const s = withPic();
+  s.lessons[0].pictures = [];
+  const requests = await start(context, page, s, sheet);
+  await putPic(page);
+  await page.evaluate(() => { openAiForLessonId(null); crPick('worksheet'); document.getElementById('crLessonSelect').value = ''; crLessonChanged(); setAiDuration(20); });
+  await page.click('#crLessonBox button:has-text("Bild fürs Blatt")');
+  await page.click('#pictureModal .pc-card-main');
+  await expect(page.locator('#crLessonBox')).toContainText('Der Lotse geht von Bord');
+  await page.locator('#aiGenerateBtn').click();
+  await expect(page.locator('#aiStatusBanner')).toContainText('✅', { timeout: 20000 });
+  expect(JSON.stringify(requests[0].body)).toContain('B1: „Der Lotse geht von Bord“');
+  await expect(page.locator('#aiStatusBanner')).not.toContainText('nicht in eine Aufgabe');
+  await expect(page.locator('#printArea figure image')).toHaveCount(1);
+  expect(await page.evaluate(() => state.lessons.some(l => (l.pictures || []).length))).toBe(false);
+  await page.evaluate(() => { crOpen(2); pcUnlink('create', 'pic_1'); });
+  await expect(page.locator('#crLessonBox')).not.toContainText('Der Lotse');
+  expect(page.__errors).toEqual([]);
+});
+
 test('Bild im Editor einsetzen, ohne Bilddaten bleibt ein Hinweis', async ({ context, page }) => {
   await start(context, page, withPic(), (() => { const s = sampleWorksheet(); return s; })());
   await generate(page);
