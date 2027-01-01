@@ -877,6 +877,8 @@
           <button onclick="edInsertFigure('diagram')">Schaubild / Ablauf</button>
           <button onclick="edInsertFigure('numberline')">Zahlenstrahl</button>
           <button onclick="edInsertFigure('matching')">Verbinden (Zuordnung)</button>
+          <button onclick="edInsertFigure('town')">Stadtplan</button>
+          <button onclick="edInsertFigure('room')">Raum mit Möbeln</button>
           <button onclick="edToggleFigMenu(false); pcOpen('editor')">🖼 Bild aus meinem Material</button>
         </span></span>
       <button class="btn btn-xs" onclick="addFoxTip()" title="Fuchs mit Tipp-Sprechblase in diese Aufgabe">🦊 Tipp</button>
@@ -1373,6 +1375,7 @@ grant select, insert, update, delete on table public.notenmanager_data to authen
 
 <script src="figures.js"></script>
 <script src="figures-subjects.js"></script>
+<script src="figures-scenes.js"></script>
 <script src="pictures.js"></script>
 <script src="datastore.js"></script>
 <script src="privacy.js"></script>
