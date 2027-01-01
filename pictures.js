@@ -187,10 +187,10 @@ function pcSpec(p, blank = true) {
   };
 }
 
-/* Bilder der gewählten Stunde, die die KI nicht verwendet hat, kommen als Materialkasten an den Anfang */
+/* Bilder zum Auftrag (gewählte Stunde oder ohne Stunde), die die KI nicht verwendet hat, kommen als Materialkasten an den Anfang */
 function pcEnsureUsed(parsed) {
   const blocks = Array.isArray(parsed.blocks) ? parsed.blocks : (parsed.blocks = []);
-  const own = pcOfLesson(typeof crLesson === 'function' ? crLesson() : null);
+  const own = pcOfLesson(crOwn());
   const used = new Set(blocks.map(b => normalizeAiFigure(b && b.figure)).filter(f => f && f.kind === 'picture').map(f => f.spec.pic));
   const missing = own.filter(p => !used.has(p.id));
   blocks.unshift(...missing.map(p => ({
@@ -261,7 +261,6 @@ let pcDlg = null;
 
 function pcOpen(mode, editId) {
   const p = editId ? pcGet(editId) : null;
-  if (mode === 'create' && !crLessonMeta()) return showToast('Bitte zuerst eine Stunde wählen.');
   pcDlg = { mode, step: p ? 'info' : 'pick', editId: p ? p.id : '', doc: null, page: 1, sel: null,
     draft: p ? { ...p, marks: (p.marks || []).map(m => ({ ...m, pos: [...m.pos] })), url: pcUrl(p.id) } : null };
   openModal('pictureModal');
@@ -385,7 +384,7 @@ function pcRender() {
 
 function pcPickHtml() {
   const list = [...pcList()].reverse();
-  const verb = pcDlg.mode === 'editor' ? 'ins Blatt setzen' : 'für die Stunde nehmen';
+  const verb = pcDlg.mode === 'editor' ? 'ins Blatt setzen' : pcDlg.mode === 'create' && !crLessonMeta() ? 'für dieses Material nehmen' : 'für die Stunde nehmen';
   return `<p class="hint">Schneide eine Karikatur, ein Foto oder eine Zeichnung aus deinem Material aus. Das Bild geht nicht an die KI, sie liest nur deine Beschreibung.</p>
     <div class="pc-open">
       <label class="tp-btn tp-btn-petrol cr-file">📎 PDF, Word oder Bild öffnen<input type="file" id="pcFile" accept=".pdf,.docx,image/*" onchange="pcFileChosen(this)" /></label>
@@ -554,7 +553,7 @@ async function pcSave() {
   pcUse(id);
 }
 
-/* Vorhandenes oder neues Bild verwenden: an die Stunde hängen bzw. in die angetippte Aufgabe setzen */
+/* Vorhandenes oder neues Bild verwenden: an die Stunde bzw. den Auftrag hängen oder in die angetippte Aufgabe setzen */
 function pcUse(id) {
   const mode = pcDlg.mode, p = pcGet(id);
   if (!p) return;
@@ -568,8 +567,7 @@ function pcUse(id) {
     edTouched();
     return pcClose();
   }
-  const les = mode === 'lesson' ? editingLessonDraft : crEnsureLesson();
-  if (!les) return showToast('Bitte zuerst eine Stunde wählen.');
+  const les = mode === 'lesson' ? editingLessonDraft : crEnsureLesson() || crLoose;
   if (!Array.isArray(les.pictures)) les.pictures = [];
   if (!les.pictures.some(x => x.id === id)) les.pictures.push({ id });
   if (mode === 'create') commitChange();
@@ -583,10 +581,10 @@ function pcRefreshLists() {
 }
 
 function pcUnlink(mode, id) {
+  if (mode === 'create') crLoose.pictures = crLoose.pictures.filter(x => x.id !== id);
   const les = mode === 'lesson' ? editingLessonDraft : crLesson();
-  if (!les) return;
-  les.pictures = (les.pictures || []).filter(x => x.id !== id);
-  if (mode === 'create') commitChange();
+  if (les) les.pictures = (les.pictures || []).filter(x => x.id !== id);
+  if (les && mode === 'create') commitChange();
   pcRefreshLists();
 }
 
@@ -595,6 +593,7 @@ async function pcDelete(id) {
   if (!p || !confirm(`„${p.title}“ endgültig löschen? Auf allen Blättern, die das Bild verwenden, fehlt es dann.`)) return;
   state.pictures = pcList().filter(x => x.id !== id);
   state.lessons.forEach(l => { if (l.pictures) l.pictures = l.pictures.filter(x => x.id !== id); });
+  crLoose.pictures = crLoose.pictures.filter(x => x.id !== id);
   pcMem.delete(id);
   try { localStorage.setItem(PC_DELETED_KEY, JSON.stringify([...pcDeletedIds(), id])); } catch (e) {}
   commitChange();

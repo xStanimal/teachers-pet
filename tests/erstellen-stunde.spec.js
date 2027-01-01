@@ -50,9 +50,31 @@ test('Schritt 2 zeigt die Stunde: Buchseiten und Datei anhängen, gespeichert an
   expect(await page.evaluate(() => state.lessons.find(l => l.id === 'les_new').topic)).toBe('Freizeit');
 });
 
+test('Ohne Stunde: Buch und Datei gehen in den Auftrag, eine später gewählte Stunde übernimmt sie', async ({ page }) => {
+  await page.evaluate(() => { openAiForLessonId(null); crPick('worksheet'); document.getElementById('crLessonSelect').value = ''; crLessonChanged(); });
+  const before = await page.evaluate(() => JSON.stringify(state.lessons));
+  await page.fill('#crBookInfo', 'Green Line 3, S. 77');
+  await page.locator('#crBookInfo').press('Enter');
+  await page.locator('#crLessonBox input[type=file][multiple]').setInputFiles({ name: 'vokabeln.txt', mimeType: 'text/plain', buffer: Buffer.from('to dive – tauchen') });
+  await expect(page.locator('#crLessonBox .cr-att')).toContainText('vokabeln.txt');
+  await expect(page.locator('#crBookInfo')).toHaveValue('Green Line 3, S. 77');
+  expect(await page.evaluate(() => JSON.stringify(state.lessons))).toBe(before);
+  const count = () => page.evaluate(() => buildAiPromptPayload().contextText.split('to dive').length - 1);
+  expect(await count()).toBe(1);
+  await page.evaluate(() => { document.getElementById('crLessonSelect').value = 'les_1'; crLessonChanged(); });
+  await expect(page.locator('#crLessonBox .cr-att')).toContainText('vokabeln.txt');
+  expect(await page.evaluate(() => JSON.stringify(state.lessons))).toBe(before);   // erst beim Erstellen
+  await page.locator('#aiGenerateBtn').click();
+  await expect(page.locator('#aiStatusBanner')).toContainText(/✅|Fertig/, { timeout: 20000 });
+  expect(await page.evaluate(() => { const l = state.lessons.find(x => x.id === 'les_1'); return [l.bookInfo, l.attachments.length]; })).toEqual(['Access 2, S. 38; Green Line 3, S. 77', 1]);
+  expect(await count()).toBe(1);
+  await page.evaluate(() => openAiForLessonId(null));
+  expect(await page.evaluate(() => crLoose.attachments.length)).toBe(0);
+});
+
 test('Ohne Stunde: Hinweis; Stunde aus der Vorlage wird erst beim Anhängen angelegt', async ({ page }) => {
   await page.evaluate(() => { openAiForLessonId(null); crPick('worksheet'); document.getElementById('crLessonSelect').value = ''; crLessonChanged(); });
-  await expect(page.locator('#crLessonBox')).toContainText('oben eine Stunde wählen');
+  await expect(page.locator('#crLessonBox')).toContainText('auch ohne Stunde');
   const ttKey = await page.evaluate(() => {
     const o = [...document.querySelectorAll('#crLessonSelect option')].find(x => /^tt:/.test(x.value));
     return o ? o.value : null;

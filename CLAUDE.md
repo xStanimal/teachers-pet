@@ -127,6 +127,8 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   unter `notenmanager_create_v1` (`crRemember`/`crApplyRemembered`). `openAiAssistantModal` ruft `crOnOpen`, alte IDs und Funktionen bleiben.
 - Zur Stunde in Schritt 2 (`#crLessonBox`, `crRenderLessonBox`): Hinweis der Stunde davor (`handover`), Buch & Seiten (`lesson.bookInfo`, `crSetBookInfo`),
   Anhänge (`lesson.attachments`, `crAttachFiles` → `materialFileToAttachment` in planner.js: PDF/Word/Text, Fotos liest die KI aus, gespeichert nur Text).
+  Ohne Stunde landet alles in `crLoose` (nur im Speicher, bis der Assistent neu geöffnet wird); `crOwn()` = Stunde + `crLoose`, in den Prompt über
+  `crLoosePromptText`/`pcPromptText`. Wird vor dem Erstellen doch eine Stunde gewählt, übernimmt sie es (`crLooseToLesson`).
   Eine Stunde der Vorlage (`tt:`) wird erst beim Eintragen angelegt (`crEnsureLesson`). Beim Erstellen bekommt eine Stunde ohne Thema das Thema (`crTopicToLesson`).
 - Editor-Kopf: Zurück (`edClose`), Titel/Speicherstand (`edSyncChrome`), Schalter Beispiele (`edSetExamples`, alle Aufgaben aller Fassungen) und
   Lösungen (`setSolutionsVisible`), Drucken, Word, ⋯ (`#edMore`: Speichern, Aussehen, die alten Werkzeugleisten, Neu). `edSyncSwitches` setzt

@@ -4661,7 +4661,6 @@ td.cs-gt-les b { font-size: 15px; }
 .cr-att button:hover { background: var(--cream-100); }
 .cr-les-atts label.cr-file { position: relative; overflow: hidden; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 7px 14px; height: auto; min-height: 36px; line-height: 1.1; font-size: 14px; }
 .cr-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
-.cr-les-empty { font-size: 13px; color: var(--ink-500); font-weight: 600; }
 @media (max-width: 640px) { .cr-les-grid { grid-template-columns: 1fr; gap: 10px; } .cr-les-note { margin-left: 0; } }
 .cr-go { display: flex; margin: 6px 0 10px; }
 /* Fehlgeschlagener KI-Versuch: Meldung direkt über „Erstellen“, nur für diesen Versuch */

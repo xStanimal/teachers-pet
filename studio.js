@@ -92,6 +92,7 @@ function edHasSheet() {
 /* Aus openAiAssistantModal: Kurs/Stunde stehen schon, jetzt Schritt 1 zeigen */
 function crOnOpen(lessonId) {
   crPendingLessonKey = '';
+  crLoose = { bookInfo: '', attachments: [], pictures: [] };
   edClearAiStatus();
   if (typeof tpAiReady === 'function' && tpAiReady()) tpFetchUsage();   // Modell und Rest für Schritt 2
   const topic = document.getElementById('aiTopic');
@@ -247,6 +248,7 @@ function edOnNewSession(opts = {}) {
       crPendingLessonKey = '';
       if (id) activeAiLessonId = id;
     }
+    crLooseToLesson();
     crTopicToLesson();
     crRemember();
   }
@@ -772,6 +774,33 @@ async function edPrintWord(kind) {
    Anhänge (lesson.attachments, Foto/PDF/Word → Text über materialFileToAttachment) und den Hinweis der Stunde davor (handover).
    Alles wird an der Stunde gespeichert (virtuelle Stunden der Vorlage werden dafür angelegt) und geht wie bisher über die
    Stunden-Auswahl im Gedächtnis in den Prompt. */
+let crLoose = { bookInfo: '', attachments: [], pictures: [] };   // Material ohne Stunde, nur im Speicher bis zum nächsten Öffnen
+
+/* Was zum Auftrag gehört: Angaben der gewählten Stunde plus Material, das noch an keiner Stunde hängt */
+function crOwn() {
+  const les = crLesson() || {};
+  const join = (a, b) => [...(a || []), ...b.filter(x => !(a || []).some(y => y.id === x.id))];
+  const book = les.bookInfo || '';
+  return { bookInfo: book.includes(crLoose.bookInfo) ? book : [book, crLoose.bookInfo].filter(Boolean).join('; '), attachments: join(les.attachments, crLoose.attachments), pictures: join(les.pictures, crLoose.pictures) };
+}
+
+/* Beim Erstellen für eine Stunde: vorher lose angehängtes Material dort speichern */
+function crLooseToLesson() {
+  const les = crLesson();
+  if (!les || !(crLoose.bookInfo || crLoose.attachments.length || crLoose.pictures.length)) return;
+  const own = crOwn();
+  Object.assign(les, { bookInfo: own.bookInfo, attachments: own.attachments, pictures: own.pictures.map(p => ({ id: p.id })) });
+  commitChange();
+}
+
+/* Loses Material für den Prompt, ohne das, was schon über die ausgewählten Stunden drinsteht */
+function crLoosePromptText(lessons) {
+  const atts = crLoose.attachments.filter(a => !lessons.some(l => (l.attachments || []).some(x => x.id === a.id)));
+  const book = lessons.some(l => (l.bookInfo || '').includes(crLoose.bookInfo)) ? '' : crLoose.bookInfo;
+  if (!atts.length && !book) return '';
+  return `\n[Material der Lehrkraft für diesen Auftrag]\n${book ? `Lehrwerk/Seiten: ${book}\n` : ''}${atts.map(a => `Hinterlegtes Material (${a.name}):\n${a.text.slice(0, 3500)}\n`).join('')}`;
+}
+
 function crLesson() {
   return activeAiLessonId ? state.lessons.find(l => l.id === activeAiLessonId) || null : null;
 }
@@ -812,22 +841,22 @@ function crRenderLessonBox() {
   const box = document.getElementById('crLessonBox');
   if (!box) return;
   const meta = crLessonMeta();
-  if (!meta) {
-    box.innerHTML = `<div class="cr-les-empty">📎 Buchseiten oder Dateien anhängen: oben eine Stunde wählen. Dann bleibt alles an der Stunde gespeichert.</div>`;
-    return;
+  const own = crOwn();
+  const atts = own.attachments;
+  let head = `<b>Dein Material dazu</b><span class="tp-meta cr-les-note">auch ohne Stunde, gilt für diesen Auftrag</span>`;
+  let prev = null;
+  if (meta) {
+    const d = parseISODate(meta.date);
+    head = `<b>Zur Stunde</b><span class="tp-meta">${escapeHtml(`${TD_DAY_SHORT[d.getDay()]} ${formatGermanDate(meta.date).slice(0, 6)}${meta.slot ? ' · ' + meta.slot : ''}`)}</span><span class="tp-meta cr-les-note">wird an der Stunde gespeichert</span>`;
+    prev = crPrevHandover(meta);
   }
-  const les = meta.les;
-  const d = parseISODate(meta.date);
-  const when = `${TD_DAY_SHORT[d.getDay()]} ${formatGermanDate(meta.date).slice(0, 6)}${meta.slot ? ' · ' + meta.slot : ''}`;
-  const prev = crPrevHandover(meta);
-  const atts = (les && les.attachments) || [];
   box.innerHTML = `
-    <div class="cr-les-head"><b>Zur Stunde</b><span class="tp-meta">${escapeHtml(when)}</span><span class="tp-meta cr-les-note">wird an der Stunde gespeichert</span></div>
+    <div class="cr-les-head">${head}</div>
     ${prev ? `<div class="cr-les-prev">💡 Letzte Stunde (${escapeHtml(formatGermanDate(prev.date).slice(0, 6))}): ${escapeHtml(prev.handover)}</div>` : ''}
     <div class="cr-les-grid">
       <div class="form-group">
         <label for="crBookInfo">Buch &amp; Seiten</label>
-        <input type="text" id="crBookInfo" class="form-control" maxlength="200" value="${escapeHtml((les && les.bookInfo) || '')}"
+        <input type="text" id="crBookInfo" class="form-control" maxlength="200" value="${escapeHtml(own.bookInfo || '')}"
           placeholder="z. B. Green Line 3, S. 42–43, Ex. 4" onchange="crSetBookInfo(this.value)" onkeydown="if(event.key==='Enter')this.blur()" />
       </div>
       <div class="form-group">
@@ -836,7 +865,7 @@ function crRenderLessonBox() {
           ${atts.map(a => `<span class="cr-att" title="${escapeHtml(a.kind || '')}">📎 ${escapeHtml(a.name)}<button type="button" onclick="crRemoveAttachment('${a.id}')" aria-label="${escapeHtml(a.name)} entfernen">✕</button></span>`).join('')}
           <label class="tp-btn tp-btn-white tp-btn-small cr-file">📷 Buchseite<input type="file" accept="image/*" capture="environment" onchange="crAttachFiles(this)" /></label>
           <label class="tp-btn tp-btn-white tp-btn-small cr-file">📎 Datei<input type="file" accept=".pdf,.docx,.txt,image/*" multiple onchange="crAttachFiles(this)" /></label>
-          ${pcChipsHtml(les)}
+          ${pcChipsHtml(own)}
           <span id="crAttBusy" class="tp-meta" hidden>⏳ wird ausgelesen …</span>
         </div>
       </div>
@@ -846,6 +875,7 @@ function crRenderLessonBox() {
 function crSetBookInfo(v) {
   const text = String(v || '').trim();
   const les = text ? crEnsureLesson() : crLesson();
+  crLoose.bookInfo = les ? '' : text;
   if (!les || (les.bookInfo || '') === text) return;
   les.bookInfo = text;
   commitChange();
@@ -857,8 +887,7 @@ async function crAttachFiles(input) {
   const files = Array.from(input.files || []);
   input.value = '';
   if (!files.length) return;
-  const les = crEnsureLesson();
-  if (!les) return showToast('Bitte zuerst eine Stunde wählen.');
+  const les = crEnsureLesson() || crLoose;
   const busy = document.getElementById('crAttBusy');
   if (busy) busy.hidden = false;
   let added = 0;
@@ -875,7 +904,7 @@ async function crAttachFiles(input) {
   }
   if (added) {
     commitChange();
-    showToast(added === 1 ? 'Angehängt und an der Stunde gespeichert.' : `${added} Dateien angehängt und an der Stunde gespeichert.`);
+    showToast((added === 1 ? 'Angehängt' : `${added} Dateien angehängt`) + (les === crLoose ? '.' : ' und an der Stunde gespeichert.'));
   }
   renderAiContextLessons();
   crRenderLessonBox();
@@ -883,11 +912,11 @@ async function crAttachFiles(input) {
 
 function crRemoveAttachment(id) {
   const les = crLesson();
-  if (!les || !les.attachments) return;
-  const att = les.attachments.find(a => a.id === id);
-  if (!att || !confirm(`„${att.name}“ von der Stunde entfernen?`)) return;
-  les.attachments = les.attachments.filter(a => a.id !== id);
-  commitChange();
+  const att = crOwn().attachments.find(a => a.id === id);
+  const saved = !!les && (les.attachments || []).some(a => a.id === id);
+  if (!att || !confirm(`„${att.name}“ ${saved ? 'von der Stunde ' : ''}entfernen?`)) return;
+  crLoose.attachments = crLoose.attachments.filter(a => a.id !== id);
+  if (saved) { les.attachments = les.attachments.filter(a => a.id !== id); commitChange(); }
   renderAiContextLessons();
   crRenderLessonBox();
 }
