@@ -62,6 +62,19 @@ function tdSlotRange(slot) {
   return { from: tdMin(a.from), to: Math.max(tdMin(b.to), tdMin(a.to)), n: nums[0], n2: nums[nums.length - 1] };
 }
 
+/* Wie viele Unterrichtsstunden belegt ein Eintrag? „3./4./5. Std.“ = 3, „08:00–09:30“ = 2 (nach dem Stundenraster). Mindestens 1. */
+function tdSlotCount(slot) {
+  const r = tdSlotRange(slot);
+  if (!r) return 1;
+  if (r.n) return Math.max(1, r.n2 - r.n + 1);
+  const hit = periodTimes().filter(p => {
+    const from = tdMin(p.from), to = tdMin(p.to);
+    return Math.min(r.to, to) - Math.max(r.from, from) >= (to - from) / 2;
+  }).length;
+  return hit || Math.max(1, Math.round((r.to - r.from) / (typeof schSettings === 'function' ? schSettings().duration : 45)));
+}
+function tdCountHours(entries) { return entries.reduce((sum, e) => sum + tdSlotCount(e.les.slot), 0); }
+
 function openPeriodTimesModal() {
   renderPeriodTimesForm(periodTimes());
   openModal('periodTimesModal');
@@ -413,8 +426,9 @@ function tdWeekStats(iso) {
   for (let i = 0; i < 5; i++) {
     tdDayEntries(addDaysISO(mon, i)).forEach(e => {
       if (e.state === 'cancelled') return;
-      n++;
-      if (e.state === 'notopic' || e.state === 'nomat') open++;
+      const c = tdSlotCount(e.les.slot);
+      n += c;
+      if (e.state === 'notopic' || e.state === 'nomat') open += c;
     });
   }
   const corr = tdOpenCorrections().length;
@@ -462,10 +476,11 @@ function tdTrail(entries, title, nowMin, isToday) {
     </button>`;
   }).join('');
   const ready = entries.filter(e => e.state === 'ok').length;
-  const open = entries.filter(e => e.state === 'notopic' || e.state === 'nomat').length;
+  const open = tdCountHours(entries.filter(e => e.state === 'notopic' || e.state === 'nomat'));
+  const hours = tdCountHours(entries);
   return `<section class="tp-card tp-trail-card">
     <div class="tp-row"><h2 class="tp-h">${escapeHtml(title)}</h2><span class="tp-sp"></span>
-      <span class="tp-meta">${entries.length} ${entries.length === 1 ? 'Stunde' : 'Stunden'}${open ? ` · <b class="tp-o">${open} offen</b>` : ready ? ' · alles bereit' : ''}</span>
+      <span class="tp-meta">${hours} ${hours === 1 ? 'Stunde' : 'Stunden'}${open ? ` · <b class="tp-o">${open} offen</b>` : ready ? ' · alles bereit' : ''}</span>
       <button class="tp-link" onclick="tdOpenWeek('${entries[0] ? entries[0].les.date : toISODate(tdNowDate())}')">Woche ›</button></div>
     ${entries.length ? `<div class="tp-trail">${stops}</div>` : '<p class="tp-empty">Keine Stunden.</p>'}
   </section>`;
@@ -525,7 +540,7 @@ function tdWeekTile(mondayIso, todayIso, title) {
   const days = [0, 1, 2, 3, 4].map(i => {
     const iso = addDaysISO(mondayIso, i);
     const entries = tdDayEntries(iso).filter(e => e.state !== 'cancelled');
-    return { iso, n: entries.length, miss: iso < todayIso ? 0 : entries.filter(e => e.state === 'notopic' || e.state === 'nomat').length, free: !entries.length && tdFreeReason(iso) };
+    return { iso, n: tdCountHours(entries), miss: iso < todayIso ? 0 : tdCountHours(entries.filter(e => e.state === 'notopic' || e.state === 'nomat')), free: !entries.length && tdFreeReason(iso) };
   });
   const max = Math.max(4, ...days.map(d => d.n));
   const exams = [];
@@ -544,7 +559,7 @@ function tdWeekTile(mondayIso, todayIso, title) {
       <span class="tp-link">${tdIcon('next')}</span></div>
     <div class="tp-bars">${days.map(d => {
       const dd = parseISODate(d.iso);
-      return `<div class="tp-bar-col${d.iso === todayIso ? ' today' : ''}${d.free ? ' free' : ''}" title="${d.free ? escapeHtml(d.free) : `${d.n} Stunden${d.miss ? `, ${d.miss} offen` : ''}`}">
+      return `<div class="tp-bar-col${d.iso === todayIso ? ' today' : ''}${d.free ? ' free' : ''}" title="${d.free ? escapeHtml(d.free) : `${d.n} ${d.n === 1 ? 'Stunde' : 'Stunden'}${d.miss ? `, ${d.miss} offen` : ''}`}">
         <div class="tp-bar" style="height:${d.free ? 100 : Math.max(10, Math.round(d.n / max * 100))}%">${d.miss ? `<i>${d.miss}</i>` : ''}</div>
         <span>${TD_DAY_SHORT[dd.getDay()]}</span></div>`;
     }).join('')}</div>
@@ -618,7 +633,7 @@ function tdTomorrowTile(todayIso, nowMin) {
 }
 
 function tdDoneCard(entries, todayIso, nowMin) {
-  const held = entries.filter(e => e.state !== 'cancelled').length;
+  const held = tdCountHours(entries.filter(e => e.state !== 'cancelled'));
   const fu = tdFollowUps(todayIso, nowMin);
   return `<section class="tp-card tp-hero tp-hero-free"><img class="tp-fox" src="icons/fox-daumen.png" alt="" width="300" height="300" />
     <div class="tp-lbl">Unterricht geschafft</div>

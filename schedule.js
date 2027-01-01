@@ -260,7 +260,7 @@ function renderSchedule() {
   const { periods, map, loose } = schGrid();
   const todayDow = tdNowDate().getDay();
   const nCourses = state.courses.length;
-  const total = state.timetable.length;
+  const total = state.timetable.reduce((sum, tt) => sum + tdSlotCount(tt.slot), 0);
   const minutesWeek = state.timetable.reduce((s, tt) => s + (tdCourse(tt.courseId) ? schSlotMinutes(tt.slot) : 0), 0);
 
   let rows = '';
@@ -280,7 +280,7 @@ function renderSchedule() {
       rows += `<td class="sch-td${d === todayDow ? ' today' : ''}"${span > 1 ? ` rowspan="${span}"` : ''}>
         <button class="sch-cell${course ? ' on' : ''}${picking ? ' picking' : ''}" data-cell="${d}:${p.n}" style="${course ? `--c:${tdCourseColor(course)}` : ''}"
           onclick="schPick(${d}, ${p.n}, event)" aria-label="${SCH_DAY_NAMES[d]}, ${p.n}. Stunde: ${course ? escapeHtml(course.name) : 'frei'}">
-          ${course ? `<b>${escapeHtml(course.name)}</b><small>${c.n2 > c.n ? `Doppelstunde · ${schSlotMinutes(c.tt.slot)} Min.` : `${schSlotMinutes(c.tt.slot)} Min.`}</small>` : '<span class="sch-plus">+</span>'}
+          ${course ? `<b>${escapeHtml(course.name)}</b><small>${c.n2 > c.n ? `${c.n2 - c.n > 1 ? `${c.n2 - c.n + 1} Stunden` : 'Doppelstunde'} · ${schSlotMinutes(c.tt.slot)} Min.` : `${schSlotMinutes(c.tt.slot)} Min.`}</small>` : '<span class="sch-plus">+</span>'}
         </button>${picking ? schPickerHtml(d, p.n, c) : ''}</td>`;
     });
     rows += '</tr>';
