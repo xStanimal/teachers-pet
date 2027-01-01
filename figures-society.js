@@ -75,7 +75,9 @@ const SO_ICONS = {
 /* ---------- Verfassungsschaubild ----------
    organs: Schlüssel: [Name, Zusatz, Zeichen, x, y, Breite, Höhe]  (x, y = linke obere Ecke, Breite des Blatts 700)
    links:  [von, nach, Text, { s: Seite von+nach 'tb'|'rl'…, x|y: Lage der Linie, two: Pfeil in beide Richtungen, over: Höhe des Umwegs oben }]
-   Inhalte geprüft an: Grundgesetz, WRV und RV 1871 (Artikel in den Texten), Klett-/bpb-Material zu 1791. */
+   Inhalte geprüft an: Grundgesetz, WRV und RV 1871 (Artikel in den Texten), Klett-/bpb-Material zu 1791.
+   Bund: bundestag.de, bundesrat.de, bpb.de. EU: european-union.europa.eu, curia.europa.eu, bpb.de. USA: usa.gov, archives.gov, trumanlibrary.gov.
+   Athen: bpb.de (Informationen zur politischen Bildung 332). Rom: Uni Trier, Übersicht zur römischen Republik. */
 const SO_STATES = {
   grundgesetz: {
     label: 'Bundesrepublik Deutschland (Grundgesetz)', title: 'Die Verfassungsorgane der Bundesrepublik Deutschland',
@@ -165,7 +167,7 @@ const SO_STATES = {
     organs: {
       er: ['Europäischer Rat', 'Staats- und Regierungschefs; gibt die Richtung vor', 'council', 0, 0, 190, 84],
       kom: ['Europäische Kommission', '27 Mitglieder; schlägt Gesetze vor', 'government', 290, 0, 180, 84],
-      gh: ['Europäischer Gerichtshof', 'ein Mitglied je Staat; wacht über das EU-Recht', 'court', 530, 0, 170, 84],
+      gh: ['Europäischer Gerichtshof', '27 Richter/innen, je Staat eine/r; wacht über das EU-Recht', 'court', 530, 0, 170, 84],
       rat: ['Rat der EU', 'Ministerinnen und Minister der Staaten', 'council', 0, 160, 190, 74],
       ep: ['Europäisches Parlament', '720 Abgeordnete, 5 Jahre', 'parliament', 290, 160, 180, 74],
       nat: ['Nationale Regierungen', '27 Mitgliedstaaten', 'government', 0, 292, 190, 58],
@@ -190,31 +192,31 @@ const SO_STATES = {
   rom: {
     label: 'Römische Republik', title: 'Die Verfassung der römischen Republik',
     organs: {
-      senat: ['Senat', '300 ehemalige Amtsträger; lenkt die Politik', 'council', 0, 0, 170, 216],
+      senat: ['Senat', 'etwa 300 ehemalige Amtsträger (später 600); lenkt die Politik', 'council', 0, 0, 170, 216],
       diktator: ['Diktator', 'nur in Notlagen, höchstens 6 Monate', 'helmet', 262, 0, 180, 70],
-      mag: ['Magistrate', '2 Konsuln, Prätoren, Ädilen, Quästoren; 1 Jahr', 'person', 262, 132, 180, 84],
+      mag: ['Magistrate', '2 Konsuln, Prätoren, Ädilen, Quästoren: 1 Jahr; 2 Zensoren: 18 Monate', 'person', 262, 132, 180, 84],
       tribune: ['10 Volkstribune', 'schützen die Plebejer; 1 Jahr', 'person', 530, 132, 170, 84],
       vv: ['Volksversammlungen', 'beschließen auch Gesetze', 'people', 200, 286, 242, 52],
       plebs: ['Versammlung der Plebejer', '', 'people', 500, 286, 200, 52],
       volk: ['Römische Bürger', 'nur Männer: Patrizier und Plebejer', 'people', 0, 396, 700, 44],
       ohne: ['Ohne politische Rechte', 'Frauen, Sklavinnen und Sklaven', '', 0, 452, 700, 40]
     },
-    links: [['senat', 'mag', 'berät', { y: 156 }], ['mag', 'senat', 'danach Mitglied', { y: 196 }], ['mag', 'diktator', 'Konsul ernennt', {}], ['tribune', 'mag', 'Veto', {}],
+    links: [['senat', 'mag', 'berät', { y: 156 }], ['mag', 'senat', 'danach oft Mitglied', { y: 196 }], ['mag', 'diktator', 'Konsul ernennt', {}], ['tribune', 'mag', 'Veto', {}],
       ['vv', 'mag', 'wählen', {}], ['plebs', 'tribune', 'wählt', {}], ['volk', 'vv', 'nehmen teil', {}], ['volk', 'plebs', 'Plebejer nehmen teil', {}]]
   },
   gesetzgebung: {
     label: 'Gesetzgebung im Bund', title: 'Wie ein Bundesgesetz entsteht',
     organs: {
-      breg: ['Bundesregierung', '', 'government', 0, 0, 180, 46],
-      mdb: ['Abgeordnete', 'eine Fraktion oder 5 % des Bundestags', 'people', 0, 62, 180, 58],
-      br1: ['Bundesrat (Initiative)', '', 'council', 0, 136, 180, 46],
-      bt: ['Bundestag', 'berät in drei Lesungen und stimmt ab', 'parliament', 272, 0, 180, 182],
+      breg: ['Bundesregierung', 'Bundesrat nimmt zuerst Stellung', 'government', 0, 0, 180, 54],
+      mdb: ['Abgeordnete', 'eine Fraktion oder 5 % des Bundestags', 'people', 0, 64, 180, 58],
+      br1: ['Bundesrat (Initiative)', 'Regierung nimmt zuerst Stellung', 'council', 0, 132, 180, 70],
+      bt: ['Bundestag', 'berät in drei Lesungen und stimmt ab', 'parliament', 272, 0, 180, 202],
       br: ['Bundesrat', 'stimmt zu oder kann Einspruch erheben', 'council', 272, 250, 180, 74],
       va: ['Vermittlungsausschuss', 'je 16 Mitglieder aus Bundestag und Bundesrat', 'people', 520, 120, 180, 84],
       bp: ['Bundespräsident/in', 'prüft und unterschreibt', 'person', 272, 392, 180, 60],
       bgbl: ['Bundesgesetzblatt', 'Das Gesetz wird verkündet.', 'paper', 540, 392, 160, 60]
     },
-    links: [['breg', 'bt', 'Entwurf', { y: 23 }], ['mdb', 'bt', 'Entwurf', { y: 91 }], ['br1', 'bt', 'Entwurf', { y: 159 }], ['bt', 'br', 'beschlossenes Gesetz', {}],
+    links: [['breg', 'bt', 'Entwurf', { y: 27 }], ['mdb', 'bt', 'Entwurf', { y: 93 }], ['br1', 'bt', 'Entwurf', { y: 167 }], ['bt', 'br', 'beschlossenes Gesetz', {}],
       ['br', 'va', 'ruft an', { elbow: [610, 287] }], ['va', 'bt', 'schlägt vor', { y: 150 }], ['br', 'bp', 'Gesetz kommt zustande', {}], ['bp', 'bgbl', 'Auftrag', {}]]
   }
 };
@@ -327,13 +329,15 @@ function renderStateFigure(spec, ctx) {
   return { height: top + H + 3 };
 }
 
-/* ---------- Gesellschaftspyramide ---------- */
+/* ---------- Gesellschaftspyramide ----------
+   Lehnspyramide bewusst ohne Bauern: Sie gehören zur Grundherrschaft, nicht zum Lehnswesen (public-history-weekly.org 2-2014-23).
+   Ägypten: giza.fas.harvard.edu („Social Status“), planet-wissen.de; ob man von Sklaverei sprechen kann, ist umstritten, daher „Unfreie“. */
 
 const SO_SOCIETIES = {
   lehnswesen: {
     label: 'Lehnspyramide im Mittelalter', title: 'Die Lehnspyramide', down: 'geben Lehen (Land, Ämter) und Schutz', up: 'schulden Treue, Rat und Kriegsdienst',
     levels: [{ name: 'König', people: ['king'], note: 'oberster Lehnsherr' }, { name: 'Kronvasallen', people: ['bishop', 'noble', 'noble'], note: 'Herzöge, Grafen, Bischöfe und Äbte' },
-      { name: 'Untervasallen', people: ['knight', 'knight'], note: 'Ritter und Dienstleute' }, { name: 'Bauern', people: ['farmer', 'farmerwoman'], note: 'meist unfrei; gehören nicht zu den Vasallen, leisten Abgaben und Frondienste' }]
+      { name: 'Untervasallen', people: ['knight', 'knight'], note: 'Ritter und Dienstleute' }]
   },
   staende1789: {
     label: 'Ständegesellschaft in Frankreich vor 1789', title: 'Die Ständegesellschaft in Frankreich vor 1789', down: '', up: '',
@@ -345,7 +349,7 @@ const SO_SOCIETIES = {
     label: 'Gesellschaft im alten Ägypten', title: 'Die Gesellschaft im alten Ägypten', down: 'befehlen', up: 'leisten Abgaben und Arbeit',
     levels: [{ name: 'Pharao', people: ['pharaoh'], note: 'König, gilt als göttlich' }, { name: 'Wesir, hohe Beamte, Priester', people: ['vizier', 'egyptianpriest'], note: 'verwalten das Land und die Tempel' },
       { name: 'Schreiber', people: ['scribe'], note: 'halten Ernten, Abgaben und Gesetze fest' }, { name: 'Handwerker, Händler, Soldaten', people: ['craftsman', 'merchant', 'soldier'], note: 'arbeiten für Hof, Tempel und Markt' },
-      { name: 'Bauern', people: ['farmer', 'farmerwoman'], note: 'die große Mehrheit; geben einen Teil der Ernte ab' }, { name: 'Unfreie und Kriegsgefangene', people: ['servant'], note: 'haben kaum Rechte' }]
+      { name: 'Bauern', people: ['farmer', 'farmerwoman'], note: 'die große Mehrheit; geben einen Teil der Ernte ab' }, { name: 'Unfreie und Kriegsgefangene', people: ['servant'], note: 'dienen Hof, Tempeln und Haushalten, haben nur wenige Rechte' }]
   }
 };
 const SO_SOCIETY_ALIASES = { lehnspyramide: 'lehnswesen', lehen: 'lehnswesen', staende: 'staende1789', staendegesellschaft: 'staende1789', frankreich1789: 'staende1789', altesaegypten: 'aegypten', egypt: 'aegypten' };
