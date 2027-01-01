@@ -171,6 +171,11 @@ function updateAiThinkingHint() {
     hint.textContent = 'Das gewählte Modell hat keine einstellbare Denktiefe.';
     return;
   }
+  if (tpRunsWithoutThinking()) {
+    hint.className = 'hint';
+    hint.textContent = 'Dieses Material erstellt Claude Haiku, dort wirkt die Denktiefe nicht.' + (aiHighThinkingReasons().length ? ' Prüfe Rechnungen und Lösungen bitte besonders genau.' : '');
+    return;
+  }
   const reasons = aiHighThinkingReasons();
   if (!reasons.length) {
     hint.className = 'hint';

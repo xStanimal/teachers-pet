@@ -4955,6 +4955,11 @@ td.cs-gt-les b { font-size: 15px; }
   .cr-tiles-small { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ed-titlebox b, .cr-head h2 { font-size: 24px; }
 }
+/* Handy: Grafiken nicht auf Bildschirmbreite schrumpfen, sonst ist die Schrift zu klein; stattdessen seitlich wischen */
+@media screen and (max-width: 760px) {
+  #printArea:not(.print-measure) .ws-figure-canvas { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  #printArea:not(.print-measure) .ws-figure-canvas > svg { min-width: 560px; max-width: none; }
+}
 @media (max-width: 760px) {
   #aiAssistantModal .ed-modal { padding: 14px 12px 110px; }
   .cr-tiles { grid-template-columns: 1fr 1fr; gap: 10px; }

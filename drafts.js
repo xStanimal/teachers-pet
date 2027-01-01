@@ -56,7 +56,7 @@ function draftAiFinished(ok) {
   if (!draftSession.pending) return;
   const prev = draftSession.prev;
   if (ok) {
-    draftSession = { id: draftSession.id, job: draftSession.job, armed: draftSession.armed, baseline: draftSession.baseline };
+    draftSession = { id: draftSession.id, job: draftSession.job, armed: draftSession.armed, baseline: draftSession.baseline, lesson: activeAiLessonId || null };
     if (draftSession.armed) draftSchedule();
     return;
   }

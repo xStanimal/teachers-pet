@@ -1379,7 +1379,7 @@ kind "matching" (Verbinden/Zuordnen, Pflicht bei type "zuordnung"): {"leftTitle"
 /* Weitere Typen (figures-subjects.js) hängen ihre Beschreibung an FIGURE_PROMPT_PARTS an (Text oder Funktion des Fachs) */
 function getFigurePromptGuide(course) {
   const subject = course ? detectCourseSubject(course).key : '';
-  return FIGURE_PROMPT_PARTS.map(p => typeof p === 'function' ? p(subject) : p).filter(Boolean).join('\n');
+  return FIGURE_PROMPT_PARTS.map(p => typeof p === 'function' ? p(subject, course) : p).filter(Boolean).join('\n');
 }
 
 /* ---------- Figure-Element: anlegen, zeichnen, bearbeiten ---------- */
@@ -1407,6 +1407,24 @@ function normalizeAiFigure(raw) {
     spec,
     ai: true                                              // von der KI: eigene Inhalte bekommen den Hinweis „bitte prüfen“
   };
+}
+
+/* SVG-Text kennt kein HTML: <sup>/<sub> der KI werden zu echten Hoch- und Tiefzeichen, andere Textauszeichnung fällt weg */
+const FIG_SUP = { 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹', '+': '⁺', '-': '⁻', '−': '⁻', n: 'ⁿ', x: 'ˣ', a: 'ᵃ', b: 'ᵇ', m: 'ᵐ', k: 'ᵏ', i: 'ⁱ', '(': '⁽', ')': '⁾' };
+const FIG_SUB = { 0: '₀', 1: '₁', 2: '₂', 3: '₃', 4: '₄', 5: '₅', 6: '₆', 7: '₇', 8: '₈', 9: '₉', '+': '₊', '-': '₋', '−': '₋', n: 'ₙ', x: 'ₓ', a: 'ₐ', i: 'ᵢ', k: 'ₖ', m: 'ₘ', '(': '₍', ')': '₎' };
+function figPlainText(s) {
+  if (!/<\/?(?:sup|sub|b|i|em|strong|u|br|span)\b/i.test(s)) return s;
+  const shift = (map, mark) => (_, t) => {
+    const chars = [...t.replace(/<[^>]*>/g, '').trim()];
+    return chars.every(c => map[c]) ? chars.map(c => map[c]).join('') : mark + (chars.length > 1 ? `(${chars.join('')})` : chars.join(''));
+  };
+  return s.replace(/<sup\b[^>]*>(.*?)<\/sup>/gi, shift(FIG_SUP, '^')).replace(/<sub\b[^>]*>(.*?)<\/sub>/gi, shift(FIG_SUB, '_'))
+    .replace(/<br\s*\/?>/gi, ' ').replace(/<\/?(?:sup|sub|b|i|em|strong|u|span)\b[^>]*>/gi, '');
+}
+function figPlainSpec(v) {
+  if (typeof v === 'string') return figPlainText(v);
+  if (Array.isArray(v)) return v.map(figPlainSpec);
+  return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, figPlainSpec(x)])) : v;
 }
 
 function readFigureData(figEl) {
@@ -1460,7 +1478,7 @@ function renderFigureInto(el) {
   const svg = svgEl('svg', { xmlns: FIG_NS, class: 'ws-figure-svg', role: 'img', 'font-family': 'Arial, Helvetica, sans-serif' });
   if (fig.caption) svg.setAttribute('aria-label', fig.caption);
   try {
-    const { height, aiSketch, notes } = FIGURE_KINDS[fig.kind].render(fig.spec || {}, { svg, maxHeightUnits });
+    const { height, aiSketch, notes } = FIGURE_KINDS[fig.kind].render(fig.kind === 'freesketch' ? fig.spec || {} : figPlainSpec(fig.spec || {}), { svg, maxHeightUnits });
     const h = Math.ceil(Math.max(20, height));
     svg.setAttribute('viewBox', `0 0 ${FIG_W} ${h}`);
     // Seitenverhältnis halten und auf die Größenstufe begrenzen
@@ -1671,7 +1689,7 @@ function buildFigureFields(spec) {
     if (typeof value === 'boolean') {
       return `<label class="fig-field fig-field-check"><input type="checkbox" data-path="${p}" data-kind="bool" ${value ? 'checked' : ''}/> ${escapeHtml(name)}</label>`;
     }
-    const options = key === 'template' ? soTemplateOptions(value) : null;
+    const options = key === 'template' ? (soTemplateOptions(value) || skTemplateOptions(value)) : null;
     if (options) return `<label class="fig-field"><span>${escapeHtml(name)}</span><select class="form-control" data-path="${p}" data-kind="str">${options}</select></label>`;
     if (Array.isArray(value)) {
       return `<label class="fig-field"><span>${escapeHtml(name)}</span><input class="form-control" data-path="${p}" data-kind="${value.every(v => typeof v === 'number') ? 'numlist' : 'strlist'}" value="${escapeHtml(value.map(v => typeof v === 'number' ? figNum(v, 4) : v).join(value.every(v => typeof v === 'number') ? '; ' : ' | '))}"/></label>`;
