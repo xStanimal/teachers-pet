@@ -434,17 +434,18 @@ Object.entries(SK_LIBRARY).forEach(([key, t]) => {
 /* Die sieben älteren Vorlagen (figures-subjects.js) gehören alle zur Biologie */
 Object.values(FIG_SKETCHES).forEach(t => { if (!t.for) t.for = ['bio']; });
 
-/* Vorlagen, die zum Fach passen. NaWi, Sachunterricht und unbekannte Fächer bekommen mehrere Bereiche,
-   Fächer ohne eigene Vorlage (Mathe, Geschichte …) keine. */
-function skTemplatesFor(subject, course) {
+/* Fachbereiche für den KI-Auftrag; null = Fach unbekannt, alles anbieten. NaWi und Sachunterricht decken mehrere Bereiche ab. */
+function skSubjectKeys(subject, course) {
   const text = course ? `${courseProfile(course).subject || ''} ${course.name || ''}` : '';
-  let keys = [subject];
-  if (/nawi|naturwiss|\bnw\b/i.test(text)) keys = ['bio', 'physik', 'chemie'];
-  else if (/sachunterr|sachkunde|\bsu\b/i.test(text)) keys = ['sachunterricht'];
-  else if (/technik/i.test(text)) keys = ['technik', 'physik'];
-  else if (/gesellschaftslehre|\bgl\b/i.test(text)) keys = ['erdkunde'];
-  const all = Object.entries(FIG_SKETCHES);
-  return !subject || (subject === 'allgemein' && keys[0] === 'allgemein') ? all : all.filter(([, t]) => t.for.some(f => keys.includes(f)));
+  if (/nawi|naturwiss|\bnw\b/i.test(text)) return ['bio', 'physik', 'chemie'];
+  if (/sachunterr|sachkunde|\bsu\b/i.test(text)) return ['sachunterricht'];
+  if (/technik/i.test(text)) return ['technik', 'physik'];
+  if (/gesellschaftslehre|\bgl\b/i.test(text)) return ['erdkunde'];
+  return !subject || subject === 'allgemein' ? null : [subject];
+}
+function skTemplatesFor(subject, course) {
+  const keys = skSubjectKeys(subject, course);
+  return Object.entries(FIG_SKETCHES).filter(([, t]) => !keys || t.for.some(f => keys.includes(f)));
 }
 
 function skPromptText(subject, course) {

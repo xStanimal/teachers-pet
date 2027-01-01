@@ -55,6 +55,9 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - `figures-scenes.js` – gezeichnete Szenen: Stadtplan mit berechneten Wegen (`town`), Raum mit Möbeln (`room`). Wird nach `figures-subjects.js` geladen.
 - `figures-society.js` – Schaubilder für Geschichte/Politik: Verfassungen (`state`), Gesellschaftspyramide (`society`), Sitzverteilung (`parliament`).
   Wird nach `figures-scenes.js` geladen.
+- `figures-sketches.js` – Skizzenbibliothek Teil 2 (`SK_LIBRARY` → `FIG_SKETCHES`): gezeichnete, beschriftbare Vorlagen für Bio, Physik, Chemie, Erdkunde, Grundschule.
+- `figures-calc.js` – berechnete Grafiken: Strahlengang, Schalenmodell, Kreuzungsschema, Uhr, Brüche, Zahlenmauer, Punktefeld, Körper, Dreieck.
+  Beide werden nach `figures-society.js`, vor `pictures.js` geladen.
 - `pictures.js` – Bilder der Lehrkraft (Karikatur, Foto, Zeichnung aus PDF/Word/Foto ausschneiden, Grafik-Typ `picture`, eigener Speicher und
   verschlüsselter Abgleich). Wird nach `figures-society.js` geladen.
 - `lessonplan.js` – Lehreransicht für „Komplette Stunde“/„Stundenphase“ (Verlaufsplan, Material, Druckpaket).
@@ -457,6 +460,17 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - Sitzverteilung: Mehrheit, Bündnisse und Sitze aus Stimmen (Sainte-Laguë, `soSeatsFromVotes`) rechnet die App, die Ergebnisse stehen nur im Lösungsblatt.
 - Eigene Schichten (`levels`) und erfundene Parteien sind erlaubt, Figuren kommen aus `SO_PEOPLE`. Vergleiche über `soKey` (mit Ziffern), nicht `saKey`.
 - Einträge in `FIGURE_PROMPT_PARTS` dürfen Funktionen des Fachs sein (`getFigurePromptGuide(course)`): Der Teil fehlt in Mathe, Naturwissenschaften usw. (`SO_NOT_FOR`).
+
+## Skizzen und berechnete Grafiken (figures-sketches.js, figures-calc.js)
+
+- Skizze = fester Code auf 320 × 260 (`skPen`: `t` Röhre, `l` Linie, `f` Pfeil), Eintrag `{ label, for: [Fächer], box, draw, parts { schlüssel: [x, y, Name] } }`. Die KI nennt nur
+  `template`, `labels[{ part, text, blank, mark }]`. `skPromptText` baut den Auftrag aus der Bibliothek, gefiltert nach Fach (`skSubjectKeys`: NaWi, Sachunterricht, Technik
+  decken mehrere Bereiche ab, `null` = alles). Neue Vorlage = Eintrag dort, Anker einzeln ansehen, Fakten nachschlagen.
+- Berechnete Typen: Die KI gibt nur die Angaben, die App rechnet (`caLens`, `caSnell`, `caShells`, `caCross`, `caTimeWords`, `caWall`/`caWallGiven`, `caSolveTriangle`).
+  Ergebnisse nur in `.fig-sol`, Schreiblinien in `.fig-stu`. Unmögliche Angaben werfen einen Fehler oder setzen `svg.dataset.figProblem` (KI-Nachbesserung).
+  Auftragstexte mit Fach und Jahrgang in `CA_PROMPTS`; jeder Typ in `FIGURE_KINDS` muss im Auftrag vorkommen (Test).
+- Pflege: Pflichtausstattung am Fahrrad folgt der StVZO (Quelle ADFC, Stand 01.2027).
+- `figPlainSpec` wandelt `<sup>`/`<sub>` der KI in Zeichen um und entfernt andere Tags. Haiku läuft auf dem eigenen Server ohne Denktiefe (`tpRunsWithoutThinking`), die App sagt das.
 
 ## Bilder der Lehrkraft (pictures.js)
 

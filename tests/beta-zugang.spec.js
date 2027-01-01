@@ -221,6 +221,11 @@ test('KI über Teacher’s Pet: ohne Schlüssel, Modell des Tarifs, Zählung je 
   await expect(page.locator('#aiStatusBanner')).toContainText(/✅|Fertig/, { timeout: 20000 });
   await expect(page.locator('#printArea .ws-block').first()).toBeVisible();
 
+  // Haiku läuft auf dem Server ohne einstellbare Denktiefe: das steht im Auftrag, bei der Klassenarbeit (Sonnet) nicht
+  const hint = (type) => page.evaluate((t) => { const el = document.getElementById('aiPresetType'), old = el.value; el.value = t; updateAiThinkingHint(); const h = document.getElementById('aiThinkingHint').textContent; el.value = old; updateAiThinkingHint(); return h; }, type);
+  expect(await hint('worksheet')).toContain('dort wirkt die Denktiefe nicht');
+  expect(await hint('exam')).not.toContain('dort wirkt die Denktiefe nicht');
+
   expect(world.upstream.length).toBeGreaterThan(0);
   const call = world.upstream[0];
   expect(call.url).toBe('https://bedrock-runtime.eu-central-1.amazonaws.com/model/eu.anthropic.claude-haiku-4-5-20251001-v1%3A0/invoke-with-response-stream');

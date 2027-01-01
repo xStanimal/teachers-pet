@@ -112,3 +112,18 @@ test('Gelungener Versuch nach einem Fehlschlag wird wie gewohnt an der Stunde ge
   await expect(page.locator('#crError')).toBeHidden();
   await expect.poll(() => stored(page), { timeout: 8000 }).toEqual({ drafts: 0, mats: ['Altes Blatt', 'Simple Past – Übung'] });
 });
+
+test('Assistent schon für eine andere Stunde offen: das alte Blatt landet nicht an der neuen Stunde', async ({ page }) => {
+  mode = 'ok';
+  await page.evaluate(() => { openAiForLessonId('les_1'); crPick('worksheet'); });
+  await page.locator('#aiGenerateBtn').click();
+  await expect(page.locator('#aiStatusBanner')).toContainText('Fertig', { timeout: 20000 });
+  const r = await page.evaluate(() => {
+    state.lessons.push({ ...structuredClone(state.lessons[0]), id: 'les_neu', generatedMaterials: [] });
+    wsSavedTo = null;
+    activeAiLessonId = 'les_neu';
+    const saved = edAutoSaveToLesson();
+    return [saved, state.lessons.find(l => l.id === 'les_neu').generatedMaterials.length];
+  });
+  expect(r).toEqual([false, 0]);
+});
