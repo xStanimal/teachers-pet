@@ -350,6 +350,9 @@ function buildAiPromptPayload(opts = {}) {
     });
   }
 
+  // Bilder der Lehrkraft (pictures.js): nur Titel, Beschreibung und Nummern, nie das Bild
+  contextText += pcPromptText(selectedLessons, type);
+
   // Notizen „Was lief gut, was ändern?“ aus früheren Stunden zum selben Thema
   const reflections = relatedReflections(courseId, selectedLessons, [custom, topic].filter(Boolean).join(' '));
   if (reflections.length) {
@@ -872,6 +875,7 @@ async function runAiGeneration() {
       effort, timeoutMs: aiTimeoutMs(model, 'sheet'), onStatus: setStatus, onProgress: setStatus
     }, { kind: 'sheet', minutes: getAiDurationMinutes() });
     await ensureFigureAssets((parsed.blocks || []).map(b => b && b.figure && b.figure.kind));
+    const picNote = pcEnsureUsed(parsed);
     const { totalMinutes } = renderGeneratedSheetInEditor(parsed, course, type);
     draftAiFinished(true);   // erst jetzt gibt es ein Ergebnis, das gesichert wird (drafts.js)
     const repair = await repairProblemFigures(aiCfg, model, effort, systemInstruction, setStatus);
@@ -885,7 +889,7 @@ async function runAiGeneration() {
       ? `⚠️ Notlösung: ${aiModelLabel(model)} war ausgelastet, dieses Blatt wurde mit dem einfacheren Modell ${aiModelLabel(AI_FALLBACK_MODEL)} erstellt – bitte genau prüfen oder später erneut generieren. `
       : '';
     const repairNote = repair.tried ? ` Grafiken automatisch nachgebessert: ${repair.fixed} von ${repair.tried}.` : '';
-    status.textContent = thinNote + fallbackNote + info + repairNote + ' Du kannst jetzt direkt im Blatt klicken und alles anpassen.' + note;
+    status.textContent = thinNote + fallbackNote + info + picNote + repairNote + ' Du kannst jetzt direkt im Blatt klicken und alles anpassen.' + note;
   } catch (err) {
     const msg = aiErrorText(err, true);
     status.textContent = '❌ Fehler: ' + msg;
@@ -898,7 +902,7 @@ async function runAiGeneration() {
 /* ---------- Grafiken mit der KI nachbessern oder neu erstellen ---------- */
 
 function brokenAiFigure(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+  if (!raw || typeof raw !== 'object' || raw.kind === 'picture') return null;
   return { kind: 'broken', size: 'medium', caption: '', spec: {}, raw: { kind: String(raw.kind || ''), specJson: String(raw.specJson || '').slice(0, 20000) } };
 }
 
@@ -957,7 +961,7 @@ async function aiRewriteFigures(aiCfg, model, effort, systemInstruction, tasks, 
 async function repairProblemFigures(aiCfg, model, effort, systemInstruction, onStatus) {
   const tasks = [];
   document.querySelectorAll('#wsBlocksContainer figure.ws-figure').forEach(el => {
-    if (el.classList.contains('ws-figure-loading')) return;
+    if (el.classList.contains('ws-figure-loading') || readFigureData(el)?.kind === 'picture') return;
     const err = el.querySelector('.ws-figure-errmsg');
     const warn = el.querySelector('.ws-figure-warn');
     if (el.classList.contains('ws-figure-error') || err || warn) {

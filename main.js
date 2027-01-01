@@ -18,10 +18,11 @@ function openSyncModal() {
   openModal('syncModal');
 }
 
-function exportJSONBackup() {
+async function exportJSONBackup() {
   // Förderhinweise liegen nur lokal (support.js) und kommen nur in diese Datei, damit man sie mitnehmen kann
   const support = supportBackupPayload();
-  const data = support ? { ...state, supportLocal: support } : state;
+  const pictures = await pcBackupPayload();   // Bilddaten liegen nicht im state (pictures.js)
+  const data = { ...state, ...(support && { supportLocal: support }), ...(pictures && { picturesLocal: pictures }) };
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   downloadBlob(blob, 'teachers-pet_komplett_backup.json');
 }
@@ -39,9 +40,12 @@ function importJSONBackup(event) {
       // Förderhinweise nie in den state (sonst gingen sie in den Cloud-Sync), sondern in den lokalen Speicher
       const support = imported.supportLocal;
       delete imported.supportLocal;
+      const pictures = imported.picturesLocal;
+      delete imported.picturesLocal;
       state = { ...state, ...imported };
       ensureStateCollections();
       if (localSaveLock === 'broken') localSaveLock = '';   // Sicherung ersetzt den unlesbaren Stand
+      pcRestoreFromBackup(pictures);
       const nSupport = restoreSupportFromBackup(support);
       commitChange(true);
       renderAll();
@@ -79,6 +83,8 @@ function restoreSnapshot(index) {
       const drafts = state.drafts;   // Entwürfe stehen nicht in den Punkten (drafts.js), die aktuellen bleiben
       const restored = migrateState(JSON.parse(snaps[index].data));
       if (!restored) throw new Error('Punkt unlesbar');
+      // Bilder bleiben, auch wenn sie erst nach dem Punkt dazukamen
+      restored.pictures = [...pcList().filter(p => !(restored.pictures || []).some(x => x.id === p.id)), ...(restored.pictures || [])];
       state = restored;
       if (!Array.isArray(state.drafts) || !state.drafts.length) state.drafts = drafts;
       if (localSaveLock === 'broken') localSaveLock = '';
@@ -229,4 +235,5 @@ document.addEventListener('focusin', ev => noAutofill(ev.target), true);
 loadLocalState();
 renderAll();
 showLocalLoadProblem();
+pcInit().then(() => { pcReady = true; pcRedraw(); });   // Bilder der Lehrkraft (pictures.js)
 initSupabase();

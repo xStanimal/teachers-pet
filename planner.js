@@ -600,7 +600,7 @@ function renderLessonAttachments() {
         <span class="ls-tile-ic ls-tile-att">📎</span><span><b>${escapeHtml(att.name)}</b><small>${escapeHtml(att.kind)} · ${Math.max(1, Math.round((att.text?.length || 0) / 1024))} KB Text</small></span>
       </button>
       <button type="button" class="ls-tile-x" onclick="editingLessonDraft.attachments.splice(${idx},1); renderLessonAttachments();" aria-label="Entfernen">✕</button>
-    </div>`).join('') + `
+    </div>`).join('') + pcTilesHtml(editingLessonDraft) + `
     <label class="ls-tile ls-tile-add" title="Buchseite (Foto), PDF oder Word für die KI hinterlegen; gespeichert wird nur der Text">
       <span class="ls-tile-ic">📎</span><span><b>Anhang</b><small>Foto, PDF, Word</small></span>
       <input type="file" multiple accept=".pdf,.docx,.txt,image/*" hidden onchange="handleMaterialUpload(event)" />

@@ -877,6 +877,7 @@
           <button onclick="edInsertFigure('diagram')">Schaubild / Ablauf</button>
           <button onclick="edInsertFigure('numberline')">Zahlenstrahl</button>
           <button onclick="edInsertFigure('matching')">Verbinden (Zuordnung)</button>
+          <button onclick="edToggleFigMenu(false); pcOpen('editor')">🖼 Bild aus meinem Material</button>
         </span></span>
       <button class="btn btn-xs" onclick="addFoxTip()" title="Fuchs mit Tipp-Sprechblase in diese Aufgabe">🦊 Tipp</button>
       <button id="edBlockSolBtn" class="btn btn-xs" onclick="edToggleBlockSolution()" title="Lösung nur bei dieser Aufgabe aus- oder einblenden">🔑 Lösung hier: an</button>
@@ -1156,6 +1157,13 @@ grant select, insert, update, delete on table public.notenmanager_data to authen
   </div>
 </div>
 
+<div class="modal-backdrop" id="pictureModal">
+  <div class="modal modal-xl pc-modal">
+    <div class="modal-header"><h2 id="pcTitle">Bild übernehmen</h2><button class="icon-btn" onclick="pcClose()" aria-label="Schließen">✕</button></div>
+    <div id="pcBody"></div>
+  </div>
+</div>
+
 <div class="modal-backdrop" id="figureEditModal">
   <div class="modal">
     <div class="modal-header"><h2>🖼️ Grafik bearbeiten: <span id="figEditKind"></span></h2><button class="icon-btn" onclick="closeModal('figureEditModal')">✕</button></div>
@@ -1365,6 +1373,7 @@ grant select, insert, update, delete on table public.notenmanager_data to authen
 
 <script src="figures.js"></script>
 <script src="figures-subjects.js"></script>
+<script src="pictures.js"></script>
 <script src="datastore.js"></script>
 <script src="privacy.js"></script>
 <script src="classprofile.js"></script>

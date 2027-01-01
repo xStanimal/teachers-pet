@@ -25,7 +25,9 @@ window.supabase = {
           select(cols) { q.op = 'select'; q.cols = cols; return b; },
           eq(col, val) { q.filters[col] = val; return b; },
           maybeSingle() { return call('select', q); },
-          upsert(payload) { return call('upsert', { table, payload }); }
+          upsert(payload) { return call('upsert', { table, payload }); },
+          delete() { q.op = 'delete'; return b; },
+          then(ok, fail) { return call(q.op, q).then(ok, fail); }
         };
         return b;
       }
@@ -38,8 +40,15 @@ class FakeCloud {
     this.rows = new Map();
     this.uploads = [];       // jede hochgeladene Zeile, zum Prüfen
     this.uploadDelayMs = 0;
+    this.pictures = new Map();   // Tabelle tp_pictures; null = Server ohne diese Tabelle
   }
   async handle(op, args) {
+    if (args.table === 'tp_pictures' && this.pictures) {
+      const p = args.payload || args.filters, key = p.user_id + '|' + p.id;
+      if (op === 'upsert') this.pictures.set(key, p);
+      if (op === 'delete') this.pictures.delete(key);
+      return { data: op === 'select' ? this.pictures.get(key) || null : null, error: null };
+    }
     if (args.table !== 'notenmanager_data') return { data: null, error: { message: 'falsche Tabelle ' + args.table } };
     if (op === 'select') {
       const row = this.rows.get(args.filters.user_id);

@@ -322,6 +322,7 @@ function createDefaultData() {
 
 function ensureStateCollections() {
   if (!Array.isArray(state.drafts)) state.drafts = [];   // Entwürfe (drafts.js)
+  if (!Array.isArray(state.pictures)) state.pictures = [];   // Bilder der Lehrkraft (pictures.js), nur die Angaben
   if (!Array.isArray(state.timetable)) state.timetable = [];
   if (!Array.isArray(state.lessons)) state.lessons = [];
   if (!Array.isArray(state.courses)) state.courses = [];
@@ -468,6 +469,7 @@ function setSyncPill(mode, text) {
   pill.className = 'save-status ' + (mode || '');
   label.textContent = text;
   pill.title = text + ' – klicken für sofortigen Cloud-Abgleich';
+  if (mode === 'synced') pcSync();   // Bilder erst nach gelungenem Abgleich (Daten-Passwort stimmt)
 }
 
 function showCloudError(msg) {
@@ -761,6 +763,7 @@ async function submitUnlockKey() {
 async function updateMasterKeyAndSync() {
   const newKey = document.getElementById('e2ePassConnectedInput').value;
   if (!newKey || newKey.length < 4) return showCloudError('Mindestens 4 Zeichen erforderlich.');
+  await pcSync();   // fehlende Bilder noch mit dem alten Daten-Passwort holen, danach werden alle neu verschlüsselt
   masterKey = newKey;
   let cfg = {};
   try { cfg = JSON.parse(localStorage.getItem(SB_CONFIG_KEY) || '{}'); } catch (e) {}
