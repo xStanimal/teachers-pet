@@ -102,7 +102,7 @@ test('ungenutztes Bild steht als Material oben, Lösung nur im Lösungsblatt, er
   expect(Object.keys(readZip(fs.readFileSync(file))).filter(n => n.startsWith('word/media/')).length).toBeGreaterThan(1);
   // dieselbe Word-Datei wieder öffnen: ihre Bilder lassen sich ausschneiden
   await page.evaluate(() => pcOpen('create'));
-  await page.setInputFiles('#pcFile', file);
+  await page.setInputFiles('#pcFile', { name: 'bild.docx', mimeType: 'application/octet-stream', buffer: fs.readFileSync(file) });
   await expect(page.locator('#pcStage canvas')).toBeVisible();
   await expect(page.locator('.pc-nav')).toContainText('Bild');
   expect(page.__errors).toEqual([]);
