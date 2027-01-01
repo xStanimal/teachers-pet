@@ -192,3 +192,19 @@ test('Wortliste nennt genau die fehlenden Begriffe; leere Lücke im einfachen Sc
   expect((await d('')).warn).toContain('Lücke ohne Lösungswort');
   expect((await d('Ziel')).warn).toBe('');
 });
+
+test('eigene Wortliste der KI in der Aufgabe fällt weg, die App druckt die passende', async ({ page }) => {
+  const r = await page.evaluate(() => {
+    const run = (html, kind = 'state') => { const fig = { kind, spec: { template: 'ddr', blank: ['SED'] } }; return [soTidyTask(html, fig), fig.spec.words]; };
+    return [
+      run('<p>Ergänze das Schaubild.</p><p><b>Begriffe:</b> Regierungschef, Oberhaus, Unterhaus</p>'),
+      run('<p>Ergänze.</p><p>Folgende Begriffe fehlen:</p><p>Politbüro • Volkskammer • entsenden</p><p>Viel Erfolg!</p>'),
+      run('<p>Erkläre diese Begriffe: Volkskammer, SED und Blockpartei.</p><p>Begriffe klären: siehe Buch</p>'),
+      run('<p>Begriffe: a, b, c</p>', 'diagram')
+    ];
+  });
+  expect(r).toEqual([
+    ['<p>Ergänze das Schaubild.</p>', true], ['<p>Ergänze.</p><p>Viel Erfolg!</p>', true],
+    ['<p>Erkläre diese Begriffe: Volkskammer, SED und Blockpartei.</p><p>Begriffe klären: siehe Buch</p>', undefined], ['<p>Begriffe: a, b, c</p>', undefined]
+  ]);
+});
