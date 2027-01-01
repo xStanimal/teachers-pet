@@ -181,3 +181,14 @@ test('Hinweis „bitte prüfen“ nur bei eigenem Inhalt der KI, abhakbar und ni
   }, OWN);
   expect(r).toEqual({ own: true, print: true, template: false, teacher: false, pyramid: true, diagram: true, seats: false, after: false, redrawn: false });
 });
+
+test('Wortliste nennt genau die fehlenden Begriffe; leere Lücke im einfachen Schaubild wird gemeldet', async ({ page }) => {
+  const r = await draw(page, 'state', { template: 'ddr', blank: ['Volkskammer', 'SED'], blankLinks: ['wählt'], words: true });
+  expect([r.warn, r.error]).toEqual(['', '']);
+  expect(r.texts.filter(t => t.includes('•'))).toEqual(['SED • Volkskammer • wählt']);
+  expect((await draw(page, 'state', { template: 'ddr', blank: ['SED'] })).texts).not.toContain('Wortliste:');
+  expect((await draw(page, 'society', { template: 'staende1789', blank: ['ca. 98 %'], words: true })).texts).toEqual(expect.arrayContaining(['Wortliste:', 'ca. 98 %']));
+  const d = (label) => draw(page, 'diagram', { layout: 'top-down', nodes: [{ id: 'a', label: 'Start' }, { id: 'b', label, blank: true }], edges: [{ from: 'a', to: 'b' }] });
+  expect((await d('')).warn).toContain('Lücke ohne Lösungswort');
+  expect((await d('Ziel')).warn).toBe('');
+});
