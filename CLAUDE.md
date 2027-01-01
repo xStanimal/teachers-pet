@@ -53,8 +53,10 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - `figures-subjects.js` – Fachgrafiken: Karte, Strukturformel, Schaltplan, Skizzenbibliothek
   (`FIG_SKETCHES`), freie KI-Skizze. Wird nach `figures.js` geladen.
 - `figures-scenes.js` – gezeichnete Szenen: Stadtplan mit berechneten Wegen (`town`), Raum mit Möbeln (`room`). Wird nach `figures-subjects.js` geladen.
+- `figures-society.js` – Schaubilder für Geschichte/Politik: Verfassungen (`state`), Gesellschaftspyramide (`society`), Sitzverteilung (`parliament`).
+  Wird nach `figures-scenes.js` geladen.
 - `pictures.js` – Bilder der Lehrkraft (Karikatur, Foto, Zeichnung aus PDF/Word/Foto ausschneiden, Grafik-Typ `picture`, eigener Speicher und
-  verschlüsselter Abgleich). Wird nach `figures-scenes.js` geladen.
+  verschlüsselter Abgleich). Wird nach `figures-society.js` geladen.
 - `lessonplan.js` – Lehreransicht für „Komplette Stunde“/„Stundenphase“ (Verlaufsplan, Material, Druckpaket).
   Wird nach `main.js` geladen.
 - `quicktest.js` – Kurztests (HÜ, Vokabel-/Grammatiktest): Buchseiten-Foto, Kontrollliste, Prüfungslayout, Varianten.
@@ -439,6 +441,19 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - Raum: Möbel in Reihenfolge, Gegenstände über `rel` + `of`. Unmögliches („unter dem Schrank“) kommt als `svg.dataset.figProblem` in `checkFigureLayout`
   und damit in die einmalige KI-Nachbesserung.
 - Eigene Größenstufen je Typ über `FIGURE_KINDS[kind].sizes` (mm).
+
+## Schaubilder Geschichte/Politik (figures-society.js)
+
+- Inhalte sind möglichst geprüfte Vorlagen im Code, die KI nennt dann nur `template` und die Lücken (`blank`, `blankLinks`, wörtlich): `SO_STATES` (Organe mit Lage + Pfeile),
+  `SO_SOCIETIES`, `SO_PARLIAMENTS` (echte Sitzzahlen, Quellen im Kommentar). Neue Vorlage = Eintrag dort, der Prompt liest die Listen selbst. Fakten vorher nachschlagen.
+- Ohne passende Vorlage baut die KI ein Verfassungsschaubild selbst (`organs` mit `row`/`col`, `links`): `soOwnState` rechnet Größen und Wege der Pfeile
+  (nie durch Kästen), `soOwnLabels` sucht Platz für die Pfeiltexte, sonst Nummer am Pfeil + Liste darunter.
+- Hinweis „Inhalt von der KI, bitte prüfen“ (nicht im Druck): `normalizeAiFigure` setzt `ai: true`, `figIsOwnContent` = `diagram` oder state/society/parliament ohne
+  Vorlage; „✓ Geprüft“ setzt `checked` an den Grafikdaten.
+- Zeitabhängig und bei Änderungen nachzutragen: neue Bundestagswahl, Abgeordnetenzahlen (EU-Parlament, Bundestag), Zahl der EU-Staaten.
+- Sitzverteilung: Mehrheit, Bündnisse und Sitze aus Stimmen (Sainte-Laguë, `soSeatsFromVotes`) rechnet die App, die Ergebnisse stehen nur im Lösungsblatt.
+- Eigene Schichten (`levels`) und erfundene Parteien sind erlaubt, Figuren kommen aus `SO_PEOPLE`. Vergleiche über `soKey` (mit Ziffern), nicht `saKey`.
+- Einträge in `FIGURE_PROMPT_PARTS` dürfen Funktionen des Fachs sein (`getFigurePromptGuide(course)`): Der Teil fehlt in Mathe, Naturwissenschaften usw. (`SO_NOT_FOR`).
 
 ## Bilder der Lehrkraft (pictures.js)
 

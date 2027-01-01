@@ -1375,9 +1375,10 @@ kind "numberline" (Zahlenstrahl): {"min":Zahl,"max":Zahl,"step":Zahl,"subStep":Z
 kind "matching" (Verbinden/Zuordnen, Pflicht bei type "zuordnung"): {"leftTitle":"optional","rightTitle":"optional","pairs":[{"left":"…","right":"…"}] (3–10 richtige Paare in beliebiger Reihenfolge, das ERSTE Paar ist das vorgelöste Beispiel),"distractors":["optional 0–2 Ablenker rechts ohne Partner"],"example":true}
   Die App mischt die rechte Spalte, zeichnet die Beispielverbindung ein und zeigt die übrigen Verbindungen nur in der Lösung. Texte je Feld höchstens ca. 8 Wörter.`];
 
-/* Weitere Typen (figures-subjects.js) hängen ihre Beschreibung an FIGURE_PROMPT_PARTS an */
-function getFigurePromptGuide() {
-  return FIGURE_PROMPT_PARTS.join('\n');
+/* Weitere Typen (figures-subjects.js) hängen ihre Beschreibung an FIGURE_PROMPT_PARTS an (Text oder Funktion des Fachs) */
+function getFigurePromptGuide(course) {
+  const subject = course ? detectCourseSubject(course).key : '';
+  return FIGURE_PROMPT_PARTS.map(p => typeof p === 'function' ? p(subject) : p).filter(Boolean).join('\n');
 }
 
 /* ---------- Figure-Element: anlegen, zeichnen, bearbeiten ---------- */
@@ -1402,7 +1403,8 @@ function normalizeAiFigure(raw) {
     kind,
     size: FIGURE_SIZES[raw.size] ? raw.size : 'medium',
     caption: figStr(raw.caption).slice(0, 300),
-    spec
+    spec,
+    ai: true                                              // von der KI: eigene Inhalte bekommen den Hinweis „bitte prüfen“
   };
 }
 
@@ -1481,6 +1483,12 @@ function renderFigureInto(el) {
       const note = document.createElement('div');
       note.className = 'ws-figure-note no-print';
       note.textContent = '✍️ Frei gezeichnete KI-Skizze: bitte fachlich prüfen. Bei Fehlern „🔄 KI“ mit Hinweis nutzen oder entfernen.';
+      el.appendChild(note);
+    }
+    if (fig.ai && !fig.checked && figIsOwnContent(fig)) {
+      const note = document.createElement('div');
+      note.className = 'ws-figure-note no-print';
+      note.innerHTML = '<span>🔎 Inhalt von der KI, bitte prüfen. Der Hinweis wird nicht gedruckt.</span> <button type="button" class="btn btn-xs" onclick="markFigureChecked(this)">✓ Geprüft</button>';
       el.appendChild(note);
     }
   } catch (err) {
@@ -1585,6 +1593,13 @@ function refreshFigureWarnings(root) {
   });
 }
 
+function markFigureChecked(btn) {
+  const el = btn.closest('figure.ws-figure'), fig = readFigureData(el);
+  if (!fig) return;
+  el.dataset.figure = JSON.stringify({ ...fig, checked: true });
+  btn.closest('.ws-figure-note').remove();
+}
+
 function cycleFigureSize(btn) {
   const el = btn.closest('figure.ws-figure');
   const fig = readFigureData(el);
@@ -1623,10 +1638,11 @@ const FIG_FIELD_NAMES = {
   plus: 'Pluspol', direction: 'Richtung', letter: 'Buchstabe', left: 'links', right: 'rechts',
   gridNames: 'Äquator und Nullmeridian beschriften', gridNamesBlank: 'Gradnetz-Namen als Lücke',
   leftTitle: 'Überschrift links', rightTitle: 'Überschrift rechts', distractors: 'Ablenker (ohne Partner)', example: 'erstes Paar als Beispiel verbinden',
-  river: 'Fluss', compass: 'Kompass', streetsAcross: 'Straßen waagerecht', streetsDown: 'Straßen senkrecht', street: 'Straße'
+  river: 'Fluss', compass: 'Kompass', streetsAcross: 'Straßen waagerecht', streetsDown: 'Straßen senkrecht', street: 'Straße', blankLinks: 'Pfeiltexte als Lücke', share: 'Anteil', note: 'Zusatz', people: 'Figuren', down: 'Pfeil nach unten', up: 'Pfeil nach oben',
+  seats: 'Sitze', votes: 'Stimmen', totalSeats: 'Sitze insgesamt', threshold: 'Sperrklausel (%)', majority: 'nach der Mehrheit fragen', blankSeats: 'Sitze als Lücke', row: 'Reihe', col: 'Spalte', both: 'Pfeil in beide Richtungen'
 };
-const FIG_GROUP_NAMES = { pairs: 'Paar', circuit: 'Schaltung', items: 'Element', highlight: 'Markierung', places: 'Ort', routes: 'Route', labels: 'Beschriftung', series: 'Datenreihe', events: 'Ereignis', periods: 'Zeitraum', nodes: 'Element', edges: 'Pfeil', functions: 'Funktion', points: 'Punkt', segments: 'Strecke', polygons: 'Vieleck', marks: 'Markierung', rows: 'Reihe', streetsAcross: 'Straße waagerecht', streetsDown: 'Straße senkrecht', start: 'Startpunkt', furniture: 'Möbelstück', wall: 'An der Wand', things: 'Gegenstand' };
-const FIG_HIDDEN_KEYS = new Set(['svg', 'bbox', 'id', 'type', 'layout', 'shape', 'from', 'to', 'points', 'paper', 'center', 'arrow', 'closed', 'equalScale', 'arrows', 'lang', 'side', 'show', 'room', 'rel', 'of', 'above']);
+const FIG_GROUP_NAMES = { pairs: 'Paar', circuit: 'Schaltung', items: 'Element', highlight: 'Markierung', places: 'Ort', routes: 'Route', labels: 'Beschriftung', series: 'Datenreihe', events: 'Ereignis', periods: 'Zeitraum', nodes: 'Element', edges: 'Pfeil', functions: 'Funktion', points: 'Punkt', segments: 'Strecke', polygons: 'Vieleck', marks: 'Markierung', rows: 'Reihe', streetsAcross: 'Straße waagerecht', streetsDown: 'Straße senkrecht', start: 'Startpunkt', furniture: 'Möbelstück', wall: 'An der Wand', things: 'Gegenstand', levels: 'Schicht', parties: 'Partei', organs: 'Feld', links: 'Pfeil' };
+const FIG_HIDDEN_KEYS = new Set(['icon', 'svg', 'bbox', 'id', 'type', 'layout', 'shape', 'from', 'to', 'points', 'paper', 'center', 'arrow', 'closed', 'equalScale', 'arrows', 'lang', 'side', 'show', 'room', 'rel', 'of', 'above']);
 
 const FIGURE_PART_NAMES = {
   series: 'Reihenschaltung', parallel: 'Parallelschaltung', battery: 'Batterie', source: 'Spannungsquelle', ac: 'Wechselspannung',
@@ -1654,6 +1670,8 @@ function buildFigureFields(spec) {
     if (typeof value === 'boolean') {
       return `<label class="fig-field fig-field-check"><input type="checkbox" data-path="${p}" data-kind="bool" ${value ? 'checked' : ''}/> ${escapeHtml(name)}</label>`;
     }
+    const options = key === 'template' ? soTemplateOptions(value) : null;
+    if (options) return `<label class="fig-field"><span>${escapeHtml(name)}</span><select class="form-control" data-path="${p}" data-kind="str">${options}</select></label>`;
     if (Array.isArray(value)) {
       return `<label class="fig-field"><span>${escapeHtml(name)}</span><input class="form-control" data-path="${p}" data-kind="${value.every(v => typeof v === 'number') ? 'numlist' : 'strlist'}" value="${escapeHtml(value.map(v => typeof v === 'number' ? figNum(v, 4) : v).join(value.every(v => typeof v === 'number') ? '; ' : ' | '))}"/></label>`;
     }

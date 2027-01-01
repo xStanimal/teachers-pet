@@ -144,7 +144,7 @@ function examSelectedModules(course) {
 
 /* ---------- Prompt ---------- */
 
-function examSystemInstruction() {
+function examSystemInstruction(course) {
   return `Du bist eine erfahrene Lehrkraft und Fachleitung an einer deutschen Schule. Du erstellst Klassenarbeiten, die den Vorgaben der Schule entsprechen, fair bewertbar sind und sofort kopiert werden können.
 
 INHALT
@@ -187,7 +187,7 @@ info = Lese- oder Hörtext ohne Punkte, luecke = Lückentext, zuordnung = Zuordn
 ANTWORTFORMAT
 Antworte ausschließlich als JSON-Objekt mit title, notes und blocks. Jeder Eintrag in blocks hat label, type, afb, points, minutes, html, lines, solutionHtml, expectations, competence, part, stoff und optional figure.
 
-${getFigurePromptGuide()}`;
+${getFigurePromptGuide(course)}`;
 }
 
 function examContextLines(course) {
