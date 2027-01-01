@@ -622,7 +622,8 @@ async function runQuickTestGeneration() {
   if (qtNeedsHighThinking() && aiModelOption(model)?.thinking && AI_THINKING_RANK[effort] < AI_THINKING_RANK.high) {
     effort = 'high';
     setAiThinking('high');
-    raisedNote = ' Wegen Formeln bzw. Rechnungen automatisch mit hoher Denktiefe erstellt, bitte die Lösungen kurz prüfen.';
+    raisedNote = tpRunsWithoutThinking() ? ' Mit Formeln bzw. Rechnungen: bitte die Lösungen genau prüfen.'
+      : ' Wegen Formeln bzw. Rechnungen automatisch mit hoher Denktiefe erstellt, bitte die Lösungen kurz prüfen.';
   }
 
   const btn = document.getElementById('aiGenerateBtn');

@@ -127,6 +127,22 @@ function tpUsageText(u = tpUsage) {
 }
 
 /* Schritt 2 im Erstellen: mit welchem Modell der Auftrag läuft und wie viel noch übrig ist */
+/* Welches Modell der Server für diese Art voraussichtlich nimmt (gleiche Regeln wie chooseTier im KI-Server) */
+function tpTierFor(type, u) {
+  const left = (t) => { const q = u[t] || {}; return q.limit == null ? (u.admin ? Infinity : 0) : q.limit - (q.used || 0); };
+  const units = TP_JOB_UNITS[type] || 1;
+  const tier = tpTypeNeedsSonnet(type) || u.model === 'sonnet' ? 'sonnet' : 'haiku';
+  const short = tier === 'sonnet' && left('sonnet') < units && left('haiku') >= units;
+  return short ? { tier: 'haiku', units, left: left('haiku'), short } : { tier, units, left: left(tier), short };
+}
+
+/* Haiku arbeitet auf unserem Server ohne einstellbare Denktiefe: dann nichts von „hoher Denktiefe“ anzeigen */
+function tpRunsWithoutThinking() {
+  const u = tpUsage;
+  if (!u || !u.account || u.error || aiProvider(resolveAiModel(getAiConfig())) !== 'tp') return false;
+  return tpTierFor(document.getElementById('aiPresetType')?.value || '', u).tier === 'haiku';
+}
+
 function tpRenderCreateModel(type) {
   const el = document.getElementById('crTpModel');
   if (!el) return;
@@ -134,17 +150,13 @@ function tpRenderCreateModel(type) {
   const on = typeof aiProvider === 'function' && aiProvider(resolveAiModel(getAiConfig())) === 'tp' && u && u.account && !u.error && !tpNeedsAccessCode(u);
   if (!on) { el.hidden = true; return; }
   if (type === undefined) type = document.getElementById('aiPresetType')?.value || '';
-  const hard = tpTypeNeedsSonnet(type);
-  const left = (t) => { const q = u[t] || {}; return q.limit == null ? (u.admin ? Infinity : 0) : q.limit - (q.used || 0); };
-  let tier = hard ? 'sonnet' : (u.model === 'sonnet' ? 'sonnet' : 'haiku');
-  const units = TP_JOB_UNITS[type] || 1;
-  let note = hard ? ' (anspruchsvoller Auftrag)' : '';
-  if (tier === 'sonnet' && left('sonnet') < units && left('haiku') >= units) { tier = 'haiku'; note = ' (Sonnet-Kontingent reicht nicht)'; }
-  const l = left(tier);
+  const { tier, units, left: l, short } = tpTierFor(type, u);
+  const note = short ? ' (Sonnet-Kontingent reicht nicht)' : tpTypeNeedsSonnet(type) ? ' (anspruchsvoller Auftrag)' : '';
   const cnt = units > 1 ? ` · zählt ${units} Materialien` : '';
   const rest = l === Infinity ? cnt : l >= units ? `${cnt} · noch ${l} ${u.period === 'month' ? 'diesen Monat' : 'diese Woche'}` : `${cnt} · Kontingent reicht nicht`;
   el.textContent = `Läuft mit Claude ${tier === 'sonnet' ? 'Sonnet' : 'Haiku'}${note}${rest}`;
   el.hidden = false;
+  updateAiThinkingHint();
 }
 
 /* Konto ohne Tarif (selbst erstellt, Code noch nicht eingelöst) */

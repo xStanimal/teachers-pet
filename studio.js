@@ -233,7 +233,7 @@ function crUpdateMoreSummary() {
   const n = document.querySelectorAll('.ai-ctx-cb:checked').length;
   const type = document.getElementById('aiPresetType')?.value || '';
   const planMin = !dur && type === 'full_lesson' && typeof schCurrentLessonMinutes === 'function' ? schCurrentLessonMinutes() : 0;
-  el.textContent = `· ${dur ? dur + ' Min.' : planMin ? planMin + ' Min. laut Stundenplan' : 'Dauer automatisch'}${thName && !th.disabled ? ' · Denktiefe ' + thName.toLowerCase() : ''} · ${n} ${n === 1 ? 'Stunde' : 'Stunden'} im Gedächtnis`;
+  el.textContent = `· ${dur ? dur + ' Min.' : planMin ? planMin + ' Min. laut Stundenplan' : 'Dauer automatisch'}${thName && !th.disabled && !tpRunsWithoutThinking() ? ' · Denktiefe ' + thName.toLowerCase() : ''} · ${n} ${n === 1 ? 'Stunde' : 'Stunden'} im Gedächtnis`;
 }
 document.addEventListener('change', (e) => { if (e.target && e.target.closest && e.target.closest('#crMore')) crUpdateMoreSummary(); });
 document.addEventListener('input', (e) => { if (e.target && e.target.id === 'aiDurationInput') { crUpdateMoreSummary(); tpRenderCreateModel(); } });
@@ -476,6 +476,8 @@ function edAutoSaveToLesson() {
   const lessonOk = target ? state.lessons.some(l => l.id === target.lessonId)
     : !!(activeAiLessonId && state.lessons.some(l => l.id === activeAiLessonId));
   if (!lessonOk) return false;
+  // Der Assistent ist schon für eine andere Stunde offen, im Editor steht aber noch das Blatt von vorher: bleibt ein Entwurf
+  if (!target && draftSession.lesson !== undefined && draftSession.lesson !== activeAiLessonId) return false;
   if (activeLessonPlan && !activeLessonPlan.phases?.length) return false;
   edQuiet = true;
   try { saveWorksheetToLesson(); } catch (e) { console.warn('Autospeichern fehlgeschlagen', e); edQuiet = false; return false; }
