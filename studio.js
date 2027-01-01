@@ -454,6 +454,16 @@ function edToggleBlockSolution() {
   edTouched();
 }
 
+/* „− Linie“: Linien an der Schreibmarke, sonst die letzten der angetippten Aufgabe */
+function edRemoveLine() {
+  const at = wsCaretWrap();
+  const block = edCurBlock && edCurBlock.isConnected ? edCurBlock : null;
+  if (!at && !block) return showToast('Bitte zuerst in eine Aufgabe tippen.');
+  const wraps = at ? [at] : [...block.querySelectorAll('.ws-block-body .writing-lines-wrap')];
+  if (!wraps.length) return showToast('In dieser Aufgabe gibt es keine Schreiblinien.');
+  wsRemoveLine(wraps[wraps.length - 1]);
+}
+
 function edToggleFigMenu(force) {
   const m = document.getElementById('edFigMenu');
   if (m) m.hidden = typeof force === 'boolean' ? !force : !m.hidden;

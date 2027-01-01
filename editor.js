@@ -347,6 +347,7 @@ function ensureWorksheetDecor() {
     brand.innerHTML = `<img src="${WS_LOGO_SRC}" alt="Teacher’s Pet" /><span>Teacher’s Pet</span>`;
     head.appendChild(brand);
   }
+  wsUpdateBlockControls(sheet);
   wsApplyBrand(sheet);   // Schulname/-logo statt Teacher’s Pet (school.js)
   wsPrepareAnswers(sheet);   // Lösungen in die Antwortfelder
   refreshExampleButtons();
@@ -558,10 +559,8 @@ function addWorksheetBlock(label = 'Neue Aufgabe', innerHtml = '<p>Aufgabenstell
     <div class="ws-block-controls no-print">
       <span contenteditable="true" style="font-weight:700; color:#334155;">${escapeHtml(typeLabel)}${opts.minutes > 0 ? ` · ca. ${opts.minutes} Min.` : ''}${missingExample ? '<span class="ws-noex-warn" title="Die KI hat kein vorgelöstes Beispiel geliefert">⚠️ ohne Beispiel</span>' : ''}</span>
       <div style="display:flex; gap:4px; flex-wrap:wrap;">
-        <button type="button" class="btn btn-xs" onclick="resizeWsBlock(this, 36)" title="Aufgabenfeld vergrößern">+ Höher</button>
-        <button type="button" class="btn btn-xs" onclick="resizeWsBlock(this, -36)" title="Aufgabenfeld verkleinern">- Kompakter</button>
         <button type="button" class="btn btn-xs" onclick="addLineToBlock(this)" title="Schreiblinie hinzufügen">+ Linie</button>
-        <button type="button" class="btn btn-xs" onclick="toggleBlockHalfWidth(this)" title="Zwischen voller und halber Breite wechseln">↔ Breite</button>
+        ${WS_LINE_DEL_BTN}
         <button type="button" class="btn btn-xs" onclick="moveWsBlock(this, -1)">▲</button>
         <button type="button" class="btn btn-xs" onclick="moveWsBlock(this, 1)">▼</button>
         <button type="button" class="btn btn-danger btn-xs" onclick="this.closest('.ws-block').remove()">✕</button>
@@ -759,11 +758,20 @@ function insertFigureTemplate(kind) {
   openFigureEditor(el.querySelector('.ws-figure-tools button'));
 }
 
-function resizeWsBlock(btn, deltaPx) {
-  const block = btn.closest('.ws-block');
-  const current = parseInt(block.style.minHeight || block.offsetHeight || 110, 10);
-  const next = Math.max(70, current + deltaPx);
-  block.style.minHeight = next + 'px';
+const WS_LINE_DEL_BTN = '<button type="button" class="btn btn-xs" onclick="removeLineFromBlock(this)" title="Letzte Schreiblinie entfernen">− Linie</button>';
+
+/* Gespeicherte Blätter bringen ihre alte Kastenleiste mit: Höher/Kompakter/Breite raus, „− Linie“ rein.
+   Die Höhe galt nur im Editor, nie im Druck. Bei Kästen in halber Breite bleibt der Knopf für den Weg zurück. */
+function wsUpdateBlockControls(root) {
+  root.querySelectorAll('.ws-block-controls').forEach(bar => {
+    const block = bar.closest('.ws-block');
+    const old = bar.querySelectorAll('[onclick^="resizeWsBlock"]');
+    if (old.length && block && block.style.minHeight) block.style.minHeight = '110px';
+    old.forEach(b => b.remove());
+    if (block && !block.classList.contains('half-width')) bar.querySelectorAll('[onclick^="toggleBlockHalfWidth"]').forEach(b => b.remove());
+    const add = bar.querySelector('[onclick^="addLineToBlock"]');
+    if (add && !bar.querySelector('[onclick^="removeLineFromBlock"]')) add.insertAdjacentHTML('afterend', WS_LINE_DEL_BTN);
+  });
 }
 
 function addLineToBlock(btn) {
@@ -777,7 +785,119 @@ function addLineToBlock(btn) {
   const line = document.createElement('div');
   line.className = 'writing-line';
   wrap.appendChild(line);
+  wsPrepareAnswers();   // Linienzahl unter der Musterlösung nachziehen
 }
+
+/* ---------- Schreiblinien entfernen: Knopf „− Linie“ und Löschtaste ---------- */
+function wsRemoveLine(wrap, line) {
+  const lines = wrap.querySelectorAll('.writing-line');
+  (line || lines[lines.length - 1])?.remove();
+  if (lines.length <= 1) {
+    // letzte Linie weg: Die Musterlösung wandert zurück in den Kasten unter der Aufgabe
+    const sol = wrap.querySelector('.ws-solution-box');
+    if (sol) {
+      sol.classList.remove('ws-sol-lines');
+      wrap.closest('.ws-block').appendChild(sol);
+    }
+    wrap.remove();
+  }
+  wsPrepareAnswers();
+  edTouched();
+}
+
+function removeLineFromBlock(btn) {
+  const wraps = btn.closest('.ws-block').querySelectorAll('.ws-block-body .writing-lines-wrap');
+  if (!wraps.length) return showToast('In dieser Aufgabe gibt es keine Schreiblinien.');
+  wsRemoveLine(wraps[wraps.length - 1]);
+}
+
+function wsCaretWrap() {
+  const sel = window.getSelection();
+  const n = sel && sel.anchorNode;
+  const el = n && (n.nodeType === 1 ? n : n.parentElement);
+  return el ? el.closest('#wsBlocksContainer .writing-lines-wrap') : null;
+}
+
+function wsPlaceCaret(el, atEnd) {
+  const r = document.createRange();
+  r.selectNodeContents(el);
+  r.collapse(!atEnd);
+  const sel = window.getSelection();
+  sel.removeAllRanges();
+  sel.addRange(r);
+}
+
+/* Steht zwischen den beiden Stellen nichts Sichtbares? (leere Absätze dazwischen zählen als Inhalt) */
+function wsNothingBetween(setup) {
+  const r = document.createRange();
+  setup(r);
+  const frag = r.cloneContents();
+  return !/[^ \t\r\n]/.test(frag.textContent) && !frag.querySelector('br, img, svg, figure, table, input, .blank-inline, .grid-box-area, .writing-line');
+}
+
+/* Löschtaste an Schreiblinien. true = erledigt, der Browser soll nichts mehr tun.
+   Der Browser selbst löscht die leeren Linien nicht. Gehaltene Taste löscht nur weiter, wenn die Schreibmarke auf einer Linie steht
+   (sonst verschwänden beim Leeren eines Textes die Linien davor gleich mit). */
+function wsDeleteLineAtCaret(back, repeat) {
+  const sel = window.getSelection();
+  if (!sel || !sel.rangeCount || !sel.isCollapsed) return false;
+  const caret = sel.getRangeAt(0);
+  const node = caret.startContainer;
+  const el = node.nodeType === 1 ? node : node.parentElement;
+  const body = el && el.closest('#wsBlocksContainer .ws-block-body');
+  if (!body) return false;
+
+  const wrap = el.closest('.writing-lines-wrap');
+  if (wrap) {
+    const sol = el.closest('.ws-sol-lines');
+    if (sol) {
+      // Lösungen sichtbar: Die Linien liegen unter der Musterlösung, Rücktaste an deren Anfang nimmt eine weg
+      const label = sol.querySelector(':scope > strong:first-child');
+      const inLabel = label && label.contains(node);
+      if (!back || !(inLabel || wsNothingBetween(r => { label ? r.setStartAfter(label) : r.setStart(sol, 0); r.setEnd(node, caret.startOffset); }))) return false;
+      if (!repeat) {
+        wsRemoveLine(wrap);
+        if (sol.isConnected && !sel.rangeCount) wsPlaceCaret(sol, false);
+      }
+      return true;
+    }
+    const lines = [...wrap.querySelectorAll('.writing-line')];
+    const line = el.closest('.writing-line') || lines[Math.min(caret.startOffset, lines.length - 1)];
+    if (!line || line.textContent.trim() || line.querySelector('img, figure, .blank-inline')) return false;
+    const i = lines.indexOf(line);
+    const next = back ? (lines[i - 1] || lines[i + 1]) : (lines[i + 1] || lines[i - 1]);
+    const before = wrap.previousElementSibling;
+    wsRemoveLine(wrap, line);
+    if (next) wsPlaceCaret(next, true);
+    else wsPlaceCaret(before && before.isContentEditable ? before : body, true);
+    return true;
+  }
+
+  const near = [...body.querySelectorAll('.writing-lines-wrap')].find(w => {
+    const pos = w.compareDocumentPosition(node);
+    if (node.contains(w)) {
+      const kids = [...node.childNodes];
+      const k = kids.findIndex(c => c.contains(w));
+      if (back ? k >= caret.startOffset : k < caret.startOffset) return false;
+    } else if (!(pos & (back ? Node.DOCUMENT_POSITION_FOLLOWING : Node.DOCUMENT_POSITION_PRECEDING))) return false;
+    return wsNothingBetween(r => {
+      if (back) { r.setStartAfter(w); r.setEnd(node, caret.startOffset); }
+      else { r.setStart(node, caret.startOffset); r.setEndBefore(w); }
+    });
+  });
+  if (!near) return false;
+  if (!repeat) wsRemoveLine(near, back ? null : near.querySelector('.writing-line'));
+  return true;
+}
+
+let wsKeyRepeat = false;
+document.addEventListener('keydown', e => { wsKeyRepeat = e.repeat; }, true);
+// beforeinput statt keydown: Handy-Tastaturen melden dort keine Löschtaste
+document.addEventListener('beforeinput', e => {
+  if (e.inputType !== 'deleteContentBackward' && e.inputType !== 'deleteContentForward') return;
+  if (!e.target.closest || !e.target.closest('#wsBlocksContainer')) return;
+  if (wsDeleteLineAtCaret(e.inputType === 'deleteContentBackward', wsKeyRepeat)) e.preventDefault();
+});
 
 function toggleBlockHalfWidth(btn) {
   btn.closest('.ws-block').classList.toggle('half-width');
@@ -795,6 +915,13 @@ function execEditorCmd(cmd) {
 }
 
 function insertWritingLines(count) {
+  // Schreibmarke steht schon auf Linien: dort anhängen statt verschachteln
+  const at = wsCaretWrap();
+  if (at) {
+    at.insertAdjacentHTML('beforeend', '<div class="writing-line"></div>'.repeat(count));
+    wsPrepareAnswers();
+    return edTouched();
+  }
   const html = `<div class="writing-lines-wrap">${'<div class="writing-line"></div>'.repeat(count)}</div><p><br></p>`;
   insertHtmlAtCursorOrLastBlock(html);
 }

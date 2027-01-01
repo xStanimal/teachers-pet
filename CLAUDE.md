@@ -94,6 +94,7 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   freien Tagen); `tdEnsureLesson` legt sie erst bei Bedarf an (`blankLesson`, planner.js). Uhrzeit aus dem Text der Stunde: `tdSlotRange`
   („2. Std.“, „3./4. Std.“, „08:00“) mit `periodTimes()` = `state.periodTimes [{ id, n, from, to }]` oder Standardraster `TD_DEFAULT_PERIODS`
   (Dialog `#periodTimesModal`, in Mehr und in der Stundenplan-Vorlage).
+- Gezählt wird immer in Unterrichtsstunden (`tdSlotCount(slot)`, `tdCountHours(entries)`): drei Stunden am Stück sind ein Eintrag, zählen aber 3.
 - Zustand je Stunde `tdLessonState`: `ok` (Thema + Material), `notopic`, `nomat`, `cancelled`. Material = `generatedMaterials` + `attachments` + `cloudLink`.
 - Karten: große Stunde (jetzt mit Restzeit-Ring, sonst als Nächstes; „Stunde starten“ öffnet das Cockpit, `tdOpenLesson` → `openCockpit`), danach, Tagesweg,
   Zu erledigen, Nachbereiten (Stunden der letzten 7 Tage, vorbei, Status noch `planned`), Woche. Wochenende/Ferien/Feierabend: nächster Schultag,
@@ -143,6 +144,8 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   beim Verlaufsplan Plan/Tafelbild/Material; Drucken bzw. „Als PDF speichern“ (Hinweis, dann Druckfenster) als ein Auftrag über `edBuildPrintBundle`
   → `printBundle()`, Word mit derselben Auswahl (`edPrintWord`, Lösungsblatt mit „– Lösung“ im Titel). Vor dem Druck `edAutoSaveToLesson`, unten der
   Speicherstand (`edSaveText`) bzw. „An Stunde speichern“. `printCurrentAiView` bleibt für alte Aufrufe.
+- Schreiblinien entfernen: Löschtaste (`beforeinput` → `wsDeleteLineAtCaret`, editor.js) und „− Linie“ (`wsRemoveLine`, holt bei der letzten Linie die
+  Musterlösung zurück in den Kasten). Gespeicherte Blätter enthalten ihre Kastenleiste: Änderungen daran auch in `wsUpdateBlockControls`.
 - Werkzeuge an der angetippten Aufgabe: `#edTaskBar` (unten, sichtbar per `:has(:focus-within)`), `edCurBlock` aus `focusin`.
 - Autospeichern: gehört das Material zu einer Stunde (`edSaveTarget`/`activeAiLessonId`), speichert `draftSaveInner` über `edAutoSaveToLesson`
   direkt an der Stunde (gleicher Eintrag über `wsSavedTo` bzw. `savedTo`, keine Doppelten), sonst bleibt es ein Entwurf.

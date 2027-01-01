@@ -111,3 +111,25 @@ test('Handy: Leiste unten, Notiz-Knopf in der Leiste', async ({ context, page })
   await page.click('.tp-nav-note');
   await expect(page.locator('#quickNoteModal')).toBeVisible();
 });
+
+test('Drei Stunden am Stück zählen als drei (Heute, Woche, Stundenplan)', async ({ context, page }) => {
+  await serveApp(context);
+  await seedStorage(context, { [KEYS.state]: sampleState({
+    lessons: [],
+    timetable: [
+      { id: 'tt_1', dayOfWeek: 3, courseId: 'course_t1', slot: '1./3. Std.' },
+      { id: 'tt_2', dayOfWeek: 4, courseId: 'course_t1', slot: '5. Std.' }
+    ]
+  }) });
+  await page.clock.setFixedTime(new Date('2026-12-09T07:00:00+01:00'));   // Mittwoch
+  const errors = await openApp(page);
+  await expect(page.locator('.tp-trail-card .tp-meta')).toContainText('3 Stunden · 3 offen');
+  await expect(page.locator('.tp-stop')).toHaveCount(1);
+  await expect(page.locator('.tp-bar-col').nth(2)).toHaveAttribute('title', '3 Stunden, 3 offen');
+  await expect(page.locator('.tp-bar-col').nth(3)).toHaveAttribute('title', /^1 Stunde,/);
+  await page.evaluate(() => switchMainTab('plan'));
+  await expect(page.locator('.sch-kpis .stat-pill').first()).toHaveText('4 Stunden pro Woche');
+  const counts = await page.evaluate(() => ['3./4./5. Std.', '3./4. Std.', '2. Std.', '08:00', '08:00–09:30', '18:00–19:30', ''].map(tdSlotCount));
+  expect(counts).toEqual([3, 2, 1, 1, 2, 2, 1]);
+  expect(errors).toEqual([]);
+});
