@@ -453,7 +453,7 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - `words: true` druckt unter state/society die Wortliste (`soWordList`, genau die geleerten Begriffe); die KI darf keine eigene in die Aufgabe schreiben,
   sonst entfernt `soTidyTask` sie. Leere Lücken in
   `diagram` (blank ohne label) melden `figProblem` und gehen damit in die einmalige Nachbesserung.
-- Zeitabhängig und bei Änderungen nachzutragen: neue Bundestagswahl, Abgeordnetenzahlen (EU-Parlament, Bundestag), Zahl der EU-Staaten.
+- Zeitabhängig und bei Änderungen nachzutragen: neue Bundestagswahl, Abgeordnetenzahlen (EU-Parlament, Bundestag), Zahl der EU-Staaten, Großbritannien (Zusammensetzung des Oberhauses; Wahlalter steht bewusst nicht im Bild).
 - Sitzverteilung: Mehrheit, Bündnisse und Sitze aus Stimmen (Sainte-Laguë, `soSeatsFromVotes`) rechnet die App, die Ergebnisse stehen nur im Lösungsblatt.
 - Eigene Schichten (`levels`) und erfundene Parteien sind erlaubt, Figuren kommen aus `SO_PEOPLE`. Vergleiche über `soKey` (mit Ziffern), nicht `saKey`.
 - Einträge in `FIGURE_PROMPT_PARTS` dürfen Funktionen des Fachs sein (`getFigurePromptGuide(course)`): Der Teil fehlt in Mathe, Naturwissenschaften usw. (`SO_NOT_FOR`).

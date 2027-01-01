@@ -208,3 +208,10 @@ test('eigene Wortliste der KI in der Aufgabe fällt weg, die App druckt die pass
     ['<p>Erkläre diese Begriffe: Volkskammer, SED und Blockpartei.</p><p>Begriffe klären: siehe Buch</p>', undefined], ['<p>Begriffe: a, b, c</p>', undefined]
   ]);
 });
+
+test('Großbritannien hat eine geprüfte Vorlage, auch unter üblichen Namen und auf Englisch', async ({ page }) => {
+  const r = await draw(page, 'state', { template: 'Vereinigtes Königreich', blank: ['Unterhaus'], blankLinks: ['ernennt'], words: true });
+  expect(r.texts).toEqual(expect.arrayContaining(['Oberhaus', 'Wortliste:', 'ernennt • Unterhaus']));
+  expect((await draw(page, 'state', { template: 'UK_en' })).texts).toContain('House of Commons');
+  expect(await page.evaluate(() => ['Großbritannien', 'grossbritannien_en'].map(template => figIsOwnContent({ kind: 'state', spec: { template } })))).toEqual([false, false]);
+});

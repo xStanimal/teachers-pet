@@ -83,6 +83,7 @@ const SO_ICONS = {
    links:  [von, nach, Text, { s: Seite von+nach 'tb'|'rl'…, x|y: Lage der Linie, two: Pfeil in beide Richtungen, over: Höhe des Umwegs oben }]
    Inhalte geprüft an: Grundgesetz, WRV und RV 1871 (Artikel in den Texten), Klett-/bpb-Material zu 1791.
    Bund: bundestag.de, bundesrat.de, bpb.de. EU: european-union.europa.eu, curia.europa.eu, bpb.de. USA: usa.gov, archives.gov, trumanlibrary.gov.
+   Großbritannien (Stand 01/2027): commonslibrary.parliament.uk, members.parliament.uk, parliament.uk (Parliament Acts), Cabinet Manual. Wahlalter bewusst weggelassen (Senkung auf 16 im Gang).
    Athen: bpb.de (Informationen zur politischen Bildung 332). Rom: Uni Trier, Übersicht zur römischen Republik.
    DDR: Art. 50 der Verfassung von 1974, bundestag.de, bpb.de (DDR kompakt), wahlrecht.de. 1849: Verfassungstext (e-archiv.li), §§ 73, 79, 86–94, 101. NS-Staat: Klett-Arbeitsblatt „Der Führerstaat“, bpb.de. */
 const SO_STATES = {
@@ -168,6 +169,34 @@ const SO_STATES = {
     },
     links: [['president', 'court', 'appoints justices', { over: 20 }], ['president', 'congress', 'can veto laws', { y: 72 }], ['congress', 'president', 'can impeach', { y: 126 }],
       ['congress', 'court', 'Senate confirms', { y: 72 }], ['court', 'congress', 'reviews laws', { y: 126 }], ['volk', 'wl', 'elect', {}], ['wl', 'president', 'elect', {}], ['volk', 'congress', 'elect directly', {}]]
+  },
+  grossbritannien: {
+    label: 'Großbritannien / Vereinigtes Königreich', title: 'Das politische System Großbritanniens',
+    organs: {
+      koenig: ['König/in', 'Staatsoberhaupt, vor allem repräsentative Aufgaben', 'crown', 0, 0, 190, 90],
+      pm: ['Premierminister/in', 'Regierungschef/in, meist aus der stärksten Partei im Unterhaus', 'person', 262, 0, 180, 90],
+      kab: ['Kabinett', 'die wichtigsten Ministerinnen und Minister', 'government', 520, 0, 180, 90],
+      lords: ['Oberhaus', 'House of Lords: auf Lebenszeit Ernannte und Bischöfe; kann Gesetze meist nur aufschieben', 'council', 0, 166, 190, 100],
+      commons: ['Unterhaus', 'House of Commons: 650 Abgeordnete, höchstens 5 Jahre; beschließt die Gesetze', 'parliament', 262, 166, 180, 100],
+      court: ['Oberster Gerichtshof', '12 Richterinnen und Richter; kann Gesetze des Parlaments nicht aufheben', 'court', 520, 166, 180, 100],
+      volk: ['Wahlberechtigte', 'in jedem der 650 Wahlkreise gewinnt, wer die meisten Stimmen hat', 'ballot', 0, 340, 700, 48]
+    },
+    links: [['koenig', 'pm', 'ernennt', {}], ['pm', 'kab', 'wählt aus', {}], ['koenig', 'lords', 'ernennt Mitglieder', {}], ['commons', 'pm', 'kann stürzen', {}],
+      ['lords', 'commons', 'prüft Gesetze', {}], ['volk', 'commons', 'wählen direkt', {}]]
+  },
+  grossbritannien_en: {
+    label: 'Großbritannien (englisch beschriftet)', title: 'The political system of the United Kingdom',
+    organs: {
+      koenig: ['Monarch', 'head of state, mainly ceremonial duties', 'crown', 0, 0, 190, 90],
+      pm: ['Prime Minister', 'head of government, usually leader of the largest party in the Commons', 'person', 262, 0, 180, 90],
+      kab: ['Cabinet', 'the most senior ministers', 'government', 520, 0, 180, 90],
+      lords: ['House of Lords', 'members appointed for life and bishops; can usually only delay laws', 'council', 0, 166, 190, 100],
+      commons: ['House of Commons', '650 MPs, up to 5 years; passes the laws', 'parliament', 262, 166, 180, 100],
+      court: ['Supreme Court', '12 justices; cannot strike down Acts of Parliament', 'court', 520, 166, 180, 100],
+      volk: ['Voters', 'in each of the 650 constituencies the candidate with the most votes wins', 'ballot', 0, 340, 700, 48]
+    },
+    links: [['koenig', 'pm', 'appoints', {}], ['pm', 'kab', 'chooses', {}], ['koenig', 'lords', 'appoints members', {}], ['commons', 'pm', 'can bring down', {}],
+      ['lords', 'commons', 'checks laws', {}], ['volk', 'commons', 'elect directly', {}]]
   },
   eu: {
     label: 'Europäische Union', title: 'Die Organe der Europäischen Union',
@@ -269,7 +298,7 @@ const SO_STATES = {
       ['br', 'va', 'ruft an', { elbow: [610, 287] }], ['va', 'bt', 'schlägt vor', { y: 150 }], ['br', 'bp', 'Gesetz kommt zustande', {}], ['bp', 'bgbl', 'Auftrag', {}]]
   }
 };
-const SO_STATE_ALIASES = { ddr1949: 'ddr', ddr1968: 'ddr', ddr1974: 'ddr', paulskirche: 'paulskirche1849', paulskirchenverfassung: 'paulskirche1849', reichsverfassung1849: 'paulskirche1849', nsstaat: 'ns_staat', fuehrerstaat: 'ns_staat', nationalsozialismus: 'ns_staat', brd: 'grundgesetz', deutschland: 'grundgesetz', bundesrepublik: 'grundgesetz', weimarerrepublik: 'weimar', weimar1919: 'weimar', reich1871: 'kaiserreich', deutscheskaiserreich: 'kaiserreich', frankreich: 'frankreich1791', usaen: 'usa_en', europaeischeunion: 'eu', attischedemokratie: 'athen', roemischerepublik: 'rom' };
+const SO_STATE_ALIASES = { ddr1949: 'ddr', ddr1968: 'ddr', ddr1974: 'ddr', paulskirche: 'paulskirche1849', paulskirchenverfassung: 'paulskirche1849', reichsverfassung1849: 'paulskirche1849', nsstaat: 'ns_staat', fuehrerstaat: 'ns_staat', nationalsozialismus: 'ns_staat', brd: 'grundgesetz', deutschland: 'grundgesetz', bundesrepublik: 'grundgesetz', weimarerrepublik: 'weimar', weimar1919: 'weimar', reich1871: 'kaiserreich', deutscheskaiserreich: 'kaiserreich', frankreich: 'frankreich1791', usaen: 'usa_en', grossbritannienen: 'grossbritannien_en', uk: 'grossbritannien', gb: 'grossbritannien', england: 'grossbritannien', vereinigteskoenigreich: 'grossbritannien', unitedkingdom: 'grossbritannien_en', uken: 'grossbritannien_en', gben: 'grossbritannien_en', europaeischeunion: 'eu', attischedemokratie: 'athen', roemischerepublik: 'rom' };
 
 /* Vergleichsschlüssel wie saKey, aber mit Ziffern: „reichstag1930“ und „reichstag1928“ sind verschieden */
 function soKey(v) {
