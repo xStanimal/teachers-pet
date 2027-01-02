@@ -441,7 +441,7 @@ function addLessonCheckItem() {
 }
 
 /* Datei (PDF, Word, Text) → Anhang { id, name, kind, text } für lesson.attachments; null, wenn kein Text drin ist.
-   Gemeinsam für Stunden-Dialog und Erstellen (studio.js). Fotos laufen über bpFilesToAttachments (bookpage.js). */
+   Gemeinsam für Stunden-Dialog und Erstellen (studio.js). Nur für eigenes Material, die Auswahl davor trifft bpFilesToAttachments (bookpage.js). */
 async function materialFileToAttachment(file) {
   const name = file.name || 'Datei';
   const lower = name.toLowerCase();
