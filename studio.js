@@ -783,7 +783,7 @@ async function edPrintWord(kind) {
 
 /* ---------- Stunde beim Erstellen: Buchseiten, Anhänge, Übergabe ----------
    Schritt 2 zeigt zur gewählten Stunde, was die KI von ihr weiß, und lässt es dort ergänzen: Lehrwerk/Seiten (lesson.bookInfo),
-   Anhänge (lesson.attachments, Foto/PDF/Word → Text über materialFileToAttachment) und den Hinweis der Stunde davor (handover).
+   Anhänge (lesson.attachments, PDF/Word → Text, Buchseiten-Foto → Stichworte über bpFilesToAttachments) und den Hinweis der Stunde davor (handover).
    Alles wird an der Stunde gespeichert (virtuelle Stunden der Vorlage werden dafür angelegt) und geht wie bisher über die
    Stunden-Auswahl im Gedächtnis in den Prompt. */
 let crLoose = { bookInfo: '', attachments: [], pictures: [] };   // Material ohne Stunde, nur im Speicher bis zum nächsten Öffnen
@@ -875,7 +875,7 @@ function crRenderLessonBox() {
         <label>Anhänge <span class="tp-meta">(die KI liest sie mit)</span></label>
         <div class="cr-les-atts">
           ${atts.map(a => `<span class="cr-att" title="${escapeHtml(a.kind || '')}">📎 ${escapeHtml(a.name)}<button type="button" onclick="crRemoveAttachment('${a.id}')" aria-label="${escapeHtml(a.name)} entfernen">✕</button></span>`).join('')}
-          <label class="tp-btn tp-btn-white tp-btn-small cr-file">📷 Buchseite<input type="file" accept="image/*" capture="environment" onchange="crAttachFiles(this)" /></label>
+          <label class="tp-btn tp-btn-white tp-btn-small cr-file">📷 Buchseite<input type="file" accept="image/*" capture="environment" onchange="crAttachFiles(this, true)" /></label>
           <label class="tp-btn tp-btn-white tp-btn-small cr-file">📎 Datei<input type="file" accept=".pdf,.docx,.txt,image/*" multiple onchange="crAttachFiles(this)" /></label>
           ${pcChipsHtml(own)}
           <span id="crAttBusy" class="tp-meta" hidden>⏳ wird ausgelesen …</span>
@@ -895,26 +895,20 @@ function crSetBookInfo(v) {
   flashSaved();
 }
 
-async function crAttachFiles(input) {
+async function crAttachFiles(input, book = false) {
   const files = Array.from(input.files || []);
   input.value = '';
   if (!files.length) return;
-  const les = crEnsureLesson() || crLoose;
   const busy = document.getElementById('crAttBusy');
   if (busy) busy.hidden = false;
-  let added = 0;
-  for (const file of files) {
-    try {
-      const att = await materialFileToAttachment(file);
-      if (!att) continue;
-      if (!les.attachments) les.attachments = [];
-      les.attachments.push(att);
-      added++;
-    } catch (err) {
-      showToast(`„${file.name}“ ließ sich nicht auslesen: ${err.message || err}`);
-    }
-  }
+  const course = state.courses.find(c => c.id === document.getElementById('aiCourseSelect').value);
+  const { atts, topic } = await bpFilesToAttachments(files, { course, book });
+  const added = atts.length;
   if (added) {
+    const les = crEnsureLesson() || crLoose;   // erst jetzt: Abbrechen legt keine Stunde an
+    les.attachments = [...(les.attachments || []), ...atts];
+    const top = document.getElementById('aiTopic');
+    if (topic && top && !top.value.trim()) top.value = topic;
     commitChange();
     showToast((added === 1 ? 'Angehängt' : `${added} Dateien angehängt`) + (les === crLoose ? '.' : ' und an der Stunde gespeichert.'));
   }

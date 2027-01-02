@@ -5395,3 +5395,24 @@ button.pc-add { border-style: dashed; border-color: rgba(120, 80, 50, 0.2); }
 .fb-link { background: none; border: 0; padding: 6px; font: inherit; font-size: 14px; color: var(--petrol-700); text-decoration: underline; cursor: pointer; }
 .fb-after-error { display: none; margin: 0 auto 8px; }
 .cr-error:not([hidden]) + .fb-after-error { display: block; }
+
+/* ---------- Buchseite auslesen (bookpage.js) ---------- */
+.bp-modal { max-width: 640px; }
+#bpBody h3 { font-family: Fredoka, sans-serif; font-size: 17px; font-weight: 600; margin: 0 0 4px; color: var(--ink-900); }
+#bpBody section { margin: 16px 0; }
+#bpBody section > label { display: block; margin-bottom: 4px; font-weight: 700; }
+.bp-chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 6px; }
+.bp-chip { min-height: 40px; padding: 5px 14px; border-radius: 99px; border: 2px solid var(--petrol-100); background: #fff; color: var(--ink-500); font: inherit; font-size: 15px; font-weight: 700; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.bp-chip[aria-pressed="true"] { background: var(--petrol-600); border-color: var(--petrol-600); color: #fff; }
+.bp-chip:focus-visible, .bp-pick:focus-visible { outline: 3px solid var(--fox-600); outline-offset: 2px; }
+.bp-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; margin: 10px 0; }
+.bp-send { border: 2px solid var(--petrol-200); border-radius: 14px; background: var(--petrol-50); padding: 10px 14px; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.bp-bar { width: 100%; height: 12px; margin: 6px 0 12px; accent-color: var(--petrol-600); }
+.bp-err { background: var(--red-50); color: var(--red-800); border-radius: 12px; padding: 12px 14px; }
+.bp-state:empty { display: none; }
+.bp-choice { display: grid; gap: 10px; margin: 12px 0; }
+.bp-pick { display: grid; gap: 3px; padding: 14px 16px; border: 2px solid var(--petrol-100); border-radius: 16px; background: #fff; font: inherit; text-align: left; color: var(--ink-900); cursor: pointer; }
+.bp-pick:hover { border-color: var(--petrol-600); }
+.bp-pick b { font-size: 16px; }
+.bp-pick span { font-size: 14px; color: var(--ink-500); }
+.bp-voc { background: var(--mint-100); border-radius: 16px; padding: 12px 16px 16px; }

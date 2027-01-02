@@ -642,8 +642,9 @@
           <button type="button" class="btn btn-sm" onclick="startEmptyQuickTestList()">✍️ Liste selbst eintippen</button>
         </div>
         <div id="qtPhotoThumbs" class="qt-thumbs"></div>
-        <button id="qtReadBtn" type="button" class="btn btn-sm btn-purple" onclick="readQuickTestPhotos()" style="display:none;">🔍 Inhalte aus dem Foto auslesen</button>
-        <div class="hint">Mehrere Seiten möglich (z. B. Vokabelliste und Grammatikkasten). Die KI liest die Inhalte aus, du prüfst sie in der Liste, erst dann entsteht der Test. Fotos werden nicht gespeichert.</div>
+        <button id="qtReadBtn" type="button" class="btn btn-sm btn-purple" onclick="readQuickTestPhotos()" style="display:none;">🔍 Buchseite auslesen</button>
+        <button id="qtReadOwnBtn" type="button" class="btn btn-sm" onclick="readOwnQuickTestPhotos()" style="display:none;">Eigenes Blatt: von der KI lesen lassen</button>
+        <div class="hint">Mehrere Seiten möglich (z. B. Vokabelliste und Grammatikkasten). Buchseiten liest dein Gerät, an die KI gehen nur Stichworte. Du prüfst die Inhalte in der Liste, erst dann entsteht der Test.</div>
         <div id="qtListArea" oninput="handleQuickTestListInput(event)" onchange="handleQuickTestListInput(event)"></div>
         <div class="qt-options">
           <div id="qtFormatsWrap"><strong>Aufgabenformate</strong><div id="qtFormats" class="qt-formats"></div></div>
@@ -1206,6 +1207,13 @@ grant select, insert, update, delete on table public.notenmanager_data to authen
   </div>
 </div>
 
+<div class="modal-backdrop" id="bookPageModal">
+  <div class="modal bp-modal">
+    <div class="modal-header"><h2 id="bpTitle">Buchseite auslesen</h2><button class="icon-btn" onclick="bpFinish(null)" aria-label="Schließen">✕</button></div>
+    <div id="bpBody"></div>
+  </div>
+</div>
+
 <div class="modal-backdrop" id="figureEditModal">
   <div class="modal">
     <div class="modal-header"><h2>🖼️ Grafik bearbeiten: <span id="figEditKind"></span></h2><button class="icon-btn" onclick="closeModal('figureEditModal')">✕</button></div>
@@ -1264,7 +1272,7 @@ grant select, insert, update, delete on table public.notenmanager_data to authen
     </div>
 
     <div class="cu-pane" data-pane="toc">
-      <p class="hint cu-intro">Units bzw. Kapitel deines Lehrwerks. Die KI weiß damit, wo die Klasse im Buch steht, und die Stoffverteilung baut darauf auf.</p>
+      <p class="hint cu-intro">Units bzw. Kapitel deines Lehrwerks. Fotos und PDF liest dein Gerät, ohne KI. Die KI weiß damit, wo die Klasse im Buch steht, und die Stoffverteilung baut darauf auf.</p>
       <div class="form-group"><label>Lehrwerk</label><input type="text" id="cuTocSource" class="form-control" placeholder="z. B. Green Line 2 (Klett)" onchange="cuSetSource('toc', this.value)" /></div>
       <div class="cu-actions">
         <label class="btn btn-sm btn-purple qt-file-btn">📷 Inhaltsverzeichnis fotografieren<input type="file" accept="image/*" capture="environment" onchange="cuAddPhotos('toc', this)" /></label>
@@ -1385,12 +1393,14 @@ grant select, insert, update, delete on table public.notenmanager_data to authen
           <li>Kursname und Klassenprofil (Bundesland, Schulform, Jahrgang, Lehrwerk, Lernstand der Klasse)</li>
           <li>Lehrplan-Kompetenzen, Inhaltsverzeichnis, Stoffverteilung und die Themen gehaltener Stunden</li>
           <li>Die ausgewählten Stunden (Thema, Inhalt, Notizen), hochgeladenes Material und dein Auftrag</li>
-          <li>Fotos, die du zum Auslesen hochlädst (die App speichert sie nicht)</li>
+          <li>Aus Buchseiten nur die Stichworte und Vokabeln, die du auswählst</li>
+          <li>Fotos von eigenem Material, Lehrplänen und Vorgaben, wenn du sie von der KI lesen lässt (die App speichert sie nicht)</li>
         </ul>
       </section>
       <section>
         <h3>🚫 Geht nie an die KI</h3>
         <ul>
+          <li>Fotos und Text von Buchseiten: Sie werden auf deinem Gerät gelesen und danach verworfen.</li>
           <li>Noten, Schülerlisten, Mitarbeit und Förderhinweise</li>
           <li>Schülernamen: Stehen sie in Notizen oder Aufträgen, ersetzt die App sie vor dem Senden durch Kürzel wie [S1] und setzt sie in der Antwort nur bei dir wieder ein. Erkannt werden Vor- und Nachnamen aus deinen Schülerlisten.</li>
         </ul>
@@ -1422,6 +1432,8 @@ grant select, insert, update, delete on table public.notenmanager_data to authen
 <script src="pictures.js"></script>
 <script src="datastore.js"></script>
 <script src="privacy.js"></script>
+<script src="keywords.js"></script>
+<script src="bookpage.js"></script>
 <script src="classprofile.js"></script>
 <script src="curriculum.js"></script>
 <script src="support.js"></script>

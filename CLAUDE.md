@@ -32,6 +32,8 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - `supabase/` – `beta.sql` (Tabellen `tp_plans`, `tp_accounts`, `tp_codes`, `tp_schools`, `tp_ai_usage`, Funktionen `tp_quota`, `tp_my_quota`,
   `tp_check_code`, `tp_redeem_code`, `tp_make_codes`, `tp_set_plan`, Ansicht `tp_overview`, Tabelle `tp_key_backup`; mehrfach ausführbar) und `functions/ai/index.ts` (Edge Function „ai“ = KI-Proxy).
 - `privacy.js` – Datenschutz: Schülernamen vor jedem KI-Aufruf durch Kürzel ersetzen, Hinweis-Dialog. Wird vor `app.js` geladen.
+- `keywords.js` – Stichworte aus erkannten Textzeilen (`Stichworte.extract/payload/SYSTEM`), `bookpage.js` – Buchseiten auf dem Gerät auslesen (Dialog, Anhänge,
+  Inhaltsverzeichnis). Werden nach `privacy.js` geladen. `ocr-worker.js`/`ocr-core.js` + `vendor/ocr/` = Texterkennung, erst bei Bedarf geladen.
 - `classprofile.js` – Klassenprofil pro Kurs (Kurs-Dialog `openCourseModal`/`saveCourse`, Prompt-Text, Hinweise). Wird vor `app.js` geladen.
 - `curriculum.js` – Lehrplan & Stoff pro Kurs (Behandelt, Lehrplan-Kompetenzen, Inhaltsverzeichnis, Stoffverteilung). Wird vor `app.js` geladen.
 - `support.js` – Förderhinweise pro Schüler (nur lokal), Übersicht, Gruppen für Testfassungen. Wird vor `app.js` geladen.
@@ -134,7 +136,7 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   erst beim Erstellen über `edOnNewSession`), „Mehr Optionen“ (`#crMore`: Dauer, Denktiefe, Kontext, Prompt kopieren). Letzte Wahl je Kurs lokal
   unter `notenmanager_create_v1` (`crRemember`/`crApplyRemembered`). `openAiAssistantModal` ruft `crOnOpen`, alte IDs und Funktionen bleiben.
 - Zur Stunde in Schritt 2 (`#crLessonBox`, `crRenderLessonBox`): Hinweis der Stunde davor (`handover`), Buch & Seiten (`lesson.bookInfo`, `crSetBookInfo`),
-  Anhänge (`lesson.attachments`, `crAttachFiles` → `materialFileToAttachment` in planner.js: PDF/Word/Text, Fotos liest die KI aus, gespeichert nur Text).
+  Anhänge (`lesson.attachments`, `crAttachFiles` → `materialFileToAttachment` in planner.js: PDF/Word/Text; Fotos über `bpFilesToAttachments`, siehe Buchseiten).
   Ohne Stunde landet alles in `crLoose` (nur im Speicher, bis der Assistent neu geöffnet wird); `crOwn()` = Stunde + `crLoose`, in den Prompt über
   `crLoosePromptText`/`pcPromptText`. Wird vor dem Erstellen doch eine Stunde gewählt, übernimmt sie es (`crLooseToLesson`).
   Eine Stunde der Vorlage (`tt:`) wird erst beim Eintragen angelegt (`crEnsureLesson`). Beim Erstellen bekommt eine Stunde ohne Thema das Thema (`crTopicToLesson`).
@@ -205,7 +207,7 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   Epochalnoten (`computeEpochalSuggestions`, `transferEpochalToGrades`).
 - KI: `buildAiPromptPayload`, `geminiFetch`, `runAiGeneration`, `parseAiJson`,
   `sanitizeAiHtml`, `renderGeneratedSheetInEditor`, `estimateWorksheetPages`,
-  `extractTextFromImageViaGemini`.
+  `extractOwnPhotoText` (planner.js, nur eigenes Material).
 - Arbeitsblatt-Editor: `addWorksheetBlock`, `toggleSolutionsView`, `setPointsVisible`,
   `recalcWorksheetPoints`, `saveWorksheetToLesson`, `exportWorksheetDoc`.
 - Backup: `exportJSONBackup`, `importJSONBackup`, Snapshots, `exportCourseCSV`.
@@ -318,7 +320,19 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   Nachname allein nach Artikel/Begleiter („der Bauer“, „zum Beispiel“) bleibt stehen. Auch „Prompt kopieren“ filtert.
 - Die Systemanweisung wird nicht gefiltert (fester App-Text). Deshalb nie Nutzerdaten in `system` schreiben, immer in `userText`.
 - Vor dem ersten KI-Aufruf muss der Hinweis (`#privacyModal`) einmal bestätigt sein (`PRIVACY_ACK_KEY`, `ensurePrivacyAck`).
-- Bilder (Buchseiten-Fotos) kann die App nicht anonymisieren, der Hinweis sagt das.
+- Bilder (eigene Fotos, Lehrplan, Vorgaben) kann die App nicht anonymisieren, der Hinweis sagt das.
+
+## Buchseiten auf dem Gerät (bookpage.js, keywords.js, nie brechen!)
+
+- Foto und Seitentext einer Buchseite gehen NIE an die KI (Schulbuchverlage erlauben das nicht) und werden nach dem Lesen verworfen. An die KI geht genau
+  `bpPayload()`, das der Dialog anzeigt: gewählte Begriffe, Formeln, Beschriftungen, Arbeitsformen, Überschriften (wörtlich im Buch, deshalb standardmäßig aus).
+- Erkennung: PP-OCRv6 tiny über ONNX Runtime Web (1 Thread, im Worker, Rückfall auf der Seite), Modelle im Cache-Speicher `BP_CACHE` (neue Modelle = Nummer
+  hochzählen), nach dem Schließen wird der Speicher freigegeben (`bpEndEngine`). Modelle als ArrayBuffer übergeben (`.buffer`), sonst fehlt SharedArrayBuffer.
+- Dialog `#bookPageModal` (`bpOpen`): `mode: 'lesson'` → Thema, Fachbegriffe, Regeln als Anhang (`bpFilesToAttachments`, Thema nur in ein leeres Feld), `mode: 'list'` →
+  Kontrollliste. Vokabelpaare kommen ohne KI in die Liste; angehakte gehen erst beim Erstellen mit. Allgemeiner Anhang fragt zuerst (`choose`), ob Buchseite
+  oder eigenes Material; nur eigenes geht als Foto an die KI (`bpOwn`).
+- Inhaltsverzeichnis: `bpReadToc`/`bpTocUnits` ohne KI. Lehrplan und Klassenarbeitsvorgaben (amtlich bzw. schulintern) liest weiter die KI.
+- Die App versteht keine Bilder, nur Text („Was ist abgebildet?“). Fremdsprachen gezielt bisher nur Englisch (`PATTERNS`, `EN_COMMON`). Tests: `tests/buchseite.spec.js`.
 
 ## Klassenprofil (classprofile.js)
 
@@ -352,7 +366,7 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   `toc { source, items[{ unit, title, topics, pages }] }`, `plan { from, to, items[{ kind: unit|exam|test, title, from, to }] }`.
 - Dialog `#curriculumModal` mit Reitern Behandelt / Lehrplan / Lehrwerk / Stoffverteilung. „Behandelt“ = vergangene, nicht ausgefallene
   Stunden des Kurses (`cuCoveredLessons`), nichts Eigenes gespeichert.
-- Auslesen per Foto (bis 4, nur im Speicher) oder PDF-Text (Seitenbereich, max. 40 Seiten) mit `CU_COMP_SCHEMA`/`CU_TOC_SCHEMA`;
+- Auslesen per Foto (bis 4, nur im Speicher) oder PDF-Text (Seitenbereich, max. 40 Seiten): Lehrplan per KI (`CU_COMP_SCHEMA`), Inhaltsverzeichnis ohne KI (`cuReadTocLocal`);
   Ergebnisse werden angehängt, Doppeltes fällt weg. KI-Vorschlag ohne Vorlage bleibt `origin: 'ai'` und wird im Prompt als ungeprüft markiert.
 - Stoffverteilung: „Gleichmäßig verteilen“ (ohne KI) oder KI-Vorschlag (`CU_PLAN_SCHEMA`); Leiste `#plannerStoffBar` im Wochenplaner.
   Wochen zählen über `cuWeeks(from, to, course)` = Schulwochen aus schoolcal.js (ohne Bundesland: Kalenderwochen). Halbjahr aus
@@ -537,8 +551,8 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 
 - Typ `test` im Assistenten läuft über `runQuickTestGeneration` (eigener Prompt `quickTestSystemInstruction`, Schema
   `AI_QUICKTEST_SCHEMA`): Prüfungsstil ohne Fuchs, Tipps, Beispiele, Niveau und Selbstcheck (Klasse `ws-test` am `#printArea`).
-- Buchseiten-Foto: bis 4 Bilder (`qtPhotos`, nur im Speicher, nie gespeichert), `aiGenerate({ images })` liest sie mit
-  `QT_SOURCE_SCHEMA` aus. Die Lehrkraft prüft die Kontrollliste (`qtList`: Paare Vokabel/Begriff + Regeln/Merksätze/Formeln),
+- Buchseiten-Foto: bis 4 Bilder (`qtPhotos`, nur im Speicher, nie gespeichert), gelesen auf dem Gerät (`readQuickTestPhotos` → `bpOpen({ mode: 'list' })`);
+  nur eigene Blätter liest die KI als Bild (`readOwnQuickTestPhotos`). Die Lehrkraft prüft die Kontrollliste (`qtList`: Paare Vokabel/Begriff + Regeln/Merksätze/Formeln),
   nur angehakte Einträge gehen als „BESTÄTIGTE INHALTE“ in den Prompt. Liste wird an der Stunde gespeichert (`lesson.testLists`).
 - Umfang über `qtTestProfile(course)`/`qtScopeRules`: Oberstufe (`erDefaults().upper`) über `QT_UPPER_SHORT_MAX` (20) Minuten wie eine kleine Klausur
   (Material, offene Aufgaben, AFB 30/40/30, Punkte nach Zeit), sonst kurz und schnell korrigierbar.

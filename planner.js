@@ -440,10 +440,10 @@ function addLessonCheckItem() {
   renderLessonChecklist();
 }
 
-/* Datei (PDF, Word, Foto, Text) → Anhang { id, name, kind, text } für lesson.attachments; null, wenn kein Text drin ist.
-   Fotos liest die KI aus, gespeichert wird nur der Text. Gemeinsam für Stunden-Dialog und Erstellen (studio.js). */
+/* Datei (PDF, Word, Text) → Anhang { id, name, kind, text } für lesson.attachments; null, wenn kein Text drin ist.
+   Gemeinsam für Stunden-Dialog und Erstellen (studio.js). Fotos laufen über bpFilesToAttachments (bookpage.js). */
 async function materialFileToAttachment(file) {
-  const name = file.name || 'Foto';
+  const name = file.name || 'Datei';
   const lower = name.toLowerCase();
   showToast(`Lese „${name}“ aus...`);
   let extractedText = '';
@@ -454,9 +454,6 @@ async function materialFileToAttachment(file) {
   } else if (lower.endsWith('.docx')) {
     kind = 'Word-Dokument';
     extractedText = await extractTextFromDocx(file);
-  } else if ((file.type || '').startsWith('image/') || /\.(jpe?g|png|webp|heic|heif)$/.test(lower)) {
-    kind = 'Buchseite (Foto)';
-    extractedText = await extractTextFromImageViaGemini(file);
   } else {
     kind = 'Textdatei';
     extractedText = await file.text();
@@ -469,23 +466,19 @@ async function materialFileToAttachment(file) {
   return { id: uid('att'), name, kind, text: cleaned.slice(0, 12000) };
 }
 
-async function handleMaterialUpload(event) {
+async function handleMaterialUpload(event, book = false) {
   const files = Array.from(event.target.files || []);
-  if (files.length === 0) return;
-
-  for (const file of files) {
-    try {
-      const att = await materialFileToAttachment(file);
-      if (!att) continue;
-      if (!editingLessonDraft.attachments) editingLessonDraft.attachments = [];
-      editingLessonDraft.attachments.push(att);
-      renderLessonAttachments();
-      showToast(`„${att.name}“ gespeichert (${Math.max(1, Math.round(att.text.length / 1024))} KB Text).`);
-    } catch (err) {
-      alert(`Fehler beim Auslesen von ${file.name}: ` + (err.message || err));
-    }
-  }
   event.target.value = '';
+  const draft = editingLessonDraft;
+  if (!files.length || !draft) return;
+  const course = state.courses.find(c => c.id === document.getElementById('lesCourseInput').value);
+  const { atts, topic } = await bpFilesToAttachments(files, { course, book });
+  if (!atts.length || editingLessonDraft !== draft) return;   // abgebrochen oder inzwischen eine andere Stunde offen
+  draft.attachments = [...(draft.attachments || []), ...atts];
+  const top = document.getElementById('lesTopicInput');
+  if (topic && !top.value.trim()) top.value = topic;
+  renderLessonAttachments();
+  showToast(atts.length === 1 ? 'Angehängt. Speichere die Stunde, damit es bleibt.' : `${atts.length} Dateien angehängt. Speichere die Stunde, damit sie bleiben.`);
 }
 
 async function extractTextFromPDF(file) {
@@ -509,19 +502,21 @@ async function extractTextFromDocx(file) {
   return res.value || '';
 }
 
-async function extractTextFromImageViaGemini(file) {
+/* Foto von eigenem Material (Tafelbild, eigenes Blatt) → Text per KI. Nur nach ausdrücklicher Wahl im Dialog (bpOwn, bookpage.js),
+   Buchseiten nie: Die Verlage erlauben das Hochladen in eine KI nicht. */
+async function extractOwnPhotoText(file) {
   const aiCfg = getAiConfig();
   const model = resolveAiModel(aiCfg);
   if (!aiKeyFor(aiCfg, model)) {
     throw new Error(aiProvider(model) === 'tp'
-      ? 'Für das Auslesen abfotografierter Buchseiten bitte erst in der Cloud mit deinem Konto anmelden.'
-      : `Für das Auslesen abfotografierter Buchseiten bitte erst deinen ${aiProvider(model) === 'anthropic' ? 'Claude' : 'Gemini'} API-Schlüssel hinterlegen (Button „🔑 KI-Einstellungen“).`);
+      ? 'Damit die KI dein Foto lesen kann, bitte erst in der Cloud mit deinem Konto anmelden.'
+      : `Damit die KI dein Foto lesen kann, bitte erst deinen ${aiProvider(model) === 'anthropic' ? 'Claude' : 'Gemini'} API-Schlüssel hinterlegen (Button „🔑 KI-Einstellungen“).`);
   }
   const base64Jpeg = await resizeImageToBase64(file, 1400, 0.82);
   // Abschreiben braucht kaum Nachdenken: niedrige Denktiefe spart Zeit und Kosten
   const { text, usedFallback } = await aiGenerate({
     cfg: aiCfg, model, imageBase64: base64Jpeg, effort: 'low', timeoutMs: 120000, onStatus: showToast,
-    userText: 'Lies diese abfotografierte Schulbuchseite / Arbeitsblattseite vollständig und strukturiert als reinen Text aus (Überschriften, Infokästen, Vokabeln, Aufgabenstellungen). Gib nur den extrahierten Inhalt zurück, ohne Einleitung.'
+    userText: 'Lies dieses Foto von eigenem Material einer Lehrkraft (Tafelbild, selbst geschriebenes Blatt) vollständig und strukturiert als reinen Text aus. Gib nur den extrahierten Inhalt zurück, ohne Einleitung.'
   });
   if (usedFallback) showToast(`⚠️ Text mit dem einfacheren Notfall-Modell ${aiModelLabel(AI_FALLBACK_MODEL)} ausgelesen – bitte kurz prüfen.`);
   return text;
@@ -601,7 +596,11 @@ function renderLessonAttachments() {
       </button>
       <button type="button" class="ls-tile-x" onclick="editingLessonDraft.attachments.splice(${idx},1); renderLessonAttachments();" aria-label="Entfernen">✕</button>
     </div>`).join('') + pcTilesHtml(editingLessonDraft) + `
-    <label class="ls-tile ls-tile-add" title="Buchseite (Foto), PDF oder Word für die KI hinterlegen; gespeichert wird nur der Text">
+    <label class="ls-tile ls-tile-add" title="Wird auf deinem Gerät gelesen: Thema, Fachbegriffe und Regeln für die Stunde">
+      <span class="ls-tile-ic">📷</span><span><b>Buchseite</b><small>per Foto</small></span>
+      <input type="file" multiple accept="image/*" hidden onchange="handleMaterialUpload(event, true)" />
+    </label>
+    <label class="ls-tile ls-tile-add" title="Foto, PDF oder Word hinterlegen; gespeichert wird nur der Text">
       <span class="ls-tile-ic">📎</span><span><b>Anhang</b><small>Foto, PDF, Word</small></span>
       <input type="file" multiple accept=".pdf,.docx,.txt,image/*" hidden onchange="handleMaterialUpload(event)" />
     </label>`;

@@ -39,28 +39,6 @@ const CU_COMP_SCHEMA = {
   required: ['items']
 };
 
-const CU_TOC_SCHEMA = {
-  type: 'object',
-  properties: {
-    textbook: { type: 'string', description: 'Name des Lehrwerks mit Band, soweit erkennbar.' },
-    notes: { type: 'string', description: 'Kurze Hinweise an die Lehrkraft, sonst leer.' },
-    units: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: {
-          unit: { type: 'string', description: 'Kennung, z. B. "Unit 2", "Kapitel 3", "Lektion 5".' },
-          title: { type: 'string', description: 'Titel der Einheit.' },
-          topics: { type: 'string', description: 'Wichtige Inhalte: Grammatik, Wortschatzthemen, Fachinhalte, Kompetenzen; mit Semikolon getrennt.' },
-          pages: { type: 'string', description: 'Seitenbereich, z. B. "S. 30–49", sonst leer.' }
-        },
-        required: ['unit', 'title', 'topics']
-      }
-    }
-  },
-  required: ['units']
-};
-
 const CU_PLAN_SCHEMA = {
   type: 'object',
   properties: {
@@ -519,7 +497,7 @@ async function cuPdfText(file, pagesText) {
   let text = '';
   for (const n of pages) {
     const content = await (await pdf.getPage(n)).getTextContent();
-    text += `\n--- Seite ${n} ---\n` + content.items.map(it => it.str).join(' ');
+    text += `\n--- Seite ${n} ---\n` + content.items.map(it => it.str + (it.hasEOL ? '\n' : ' ')).join('');
     if (text.length > CU_MAX_PDF_CHARS) break;
   }
   return { text: text.slice(0, CU_MAX_PDF_CHARS), pages: pages.length, total: pdf.numPages };
@@ -544,17 +522,7 @@ function cuStatus(part, msg) {
   if (el) { el.textContent = msg; el.style.display = msg ? 'block' : 'none'; }
 }
 
-function cuReadInstruction(part) {
-  if (part === 'toc') {
-    return `Du liest das Inhaltsverzeichnis eines Schulbuchs aus (Fotos oder Text). Eine Lehrkraft prüft das Ergebnis danach in einer Liste.
-
-REGELN
-- Gib nur wieder, was wirklich dort steht. Erfinde keine Units, Seiten oder Inhalte.
-- Eine Zeile pro Unit, Kapitel oder Lektion in der Reihenfolge des Buchs. Zwischenteile wie "Revision", "Getting ready", "Across cultures" nur, wenn sie eigene Lerninhalte haben.
-- "topics": die wichtigsten Lerninhalte knapp, mit Semikolon getrennt: Grammatik/Sprachmittel, Wortschatzthemen, Fachinhalte, Kompetenzen (z. B. "Simple past; Wortschatz: Ferien; Schreiben: eine Postkarte").
-- "pages": Seitenbereich, soweit erkennbar.
-- Unleserliches markierst du mit [?] und erwähnst es in "notes".`;
-  }
+function cuReadInstruction() {
   return `Du liest einen Auszug aus einem Lehrplan bzw. Kerncurriculum einer deutschen Schule aus (Fotos oder Text). Eine Lehrkraft prüft das Ergebnis danach in einer Liste.
 
 REGELN
@@ -572,36 +540,54 @@ function cuProfileLine(course) {
   return [cpStateName(p.state), p.schoolType, p.grade ? `Jahrgang ${p.grade}` : '', p.subject, p.courseType].filter(Boolean).join(', ') || course.name;
 }
 
+/* Inhaltsverzeichnis des Lehrwerks: wird ganz auf dem Gerät gelesen, ohne KI (bpReadToc, bpTocUnits in bookpage.js) */
+async function cuReadTocLocal(pdfText) {
+  const course = cuCourse();
+  const btns = document.querySelectorAll('#curriculumModal button');
+  btns.forEach(b => { b.disabled = true; });
+  try {
+    const units = pdfText ? bpTocUnits(pdfText.split('\n').filter(t => !/^--- Seite/.test(t)))
+      : await bpReadToc(cuPhotos.toc, (t, v) => cuStatus('toc', `⏳ ${t}${v ? ` ${Math.round(v * 100)} %` : ''}`));
+    if (cuCourse() !== course) return;
+    const added = cuApplyRead('toc', { units }, 'upload');
+    cuPhotos.toc = [];
+    cuStatus('toc', !units.length ? '⚠️ Keine Kapitel erkannt. Du kannst die Einträge auch selbst eintippen.'
+      : `✅ ${units.length} Einheiten erkannt, ${added} neu unten angehängt. Gelesen auf deinem Gerät, ohne KI. Bitte prüfen, korrigieren und Überflüssiges löschen.`);
+  } catch (err) {
+    cuStatus('toc', '❌ Fehler beim Auslesen: ' + ((err && err.message) || err));
+  } finally {
+    btns.forEach(b => { b.disabled = false; });
+    renderCurriculumModal();
+  }
+}
+
 async function cuRunRead(part, { pdfText, label } = {}) {
   const course = cuCourse();
   const photos = cuPhotos[part];
   if (!pdfText && !photos.length) return showToast('Bitte zuerst Fotos aufnehmen oder ein PDF wählen.');
+  if (part === 'toc') return cuReadTocLocal(pdfText);   // Seite aus einem Schulbuch: bleibt auf dem Gerät
   const ai = aiPrepare();
   if (!ai) return;
   const { aiCfg, model } = ai;
-  const what = part === 'toc' ? 'das Inhaltsverzeichnis' : 'den Lehrplanauszug';
-  cuStatus(part, `⏳ ${aiModelLabel(model)} liest ${what} aus${label ? ` (${label})` : ''}…`);
+  cuStatus(part, `⏳ ${aiModelLabel(model)} liest den Lehrplanauszug aus${label ? ` (${label})` : ''}…`);
   const btns = document.querySelectorAll('#curriculumModal button');
   btns.forEach(b => { b.disabled = true; });
   try {
     let userText = `Kurs: ${course.name} (${cuProfileLine(course)}).\n`;
-    userText += part === 'toc'
-      ? `Lies ${pdfText ? 'das Inhaltsverzeichnis aus diesem Text' : `das Inhaltsverzeichnis aus ${photos.length > 1 ? `diesen ${photos.length} Fotos (zusammen auswerten)` : 'diesem Foto'}`} aus.`
-      : `Lies die Kompetenzerwartungen bzw. Inhalte für diesen Kurs aus ${pdfText ? 'diesem Text' : (photos.length > 1 ? `diesen ${photos.length} Fotos (zusammen auswerten)` : 'diesem Foto')} aus.`;
+    userText += `Lies die Kompetenzerwartungen bzw. Inhalte für diesen Kurs aus ${pdfText ? 'diesem Text' : (photos.length > 1 ? `diesen ${photos.length} Fotos (zusammen auswerten)` : 'diesem Foto')} aus.`;
     if (pdfText) userText += `\n\nTEXT AUS DEM PDF:\n${pdfText}`;
     const { text, usedFallback } = await aiGenerate({
-      cfg: aiCfg, model, system: cuReadInstruction(part), userText,
-      images: pdfText ? [] : photos.map(p => p.b64), schema: part === 'toc' ? CU_TOC_SCHEMA : CU_COMP_SCHEMA, effort: 'medium',
+      cfg: aiCfg, model, system: cuReadInstruction(), userText,
+      images: pdfText ? [] : photos.map(p => p.b64), schema: CU_COMP_SCHEMA, effort: 'medium',
       timeoutMs: aiTimeoutMs(model, 'read'), onStatus: (m) => cuStatus(part, m), onProgress: (m) => cuStatus(part, m)
     });
     const parsed = parseAiJson(text);
     const added = cuApplyRead(part, parsed, 'upload');
     cuPhotos[part] = [];
-    const n = part === 'toc' ? (parsed.units || []).length : (parsed.items || []).length;
-    const word = part === 'toc' ? 'Einheiten' : 'Einträge';
+    const n = (parsed.items || []).length;
     cuStatus(part, aiFallbackNote(usedFallback, true) +
       (!n ? '⚠️ Nichts erkannt. Du kannst die Einträge auch selbst eintippen.'
-        : `✅ ${n} ${word} erkannt, ${added === n ? 'alle' : added} neu unten angehängt${added < n ? ` (${n - added} standen schon in der Liste)` : ''}. Bitte prüfen, korrigieren und Überflüssiges löschen.`) +
+        : `✅ ${n} Einträge erkannt, ${added === n ? 'alle' : added} neu unten angehängt${added < n ? ` (${n - added} standen schon in der Liste)` : ''}. Bitte prüfen, korrigieren und Überflüssiges löschen.`) +
       (parsed.notes ? ` Hinweis der KI: ${parsed.notes}` : ''));
   } catch (err) {
     cuStatus(part, '❌ Fehler beim Auslesen: ' + aiErrorText(err));
