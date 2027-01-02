@@ -3,12 +3,15 @@
    Foto und Seitentext gehen NIE an die KI und werden nach dem Lesen verworfen. Gespeichert wird nur das Ergebnis.
    - bpOpen({ mode: 'lesson', photos, course, choose }) → { topic, text } für die Stunde (Anhang) oder null
    - bpOpen({ mode: 'list', photos, course, purpose }) → Rohliste wie QT_SOURCE_SCHEMA für die Kontrollliste (quicktest.js) oder null
-   - bpFilesToAttachments(files) → Anhänge für lesson.attachments (Stunden-Dialog, Erstellen)
+   - bpFilesToAttachments(files) → Anhänge für lesson.attachments (Stunden-Dialog, Erstellen). PDF, Word und Textdateien fragen zuerst, woher das
+     Material ist: eigenes geht als ganzer Text mit, Verlagsmaterial (docs) nur als Stichworte, wie eine Buchseite.
    - bpReadToc(photos) → Inhaltsverzeichnis, ganz ohne KI (curriculum.js)
    Eigenes Material (Tafelbild, selbst geschriebenes Blatt) darf auf Wunsch weiter direkt von der KI gelesen werden (bpOwn).
    Wird vor app.js geladen. */
 
 const BP_MAX_PHOTOS = 4;
+const BP_MAX_DOC_PAGES = 8;             // Verlagsmaterial als PDF: so viele Seiten je Datei, sonst fragt der Dialog
+const BP_MAX_TERMS = 60;
 const BP_MAX_EDGE = 2016;
 const BP_CACHE = 'tp-ocr-v1';            // neue Modelle in vendor/ocr/ = Nummer hochzählen
 const BP_LOAD_BYTES = 21.1e6;
@@ -136,8 +139,9 @@ function bpEndEngine() {
   if (e) e.then(x => x.end(), () => {});
 }
 
-/* Foto (Datei oder { b64 }) → Bildpunkte */
+/* Foto (Datei, { b64 } oder gezeichnete PDF-Seite als canvas) → Bildpunkte */
 async function bpPixels(photo) {
+  if (photo instanceof HTMLCanvasElement) return photo.getContext('2d').getImageData(0, 0, photo.width, photo.height);
   const url = photo.b64 ? `data:image/jpeg;base64,${photo.b64}` : URL.createObjectURL(photo);
   try {
     const im = new Image();
@@ -167,12 +171,81 @@ async function bpReadPages(photos, say, alive = () => true) {
   return alive() ? pages : null;
 }
 
+/* ---------- PDF, Word, Textdatei: Zeilen mit Lage wie aus der Texterkennung, damit Stichworte.extract sie versteht ---------- */
+
+const bpBox = (t, x, y, w, h) => ({ t, c: 1, b: [[x, y], [x + w, y], [x + w, y + h], [x, y + h]] });
+
+/* Textstücke einer PDF-Seite → Zeilen; große Lücken trennen Spalten */
+function bpPdfLines(items, viewport) {
+  const out = [];
+  let cur = null;
+  items.forEach(it => {
+    if (!it.str || !it.str.trim()) { if (cur && it.str) cur.t += ' '; return; }
+    const m = pdfjsLib.Util.transform(viewport.transform, it.transform);
+    const h = Math.hypot(m[2], m[3]) || 20, x = m[4], y = m[5], w = it.width * viewport.scale;
+    if (cur && Math.abs(y - cur.y) < h * 0.4 && x - cur.x1 < h * 1.5 && x > cur.x1 - h) {
+      cur.t += (x - cur.x1 > h * 0.15 && !/\s$/.test(cur.t) ? ' ' : '') + it.str;
+      cur.x1 = Math.max(cur.x1, x + w); cur.h = Math.max(cur.h, h);
+    } else out.push(cur = { t: it.str, x0: x, x1: x + w, y, h });
+  });
+  return out.map(l => bpBox(l.t, l.x0, l.y - l.h, l.x1 - l.x0, l.h * 1.2));
+}
+
+/* Zeilen [{ cells: [Text], head }] ohne Lage (Word, Textdatei) → Seite */
+function bpTextLines(rows) {
+  return rows.flatMap((r, i) => r.cells.map((t, c) => ({ t: t.replace(/\s+/g, ' ').trim(), c })).filter(x => x.t)
+    .map(x => { const h = r.head ? 32 : 24; return bpBox(x.t, 80 + x.c * 600, 60 + i * 56 - h / 2, Math.min(560, x.t.length * 12), h); }));
+}
+
+function bpHtmlRows(html) {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  return [...doc.querySelectorAll('h1,h2,h3,h4,h5,h6,p,li,tr')].filter(el => !el.parentElement.closest('tr') && !(el.tagName === 'LI' && el.querySelector('p')))
+    .map(el => {
+      if (el.tagName === 'TR') return { cells: [...el.children].map(td => td.textContent) };
+      const own = el.cloneNode(true);
+      own.querySelectorAll('ul,ol').forEach(x => x.remove());
+      return { cells: [own.textContent], head: /^H/.test(el.tagName) };
+    }).filter(r => r.cells.some(t => t.trim()));
+}
+
+/* Datei → { pages: Zeilen je Seite, scans: Seiten ohne Text als Bild } oder { total }, wenn erst Seiten gewählt werden müssen */
+async function bpDocPages(d) {
+  const name = (d.file.name || '').toLowerCase();
+  if (name.endsWith('.docx')) {
+    await ensureMammoth();
+    const { value } = await mammoth.convertToHtml({ arrayBuffer: await d.file.arrayBuffer() }, { convertImage: mammoth.images.imgElement(async () => ({ src: '' })) });
+    return { pages: [bpTextLines(bpHtmlRows(value))], scans: [] };
+  }
+  if (!name.endsWith('.pdf')) return { pages: [bpTextLines((await d.file.text()).split(/\r?\n/).filter(t => t.trim()).map(t => ({ cells: t.split('\t') })))], scans: [] };
+  await ensurePdfJs();
+  const pdf = await pdfjsLib.getDocument({ data: await d.file.arrayBuffer() }).promise;
+  try {
+    const nums = d.pick || Array.from({ length: pdf.numPages }, (_, i) => i + 1);
+    if (nums.length > BP_MAX_DOC_PAGES) return { total: pdf.numPages };
+    const pages = [], scans = [];
+    for (const n of nums) {
+      const page = await pdf.getPage(n);
+      const { items } = await page.getTextContent();
+      if (items.map(it => it.str).join('').replace(/[^\p{L}]/gu, '').length >= 20) { pages.push(bpPdfLines(items, page.getViewport({ scale: 2 }))); continue; }
+      const v = page.getViewport({ scale: 1 });
+      const viewport = page.getViewport({ scale: BP_MAX_EDGE / Math.max(v.width, v.height) });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(viewport.width); canvas.height = Math.round(viewport.height);
+      await page.render({ canvasContext: canvas.getContext('2d', { willReadFrequently: true }), viewport }).promise;
+      scans.push(canvas);
+    }
+    return { pages, scans };
+  } finally {
+    pdf.destroy();
+  }
+}
+
 /* ---------- Dialog ---------- */
 
 function bpOpen(opts) {
   if (bp) bpFinish(null);
   return new Promise(resolve => {
-    bp = { opts, resolve, photos: opts.photos.slice(0, BP_MAX_PHOTOS), step: '', picture: '' };
+    bp = { opts, resolve, photos: opts.photos.slice(0, BP_MAX_PHOTOS), docs: (opts.docs || []).map(file => ({ file })), step: '', picture: '' };
     if (opts.photos.length > BP_MAX_PHOTOS) showToast(`Nur die ersten ${BP_MAX_PHOTOS} Fotos werden genommen.`);
     openModal('bookPageModal');
     if (opts.choose) bpRender('choose'); else bpStart();
@@ -202,13 +275,29 @@ async function bpStart() {
   if (!s) return;
   bpRender('busy');
   try {
-    const pages = await bpReadPages(s.photos, (t, v) => { if (bp === s) bpSay(t, v); }, () => bp === s);
-    if (!pages) return;
-    s.photos = [];                      // Foto verwerfen, der Seitentext lebt nur in dieser Funktion
-    if (!pages.flat().length) throw new Error('Auf dem Foto wurde kein Text erkannt. Versuch es näher dran und mit mehr Licht.');
+    const pages = [], images = [...s.photos];
+    for (const d of s.docs) {
+      bpSay(`„${d.file.name}“ wird gelesen …`);
+      const r = await bpDocPages(d);
+      if (bp !== s) return;
+      if (r.total) { d.total = r.total; s.ask = d; return bpRender('pages'); }
+      pages.push(...r.pages); images.push(...r.scans);
+    }
+    if (images.length) {
+      const read = await bpReadPages(images, (t, v) => { if (bp === s) bpSay(t, v); }, () => bp === s);
+      if (!read) return;
+      pages.push(...read);
+    }
+    s.photos = [];                      // Foto und Datei verwerfen, der Seitentext lebt nur in dieser Funktion
+    s.docs = [];
+    if (!pages.flat().length) throw new Error(s.opts.photos.length ? 'Auf dem Foto wurde kein Text erkannt. Versuch es näher dran und mit mehr Licht.' : 'In der Datei wurde kein Text erkannt.');
     const found = pages.map(p => Stichworte.extract(p));
     const all = k => [...new Set(found.flatMap(x => x[k]))];
     s.sel = {};
+    if (found.length > 1) {             // mehrere Seiten: die wichtigsten Begriffe jeder Seite zuerst, zusammen begrenzt
+      const mixed = Array.from({ length: 36 }, (_, i) => found.map(x => x.terms[i]).filter(Boolean)).flat();
+      found.forEach((x, i) => { x.terms = i ? [] : [...new Set(mixed)].slice(0, BP_MAX_TERMS); });
+    }
     BP_KEYS.forEach(k => { s.sel[k] = all(k).map(t => ({ t, on: k !== 'heads' })); });   // Überschriften stehen wörtlich im Buch: nur auf Wunsch
     s.vocab = found.flatMap(x => x.vocab).map(v => ({ left: bpCleanVocab(v.l), right: bpCleanVocab(v.r) })).filter(v => v.left && v.right);
     s.lines = pages.flat().length;
@@ -218,6 +307,17 @@ async function bpStart() {
     s.error = (err && err.message) || String(err);
     bpRender('error');
   }
+}
+
+/* Langes PDF: erst die behandelten Seiten wählen */
+function bpPagesDone() {
+  const pick = cuParsePages(document.getElementById('bpPages').value, bp.ask.total);
+  if (!pick.length || pick.length > BP_MAX_DOC_PAGES) {
+    document.getElementById('bpPagesErr').textContent = pick.length ? `Das sind ${pick.length} Seiten, höchstens ${BP_MAX_DOC_PAGES} gehen.` : `Bitte Seiten zwischen 1 und ${bp.ask.total} angeben, z. B. 3-5.`;
+    return;
+  }
+  bp.ask.pick = pick;
+  bpStart();
 }
 
 /* Lautschrift und Seitenverweise weg */
@@ -261,8 +361,16 @@ function bpRender(step) {
   bp.step = step;
   const list = bp.opts.mode === 'list';
   const body = document.getElementById('bpBody');
+  const docs = !!(bp.opts.docs || []).length;
+  const many = bp.opts.photos.length + (bp.opts.docs || []).length > 1;
   const html = {
-    choose: () => `
+    choose: () => docs ? `
+      <p class="bp-files">${[...bp.opts.docs, ...bp.opts.photos].map(f => escapeHtml(f.name || 'Foto')).join(', ')}</p>
+      <div class="bp-choice">
+        <button type="button" class="bp-pick" onclick="bpOwn()"><b>Eigenes Material</b><span>Die KI bekommt den ganzen Text${bp.photos.length ? ' und die Fotos' : ''}. Nur für Texte, die du selbst geschrieben hast oder frei nutzen darfst.</span></button>
+        <button type="button" class="bp-pick" onclick="bpStart()"><b>Aus Schulbuch oder Verlag</b><span>Wird auf deinem Gerät gelesen. An die KI gehen nur Stichworte, die du vorher siehst.</span></button>
+      </div>
+      <p class="hint">Hast du in dein eigenes Blatt Texte aus einem Buch kopiert, wähle „Aus Schulbuch oder Verlag“.${many ? ' Deine Wahl gilt für alle Dateien. Gemischtes hängst du am besten nacheinander an.' : ''}</p>` : `
       <p>Was hast du fotografiert?</p>
       <div class="bp-choice">
         <button type="button" class="bp-pick" onclick="bpStart()"><b>Seite aus einem Buch oder Arbeitsheft</b><span>Wird auf deinem Gerät gelesen. An die KI gehen nur Stichworte.</span></button>
@@ -271,7 +379,13 @@ function bpRender(step) {
     busy: () => `
       <p id="bpBusyText" role="status">Einen Moment …</p>
       <progress id="bpBar" class="bp-bar" max="1"></progress>
-      <p class="hint">Foto und Seitentext bleiben auf deinem Gerät und werden nach dem Lesen verworfen. ${BP_COPY_NOTE}</p>`,
+      <p class="hint">${docs ? 'Datei' : 'Foto'} und Seitentext bleiben auf deinem Gerät und werden nach dem Lesen verworfen. ${BP_COPY_NOTE}</p>`,
+    pages: () => `
+      <p>„${escapeHtml(bp.ask.file.name)}“ hat ${bp.ask.total} Seiten. Welche brauchst du?</p>
+      <div class="form-group"><label for="bpPages">Seiten im PDF <span class="tp-meta">(höchstens ${BP_MAX_DOC_PAGES})</span></label>
+        <input type="text" id="bpPages" class="form-control" maxlength="40" placeholder="z. B. 3-5" aria-describedby="bpPagesErr" onkeydown="if(event.key==='Enter'){event.preventDefault();bpPagesDone();}" />
+        <p id="bpPagesErr" class="hint" role="alert"></p></div>
+      <div class="modal-footer"><button type="button" class="tp-btn tp-btn-petrol tp-btn-small" onclick="bpPagesDone()">Weiter</button></div>`,
     error: () => `<p class="bp-err" role="alert">${escapeHtml(bp.error)}</p>
       <div class="modal-footer"><button type="button" class="tp-btn tp-btn-white tp-btn-small" onclick="bpFinish(null)">Schließen</button></div>`,
     found: () => {
@@ -290,7 +404,7 @@ function bpRender(step) {
         <input type="text" id="bpPicture" class="form-control" maxlength="120" value="${escapeHtml(bp.picture)}" placeholder="z. B. Schatzkarte einer Insel" oninput="bp.picture = this.value; bpSyncSend()" />
         <p class="hint">Die App liest nur Text. Ein paar eigene Worte zum Bild helfen der KI.</p></section>
       ${sec('skills', 'Arbeitsformen')}
-      ${sec('heads', 'Überschriften', 'Stehen so im Buch und gehen nur mit, wenn du sie antippst.')}
+      ${sec('heads', 'Überschriften', 'Stehen so im Original und gehen nur mit, wenn du sie antippst.')}
       ${!list && voc ? `<p class="hint">${voc} Vokabelpaare erkannt. Die Liste wird hier nicht übernommen. Für einen Vokabeltest oder eine Lernliste fotografiere die Seite dort.</p>` : ''}
       <section><h3>Genau das geht an die KI</h3><div id="bpSend" class="bp-send"></div></section>
       <p id="bpAiState" class="bp-state" role="status"></p>
@@ -311,7 +425,8 @@ function bpRender(step) {
       </div>`
   }[step]();
   body.innerHTML = html;
-  document.getElementById('bpTitle').textContent = { choose: 'Foto auslesen', result: 'Aus der Buchseite' }[step] || 'Buchseite auslesen';
+  document.getElementById('bpTitle').textContent = (docs ? { choose: 'Woher ist das Material?', result: 'Aus dem Material' }[step] || 'Material auslesen'
+    : { choose: 'Foto auslesen', result: 'Aus der Buchseite' }[step] || 'Buchseite auslesen');
   if (step === 'found') bpSyncSend();
   body.closest('.modal').scrollTop = 0;
 }
@@ -376,6 +491,7 @@ function bpTake() {
 /* Eigenes Material: Die Lehrkraft hat bestätigt, dass es von ihr ist, dann liest die KI das Foto wie bisher */
 async function bpOwn() {
   const s = bp;
+  if (!s.photos.length) return bpFinish({ own: true, topic: '', text: '' });   // nur Dateien: liest bpFilesToAttachments auf dem Gerät
   bpRender('busy');
   document.querySelector('#bpBody .hint').textContent = 'Das Foto geht an die KI. Gespeichert wird nur der Text.';
   try {
@@ -400,27 +516,28 @@ async function bpOwn() {
 
 const bpIsImage = f => (f.type || '').startsWith('image/') || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name || '');
 
-/* Dateien → { atts: Anhänge, topic }. Fotos zusammen über den Dialog, alles andere wie bisher über materialFileToAttachment. */
+/* Dateien → { atts: Anhänge, topic }. Alles über einen Dialog: eigenes Material als ganzer Text (materialFileToAttachment bzw. bpOwn), Verlagsmaterial als Stichworte. */
 async function bpFilesToAttachments(files, { course = null, book = false } = {}) {
   const atts = [];
-  let topic = '';
-  const photos = files.filter(bpIsImage);
-  for (const file of files.filter(f => !bpIsImage(f))) {
+  const photos = files.filter(bpIsImage), docs = files.filter(f => !bpIsImage(f));
+  const r = await bpOpen({ mode: 'lesson', photos, docs, course, choose: !book || docs.length > 0 });
+  if (!r) return { atts, topic: '' };
+  const att = (name, kind) => atts.push({ id: uid('att'), name, kind, text: r.text.slice(0, 12000) });
+  if (!r.own) {
+    const what = docs.length ? 'Verlagsmaterial' : 'Buchseite';
+    att(`${what}${r.topic ? ': ' + cuShort(r.topic, 60) : ''}`, `${what} (Stichworte)`);
+    return { atts, topic: r.topic };
+  }
+  for (const file of docs) {
     try {
-      const att = await materialFileToAttachment(file);
-      if (att) atts.push(att);
+      const a = await materialFileToAttachment(file);
+      if (a) atts.push(a);
     } catch (err) {
       showToast(`„${file.name}“ ließ sich nicht auslesen: ${err.message || err}`);
     }
   }
-  if (photos.length) {
-    const r = await bpOpen({ mode: 'lesson', photos, course, choose: !book });
-    if (r) {
-      topic = r.topic;
-      atts.push({ id: uid('att'), name: r.own ? (photos[0].name || 'Foto') : `Buchseite${r.topic ? ': ' + cuShort(r.topic, 60) : ''}`, kind: r.own ? 'Eigenes Foto' : 'Buchseite (Stichworte)', text: r.text.slice(0, 12000) });
-    }
-  }
-  return { atts, topic };
+  if (r.text) att(photos[0].name || 'Foto', 'Eigenes Foto');
+  return { atts, topic: '' };
 }
 
 /* ---------- Inhaltsverzeichnis ohne KI ---------- */

@@ -35,6 +35,7 @@ test('Schritt 2 zeigt die Stunde: Buchseiten und Datei anhängen, gespeichert an
   expect(await page.evaluate(() => state.lessons.find(l => l.id === 'les_new').bookInfo)).toBe('Green Line 3, S. 42');
 
   await box.locator('input[type=file][multiple]').setInputFiles({ name: 'vokabeln.txt', mimeType: 'text/plain', buffer: Buffer.from('to swim – schwimmen\nto ride – reiten') });
+  await page.locator('#bpBody').getByRole('button', { name: /Eigenes Material/ }).click();
   await expect(box.locator('.cr-att')).toContainText('vokabeln.txt');
   expect(await page.evaluate(() => state.lessons.find(l => l.id === 'les_new').attachments.map(a => a.text))).toEqual(['to swim – schwimmen\nto ride – reiten']);
 
@@ -56,6 +57,7 @@ test('Ohne Stunde: Buch und Datei gehen in den Auftrag, eine später gewählte S
   await page.fill('#crBookInfo', 'Green Line 3, S. 77');
   await page.locator('#crBookInfo').press('Enter');
   await page.locator('#crLessonBox input[type=file][multiple]').setInputFiles({ name: 'vokabeln.txt', mimeType: 'text/plain', buffer: Buffer.from('to dive – tauchen') });
+  await page.locator('#bpBody').getByRole('button', { name: /Eigenes Material/ }).click();
   await expect(page.locator('#crLessonBox .cr-att')).toContainText('vokabeln.txt');
   await expect(page.locator('#crBookInfo')).toHaveValue('Green Line 3, S. 77');
   expect(await page.evaluate(() => JSON.stringify(state.lessons))).toBe(before);

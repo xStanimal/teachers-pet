@@ -106,6 +106,85 @@ test('Kein Text auf dem Foto: verständliche Meldung', async ({ page }) => {
   await expect(page.locator('#bpBody')).toContainText('kein Text erkannt');
 });
 
+/* Echte Dateien: PDF aus dem Browser gedruckt, Word aus der eigenen Ausgabe der App */
+const SHEET = `<h1>Die Fotosynthese</h1><p>Pflanzen bilden im Chloroplast aus Wasser und Kohlenstoffdioxid Traubenzucker. Das nennt man Fotosynthese. Dabei entsteht Sauerstoff.</p>
+  <p>Das Chlorophyll in den Blättern nimmt das Licht auf. Über die Spaltöffnungen gelangt das Kohlenstoffdioxid in das Blatt.</p>
+  <h2>Aufgaben</h2><p>1 Erkläre, warum Pflanzen ohne Licht keinen Geheimsatz bilden können.</p>`;
+async function makePdf(context, html) {
+  const p = await context.newPage();
+  await p.setContent(html);
+  const buffer = await p.pdf({ format: 'A4' });
+  await p.close();
+  return buffer;
+}
+const attach = (page, file) => page.locator('#lesAttachmentsList .ls-tile-add', { hasText: 'Anhang' }).locator('input').setInputFiles(file);
+
+test('PDF vom Verlag: nur Stichworte gehen an die KI, kein Satz', async ({ page, context }) => {
+  const buffer = await makePdf(context, SHEET);
+  await page.evaluate(() => openLessonModal('les_1'));
+  await attach(page, { name: 'kopie.pdf', mimeType: 'application/pdf', buffer });
+  await expect(page.locator('#bpBody')).toContainText('kopie.pdf');
+  await page.getByRole('button', { name: /Aus Schulbuch oder Verlag/ }).click();
+  await expect(page.locator('#bpSend')).toContainText('Chlorophyll');
+  await expect(page.locator('#bpSend')).toContainText('Kohlenstoffdioxid');
+  await expect(page.locator('#bpSend')).not.toContainText('Geheimsatz');
+  expect(requests.length).toBe(0);
+  const shown = await page.locator('#bpSend').textContent();
+  await page.click('#bpGo');
+  await page.locator('#bpBody').getByRole('button', { name: 'Übernehmen' }).click();
+  expect(requests.length).toBe(1);
+  expect(requests[0].body.messages[0].content[0].text).toBe('STICHWORTE\n' + shown);
+  await expect(page.locator('#lesAttachmentsList')).toContainText('Verlagsmaterial (Stichworte)');
+  const text = await page.evaluate(() => editingLessonDraft.attachments.map(a => a.text).join());
+  expect(text).not.toContain('Pflanzen bilden im');
+});
+
+test('Eigenes PDF: ganzer Text wird wie bisher angehängt, ohne KI-Aufruf; Abbrechen hängt nichts an', async ({ page, context }) => {
+  const buffer = await makePdf(context, SHEET);
+  await page.evaluate(() => openLessonModal('les_1'));
+  await attach(page, { name: 'meins.pdf', mimeType: 'application/pdf', buffer });
+  await page.locator('#bookPageModal').getByRole('button', { name: 'Schließen' }).click();
+  expect(await page.evaluate(() => (editingLessonDraft.attachments || []).length)).toBe(0);
+  await attach(page, { name: 'meins.pdf', mimeType: 'application/pdf', buffer });
+  await page.getByRole('button', { name: /Eigenes Material/ }).click();
+  await expect(page.locator('#lesAttachmentsList')).toContainText('meins.pdf');
+  expect(await page.evaluate(() => editingLessonDraft.attachments[0].text)).toContain('Geheimsatz');
+  expect(requests.length).toBe(0);
+});
+
+test('Langes PDF fragt nach den Seiten und liest nur diese', async ({ page, context }) => {
+  const buffer = await makePdf(context, Array.from({ length: 10 }, (_, i) => `<div style="break-after:page"><p>In diesem Abschnitt geht es um die ${['Osmose', 'Zellatmung', 'Mitose'][i] || 'Gärung'} und ihre Bedeutung für die Zelle.</p></div>`).join(''));
+  await page.evaluate(() => openLessonModal('les_1'));
+  await attach(page, { name: 'kapitel.pdf', mimeType: 'application/pdf', buffer });
+  await page.getByRole('button', { name: /Aus Schulbuch oder Verlag/ }).click();
+  await page.fill('#bpPages', '1-10');
+  await page.getByRole('button', { name: 'Weiter', exact: true }).click();
+  await expect(page.locator('#bpPagesErr')).toContainText('höchstens 8');
+  await page.fill('#bpPages', '2-3');
+  await page.getByRole('button', { name: 'Weiter', exact: true }).click();
+  await expect(page.locator('#bpSend')).toContainText('Zellatmung');
+  await expect(page.locator('#bpSend')).toContainText('Mitose');
+  await expect(page.locator('#bpSend')).not.toContainText('Osmose');
+});
+
+test('Word vom Verlag und gescanntes PDF: Word als Stichworte, Seite ohne Text geht durch die Texterkennung auf dem Gerät', async ({ page, context }) => {
+  const scan = await makePdf(context, '<svg width="300" height="300"><rect width="300" height="300" fill="teal"/></svg>');
+  const word = await page.evaluate(async html => {
+    const blob = await wdBuildDocx([html]);
+    return Array.from(new Uint8Array(await (blob.blob || blob).arrayBuffer()));
+  }, SHEET);
+  await stubLines(page, [['Die Zellatmung', 80, 60, 400], ['In den Mitochondrien läuft die Zellatmung ab und liefert Energie.', 80, 120, 900]]);
+  await page.evaluate(() => openLessonModal('les_1'));
+  await attach(page, [{ name: 'kopie.docx', mimeType: 'application/octet-stream', buffer: Buffer.from(word) }, { name: 'scan.pdf', mimeType: 'application/pdf', buffer: scan }]);
+  await expect(page.locator('#bpBody')).toContainText('gilt für alle Dateien');
+  await page.getByRole('button', { name: /Aus Schulbuch oder Verlag/ }).click();
+  await expect(page.locator('#bpSend')).toContainText('Chlorophyll');
+  await expect(page.locator('#bpSend')).toContainText('Mitochondrien');
+  await expect(page.locator('#bpSend')).not.toContainText('Geheimsatz');
+  expect(await page.evaluate(() => window.__photos)).toBe(1);
+  expect(requests.length).toBe(0);
+});
+
 test('Inhaltsverzeichnis: echtes Foto, ganz ohne KI', async ({ page }) => {
   test.setTimeout(120000);
   await page.evaluate(() => openCurriculumModal('course_t1', 'toc'));

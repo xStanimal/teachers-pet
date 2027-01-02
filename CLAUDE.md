@@ -136,7 +136,7 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
   erst beim Erstellen über `edOnNewSession`), „Mehr Optionen“ (`#crMore`: Dauer, Denktiefe, Kontext, Prompt kopieren). Letzte Wahl je Kurs lokal
   unter `notenmanager_create_v1` (`crRemember`/`crApplyRemembered`). `openAiAssistantModal` ruft `crOnOpen`, alte IDs und Funktionen bleiben.
 - Zur Stunde in Schritt 2 (`#crLessonBox`, `crRenderLessonBox`): Hinweis der Stunde davor (`handover`), Buch & Seiten (`lesson.bookInfo`, `crSetBookInfo`),
-  Anhänge (`lesson.attachments`, `crAttachFiles` → `materialFileToAttachment` in planner.js: PDF/Word/Text; Fotos über `bpFilesToAttachments`, siehe Buchseiten).
+  Anhänge (`lesson.attachments`, `crAttachFiles` → `materialFileToAttachment` in planner.js: PDF/Word/Text; alles über `bpFilesToAttachments`, siehe Buchseiten).
   Ohne Stunde landet alles in `crLoose` (nur im Speicher, bis der Assistent neu geöffnet wird); `crOwn()` = Stunde + `crLoose`, in den Prompt über
   `crLoosePromptText`/`pcPromptText`. Wird vor dem Erstellen doch eine Stunde gewählt, übernimmt sie es (`crLooseToLesson`).
   Eine Stunde der Vorlage (`tt:`) wird erst beim Eintragen angelegt (`crEnsureLesson`). Beim Erstellen bekommt eine Stunde ohne Thema das Thema (`crTopicToLesson`).
@@ -331,6 +331,9 @@ Daten in `localStorage`, optionaler Cloud-Sync über Supabase. UI-Sprache: Deuts
 - Dialog `#bookPageModal` (`bpOpen`): `mode: 'lesson'` → Thema, Fachbegriffe, Regeln als Anhang (`bpFilesToAttachments`, Thema nur in ein leeres Feld), `mode: 'list'` →
   Kontrollliste. Vokabelpaare kommen ohne KI in die Liste; angehakte gehen erst beim Erstellen mit. Allgemeiner Anhang fragt zuerst (`choose`), ob Buchseite
   oder eigenes Material; nur eigenes geht als Foto an die KI (`bpOwn`).
+- PDF, Word, Textdatei als Anhang: Der Dialog fragt zuerst (`choose`): „Eigenes Material“ → ganzer Text wie bisher (`materialFileToAttachment`), „Aus Schulbuch oder Verlag“
+  → `bpDocPages` liest auf dem Gerät (PDF-Text mit Lage, Word/Text über `bpTextLines`, gescannte Seiten per Texterkennung), danach wie eine Buchseite nur Stichworte.
+  Höchstens `BP_MAX_DOC_PAGES` Seiten je PDF, sonst Schritt `pages`. Neue Wege, Dateien anzuhängen, immer über `bpFilesToAttachments`.
 - Inhaltsverzeichnis: `bpReadToc`/`bpTocUnits` ohne KI. Lehrplan und Klassenarbeitsvorgaben (amtlich bzw. schulintern) liest weiter die KI.
 - Die App versteht keine Bilder, nur Text („Was ist abgebildet?“). Fremdsprachen gezielt bisher nur Englisch (`PATTERNS`, `EN_COMMON`). Tests: `tests/buchseite.spec.js`.
 

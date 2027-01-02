@@ -5410,6 +5410,7 @@ button.pc-add { border-style: dashed; border-color: rgba(120, 80, 50, 0.2); }
 .bp-bar { width: 100%; height: 12px; margin: 6px 0 12px; accent-color: var(--petrol-600); }
 .bp-err { background: var(--red-50); color: var(--red-800); border-radius: 12px; padding: 12px 14px; }
 .bp-state:empty { display: none; }
+.bp-files { font-weight: 700; overflow-wrap: anywhere; }
 .bp-choice { display: grid; gap: 10px; margin: 12px 0; }
 .bp-pick { display: grid; gap: 3px; padding: 14px 16px; border: 2px solid var(--petrol-100); border-radius: 16px; background: #fff; font: inherit; text-align: left; color: var(--ink-900); cursor: pointer; }
 .bp-pick:hover { border-color: var(--petrol-600); }
