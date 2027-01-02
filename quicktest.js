@@ -2,7 +2,7 @@
    KURZTESTS: HÜ, VOKABEL- UND GRAMMATIKTESTS
    Eigener Modus im KI-Assistenten (Typ „test“): schlichtes Prüfungslayout ohne Fuchs, Tipps,
    Beispiele und Selbstcheck, Punkte je Aufgabe, Lösungsblatt mit Teilpunkten und Notenschlüssel.
-   Inhalte optional per Foto der Buchseite: Die KI liest sie aus, die Lehrkraft prüft die
+   Inhalte optional per Foto der Buchseite (auf dem Gerät gelesen, bookpage.js), die Lehrkraft prüft die
    Kontrollliste, erst dann entsteht der Test. Gespeichert wird nur die Liste, nie das Foto.
    Varianten: Gruppe A/B, Nachschreiben, Nachteilsausgleich. Wird nach app.js geladen.
    ========================================================= */
@@ -191,12 +191,16 @@ function renderQuickTestPhotos() {
   box.innerHTML = photoThumbsHtml(qtPhotos, i => `removeQuickTestPhoto(${i})`);
   if (btn) {
     btn.style.display = qtPhotos.length ? '' : 'none';
-    btn.textContent = qtPhotos.length > 1 ? `🔍 Inhalte aus ${qtPhotos.length} Fotos auslesen` : '🔍 Inhalte aus dem Foto auslesen';
+    btn.textContent = qtPhotos.length > 1 ? `🔍 ${qtPhotos.length} Buchseiten auslesen` : '🔍 Buchseite auslesen';
+  }
+  const own = document.getElementById('qtReadOwnBtn');
+  if (own) {
+    own.style.display = qtPhotos.length ? '' : 'none';
   }
 }
 
 function qtReadInstruction() {
-  return `Du liest abfotografierte Schulbuchseiten (oder Arbeitsblätter, Hefteinträge) aus, damit eine Lehrkraft daraus einen kurzen Test erstellen kann. Die Lehrkraft prüft dein Ergebnis danach in einer Liste.
+  return `Du liest Fotos von eigenem Material einer Lehrkraft (Tafelbild, selbst geschriebenes Arbeitsblatt oder Liste) aus, damit eine Lehrkraft daraus einen kurzen Test erstellen kann. Die Lehrkraft prüft dein Ergebnis danach in einer Liste.
 
 REGELN
 - Gib nur wieder, was wirklich auf den Fotos steht. Erfinde nichts und ergänze keine Inhalte aus deinem Wissen.
@@ -211,12 +215,40 @@ REGELN
 - title: kurzer Titel mit Lehrwerk, Unit bzw. Kapitel und Seitenzahl, soweit erkennbar.`;
 }
 
+/* Buchseite: auf dem Gerät lesen (bookpage.js), an die KI gehen nur ausgewählte Stichworte. Vokabelpaare kommen ohne KI in die Liste. */
 async function readQuickTestPhotos() {
   if (!qtPhotos.length) return showToast('Bitte zuerst eine Buchseite fotografieren oder hochladen.');
+  const course = state.courses.find(c => c.id === document.getElementById('aiCourseSelect').value);
+  const raw = await bpOpen({ mode: 'list', photos: qtPhotos, course, purpose: qtPurposeName(true) });
+  if (!raw) return;
+  const status = document.getElementById('aiStatusBanner');
+  status.style.display = 'block';
+  status.textContent = qtApplyRead(raw);
+}
+
+/* Ausgelesene Inhalte in die Kontrollliste; gibt die Meldung zurück. Die Fotos werden verworfen. */
+function qtApplyRead(raw) {
+  qtList = normalizeQuickTestList(raw);
+  qtPhotos = [];
+  renderQuickTestPhotos();
+  renderQuickTestList();
+  updateAiThinkingHint();
+  const n = qtList.pairs.length, r = qtList.rules.length;
+  const parts = [];
+  if (n) parts.push(`${n} ${qtList.pairKind === 'vocab' ? 'Vokabeln' : 'Begriffe'}`);
+  if (r) parts.push(`${r} ${r === 1 ? 'Regel bzw. Merksatz' : 'Regeln bzw. Merksätze'}`);
+  return (parts.length ? `✅ Erkannt: ${parts.join(' und ')}. Bitte prüfen, korrigieren und abwählen, was nicht ${qtPurposeName() === qtModeName() ? 'abgefragt werden soll' : 'hinein soll'}. Dann „${qtPurposeName()} erstellen“.` : '⚠️ Auf dem Foto wurden keine Lerninhalte erkannt. Du kannst die Liste auch selbst eintippen.') +
+    (raw.notes ? ` Hinweis der KI: ${raw.notes}` : '');
+}
+
+/* Eigenes Material (Tafelbild, eigenes Blatt): Die KI liest das ganze Foto. Nie für Seiten aus Büchern. */
+async function readOwnQuickTestPhotos() {
+  if (!qtPhotos.length) return showToast('Bitte zuerst ein Foto hochladen.');
+  if (!confirm('Die KI liest das ganze Foto. Nur für Material, das du selbst gemacht hast, nicht für Seiten aus Büchern oder Arbeitsheften. Fortfahren?')) return;
   const ai = aiPrepare();
   if (!ai) return;
   const { aiCfg, model } = ai;
-  const btn = document.getElementById('qtReadBtn');
+  const btn = document.getElementById('qtReadOwnBtn');
   const status = document.getElementById('aiStatusBanner');
   const setStatus = (msg) => { status.textContent = msg; };
   const course = state.courses.find(c => c.id === document.getElementById('aiCourseSelect').value);
@@ -231,16 +263,7 @@ async function readQuickTestPhotos() {
       timeoutMs: aiTimeoutMs(model, 'quick'), onStatus: setStatus, onProgress: setStatus
     });
     const parsed = parseAiJson(text);
-    qtList = normalizeQuickTestList(parsed);
-    renderQuickTestList();
-    updateAiThinkingHint();
-    const n = qtList.pairs.length, r = qtList.rules.length;
-    const parts = [];
-    if (n) parts.push(`${n} ${qtList.pairKind === 'vocab' ? 'Vokabeln' : 'Begriffe'}`);
-    if (r) parts.push(`${r} ${r === 1 ? 'Regel bzw. Merksatz' : 'Regeln bzw. Merksätze'}`);
-    setStatus(aiFallbackNote(usedFallback, true) +
-      (parts.length ? `✅ Erkannt: ${parts.join(' und ')}. Bitte prüfen, korrigieren und abwählen, was nicht ${qtPurposeName() === qtModeName() ? 'abgefragt werden soll' : 'hinein soll'}. Dann „${qtPurposeName()} erstellen“.` : '⚠️ Auf dem Foto wurden keine Lerninhalte erkannt. Du kannst die Liste auch selbst eintippen.') +
-      (parsed.notes ? ` Hinweis der KI: ${parsed.notes}` : ''));
+    setStatus(aiFallbackNote(usedFallback, true) + qtApplyRead(parsed));
   } catch (err) {
     setStatus('❌ Fehler beim Auslesen: ' + aiErrorText(err));
   } finally {

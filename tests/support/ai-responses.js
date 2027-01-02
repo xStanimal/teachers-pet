@@ -60,7 +60,7 @@ const R = {
     rules: [{ kind: 'grammar', text: 'Simple Past: Verb + ed' }], hasCalculations: false, notes: ''
   }),
   comp: () => ({ source: 'KI-Vorschlag', notes: '', items: [{ area: 'Sprechen', text: 'über Vergangenes berichten' }, { area: 'Schreiben', text: 'kurze Texte verfassen' }] }),
-  toc: () => ({ textbook: 'Access 2', notes: '', units: [{ unit: 'Unit 1', title: 'Back to school', topics: 'Simple Present', pages: '8–29' }, { unit: 'Unit 2', title: 'My week', topics: 'Simple Past', pages: '30–51' }] }),
+  bookpage: () => ({ topic: 'Wegbeschreibung mit einer Schatzkarte', terms: ['treasure map', 'turn left/right'], rules: ['Mit »Go straight on« sagst du, dass jemand geradeaus gehen soll.'], unsure: '' }),
   plan: () => ({ notes: '', items: [{ kind: 'unit', title: 'Unit 2', from: '2026-11-02', to: '2026-12-18' }] }),
   rules: () => ({ found: true, tasksMin: 3, tasksMax: 5, afbI: 40, afbII: 40, afbIII: 20, afbShow: 'off', minutes: 45, perTerm: 2, parts: [], aids: 'Wörterbuch', approval: 33, otherRules: [], source: 'Fachschaft', notes: '' })
 };
@@ -78,7 +78,7 @@ function kindOfSchema(s) {
   if (p.cards) return 'cards';
   if (p.nodes) return 'board';
   if (p.pairKind) return 'source';
-  if (p.units) return 'toc';
+  if (p.topic && p.terms) return 'bookpage';
   if (p.found) return 'rules';
   if (p.items && p.items.items && p.items.items.properties) {
     const ip = p.items.items.properties;

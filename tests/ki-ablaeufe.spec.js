@@ -39,14 +39,14 @@ for (const provider of ['gemini', 'anthropic']) {
       expect(await page.evaluate(() => state.lessons[0].generatedMaterials.map(m => m.kind))).toEqual(['quicktest']);
     });
 
-    test('Kurztest: Buchseiten-Foto auslesen füllt die Kontrollliste', async ({ page }) => {
+    test('Kurztest: eigenes Blatt von der KI lesen lassen füllt die Kontrollliste', async ({ page }) => {
       await page.evaluate(() => {
         openAiForLessonId('les_1');
         document.getElementById('aiPresetType').value = 'test';
         document.getElementById('aiPresetType').dispatchEvent(new Event('change'));
         qtPhotos.push({ b64: 'AAAA', name: 'seite.jpg' });
         renderQuickTestPhotos();
-        readQuickTestPhotos();
+        readOwnQuickTestPhotos();
       });
       await expect(page.locator('#aiStatusBanner')).toContainText('Erkannt', { timeout: 20000 });
       expect(await page.evaluate(() => qtList.pairs.length)).toBe(2);
@@ -123,11 +123,11 @@ for (const provider of ['gemini', 'anthropic']) {
       expect(m.versions.length).toBe(1);
     });
 
-    test('Lehrplan-Vorschlag, Inhaltsverzeichnis per Foto, Stoffverteilung', async ({ page }) => {
+    test('Lehrplan-Vorschlag, Inhaltsverzeichnis, Stoffverteilung', async ({ page }) => {
       await page.evaluate(() => openCurriculumModal('course_t1', 'comp'));
       await page.evaluate(() => cuSuggestCompetencies());
       await expect.poll(() => page.evaluate(() => courseCurriculum(state.courses[0]).comp.items.length), { timeout: 20000 }).toBe(2);
-      await page.evaluate(() => { cuPhotos.toc.push({ b64: 'BBBB', name: 'inhalt.jpg' }); cuRunRead('toc'); });
+      await page.evaluate(() => { cuRunRead('toc', { pdfText: '--- Seite 2 ---\nUnit 1 Back to school .... 8\nSimple Present 10\nUnit 2 My week .... 30' }); });
       await expect.poll(() => page.evaluate(() => courseCurriculum(state.courses[0]).toc.items.length), { timeout: 20000 }).toBe(2);
       await page.evaluate(() => cuSuggestPlan());
       await expect.poll(() => page.evaluate(() => courseCurriculum(state.courses[0]).plan.items.length), { timeout: 20000 }).toBeGreaterThan(0);
